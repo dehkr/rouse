@@ -164,7 +164,7 @@ Every directive, its job, and a typical value.
 | `rz-style` | Toggle a quoted declaration, set one property, or write a declaration string or object from a bare path | `data-rz-style="'color: red; font-weight: bold': hasError, background: @theme.color"` |
 | `rz-model` | Two-way bind an input, textarea, select (`multiple` gives an array), checkbox, radio, or `contenteditable`. Default trigger, resolved at bind: `input` for text, textarea, and `contenteditable`; `change` for select, checkbox, and radio. Custom elements bind `.value` and need an explicit trigger | `data-rz-model="query"`, `data-rz-model="value-changed: @names.list.0"` |
 | `rz-on` | Call the method at a path (scope, `@store`, or `~item`) on a trigger | `data-rz-on="click: save, submit: @cart.checkout"` |
-| `rz-render` | On a `<template>`: render an array (per item), number (n copies), object (once), or boolean (if) | `<template data-rz-render="@todos.items">` |
+| `rz-render` | On a `<template>`, or a `<defs>` inside `<svg>`: render an array (per item), number (n copies), object (once), or boolean (if) | `<template data-rz-render="@todos.items">`, `<defs data-rz-render="routes">` |
 | `rz-key` | Stable key for `rz-render` lists that reorder or refetch | `data-rz-key="id"` |
 | `rz-fetch` | Request on a trigger; subject is `[METHOD] URL` (default GET), either part optional (`submit: PUT` keeps the form's `action`) | `data-rz-fetch="click: POST /todos"` |
 | `rz-place` | Where an HTML response goes: `position: selector`, a selector, a position, or `null`. Default: host `innerHTML` | `data-rz-place="beforeend: #log"` |
@@ -593,6 +593,21 @@ What `rz-render` renders for each kind of value, and what `~item` holds in each 
 - An item whose key is missing or `null` is keyed by position, with a dev warning.
 - An item whose key repeats an earlier item's isn't rendered, with only a dev warning.
 - Give client-created items a key once, at creation: `items.push({ id: createKey(), text })`. Never call `createKey()` in a getter.
+
+### SVG
+
+A `<template>` inside `<svg>` parses as an unknown SVG element, so `rz-render` there goes on a `<defs>`. Its children are the prototype. Instances are inserted after the `<defs>` as real SVG elements in the same `<svg>`, so several `<defs>` over the same items paint in document order.
+
+```html
+<svg viewBox="0 0 160 100">
+  <!-- Every halo paints under every line -->
+  <defs data-rz-render="routes" data-rz-key="id"><path class="halo" data-rz-attr="d: ~item.d" /></defs>
+  <defs data-rz-render="routes" data-rz-key="id"><path class="line" data-rz-attr="d: ~item.d" /></defs>
+</svg>
+```
+
+- Rouse moves the prototype out of the `<defs>` when it mounts, before scanning, so no query matches it. A clone or `outerHTML` of a mounted `<svg>` carries an empty `<defs>` that renders nothing.
+- An `id` in the prototype repeats in every instance, with a dev warning. Keep real definitions (gradients, markers, `<use>` targets) in a separate `<defs>`.
 
 ### Selected items
 

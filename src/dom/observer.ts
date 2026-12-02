@@ -49,6 +49,7 @@ import {
   teardownGlobalBindings,
   boundElements,
 } from './binder';
+import { captureRenderDefs } from './renderer';
 import {
   destroyInstance,
   initScopeElement,
@@ -163,6 +164,9 @@ function forEachOwned<T extends Element>(
  * paths.
  */
 export function mountSubtree(root: Element, app: RouseApp) {
+  // Before every scan, so none of them binds or checks a `<defs>` prototype
+  captureRenderDefs(root);
+
   if (__DEV__) {
     warnUnknownDirectives(root, app);
   }

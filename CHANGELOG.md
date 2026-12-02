@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support `rz-render` on a `<defs>` inside `<svg>`, rendering instances as SVG elements after the `<defs>`, painted in document order.
+
 ### Fixed
 
 - Ensure `rz-push` on an `edit` trigger sends an edit made during an in-flight push that returns the store to its pre-push data, preventing a lost update.

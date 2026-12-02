@@ -240,3 +240,162 @@ describe('rz-render', () => {
     expect(li.getAnimations()).toHaveLength(1);
   });
 });
+
+describe('rz-render on <defs>', () => {
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ds = (root: Element, selector: string) =>
+    [...root.querySelectorAll(selector)].map((el) => el.getAttribute('d'));
+
+  it('renders SVG instances after the <defs> and keeps keyed nodes across a reorder', async () => {
+    const lines = reactive([
+      { id: 1, d: 'M0 0L1 1' },
+      { id: 2, d: 'M2 2L3 3' },
+    ]);
+    const { root } = await mount(
+      `<svg data-rz-scope="s"><defs data-rz-render="lines" data-rz-key="id"><path class="line" data-rz-attr="d: ~item.d" /></defs></svg>`,
+      { scopes: { s: () => ({ lines }) } },
+    );
+    const defs = root.querySelector('defs')!;
+    const paths = [...root.querySelectorAll('path')];
+    expect(defs.childElementCount).toBe(0);
+    expect(paths.map((p) => p.namespaceURI)).toEqual([SVG_NS, SVG_NS]);
+    // Siblings that follow the <defs>, so they paint
+    expect(defs.nextElementSibling).toBe(paths[0]);
+    expect(paths.every((p) => p.parentNode === defs.parentNode)).toBe(true);
+    expect(ds(root, 'path')).toEqual(['M0 0L1 1', 'M2 2L3 3']);
+
+    lines.reverse();
+    expect(ds(root, 'path')).toEqual(['M2 2L3 3', 'M0 0L1 1']);
+    expect(root.querySelectorAll('path')[0]).toBe(paths[1]);
+
+    lines.push({ id: 3, d: 'M4 4L5 5' });
+    expect(ds(root, 'path')).toHaveLength(3);
+  });
+
+  it('paints two <defs> over the same items in document order', async () => {
+    const lines = reactive([{ id: 1 }, { id: 2 }]);
+    const { root } = await mount(
+      `<svg data-rz-scope="s">
+        <defs data-rz-render="lines" data-rz-key="id"><path class="halo" /></defs>
+        <defs data-rz-render="lines" data-rz-key="id"><path class="line" /></defs>
+      </svg>`,
+      { scopes: { s: () => ({ lines }) } },
+    );
+    const order = () =>
+      [...root.querySelectorAll('path')].map((p) => p.getAttribute('class'));
+    expect(order()).toEqual(['halo', 'halo', 'line', 'line']);
+    lines.push({ id: 3 });
+    expect(order()).toEqual(['halo', 'halo', 'halo', 'line', 'line', 'line']);
+  });
+
+  it('never binds the prototype outside an instance', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { root } = await mount(
+      `<svg data-rz-scope="s"><defs data-rz-render="lines"><path data-rz-attr="d: ~item.d" /></defs></svg>`,
+      { scopes: { s: () => ({ lines: [] }) } },
+    );
+    expect(root.querySelectorAll('path')).toHaveLength(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('renders a <defs> nested in another per instance', async () => {
+    const groups = reactive([
+      { id: 'a', dots: [{ cx: 1 }, { cx: 2 }] },
+      { id: 'b', dots: [{ cx: 3 }] },
+    ]);
+    const { root } = await mount(
+      `<svg data-rz-scope="s">
+        <defs data-rz-render="groups" data-rz-key="id">
+          <g data-rz-attr="data-id: ~item.id">
+            <defs data-rz-render="~item.dots"><circle data-rz-attr="cx: ~item.cx" /></defs>
+          </g>
+        </defs>
+      </svg>`,
+      { scopes: { s: () => ({ groups }) } },
+    );
+    const cxs = (id: string) =>
+      [...root.querySelectorAll(`g[data-id="${id}"] circle`)].map((c) =>
+        c.getAttribute('cx'),
+      );
+    expect(cxs('a')).toEqual(['1', '2']);
+    expect(cxs('b')).toEqual(['3']);
+
+    groups[1]!.dots.push({ cx: 4 });
+    expect(cxs('b')).toEqual(['3', '4']);
+  });
+
+  it('renders a <defs> added after start', async () => {
+    const lines = reactive([{ d: 'M0 0' }]);
+    const { root, $ } = await mount(`<svg data-rz-scope="s"></svg>`, {
+      scopes: { s: () => ({ lines }) },
+    });
+    $('svg').innerHTML =
+      `<defs data-rz-render="lines"><path data-rz-attr="d: ~item.d" /></defs>`;
+    await expect.poll(() => ds(root, 'path')).toEqual(['M0 0']);
+    expect(root.querySelector('defs')!.childElementCount).toBe(0);
+  });
+
+  it('warns when the prototype holds an id', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mount(
+      `<svg data-rz-scope="s"><defs data-rz-render="lines"><path id="line" /></defs></svg>`,
+      { scopes: { s: () => ({ lines: [] }) } },
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('rz-render: an id inside a rendered <defs>'),
+      expect.anything(),
+    );
+  });
+
+  it('warns once for an id in a nested prototype, not per instance', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mount(
+      `<svg data-rz-scope="s">
+        <defs data-rz-render="groups"><g><defs data-rz-render="~item"><path id="dot" /></defs></g></defs>
+      </svg>`,
+      { scopes: { s: () => ({ groups: [[1], [2], [3]] }) } },
+    );
+    const idWarnings = warn.mock.calls.filter(([message]) =>
+      String(message).includes('an id inside a rendered <defs>'),
+    );
+    expect(idWarnings).toHaveLength(1);
+  });
+
+  it('leaves a <defs> outside <svg> with its children', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { root } = await mount(
+      `<div data-rz-scope="s"><defs data-rz-render="items"><span>kept</span></defs></div>`,
+      { scopes: { s: () => ({ items: [1] }) } },
+    );
+    expect(root.querySelector('defs')!.textContent).toBe('kept');
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('rz-render: must be placed on a <template>'),
+      expect.anything(),
+    );
+  });
+
+  it('points a <template> inside <svg> to <defs>', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mount(
+      `<svg data-rz-scope="s"><template data-rz-render="items"></template></svg>`,
+      {
+        scopes: { s: () => ({ items: [] }) },
+      },
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('rz-render: a <template> inside <svg>'),
+      expect.anything(),
+    );
+  });
+
+  it('warns on any other SVG element', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mount(`<svg data-rz-scope="s"><g data-rz-render="lines"></g></svg>`, {
+      scopes: { s: () => ({ lines: [] }) },
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('rz-render: must be placed on a <template>'),
+      expect.anything(),
+    );
+  });
+});

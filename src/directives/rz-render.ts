@@ -1,7 +1,7 @@
 import type { RouseApp } from '../app';
 import { warn } from '../core/diagnostics';
 import { resolveBoundValue } from '../core/invoke';
-import { renderTemplate } from '../dom/renderer';
+import { isRenderSource, renderTemplate } from '../dom/renderer';
 import type { BoundDirective, Scope, VoidFn } from '../types';
 import { getDirectiveValue } from '../core/elements';
 
@@ -17,9 +17,15 @@ function bind(
   key: string,
   value: string,
 ): VoidFn[] {
-  if (!(el instanceof HTMLTemplateElement)) {
+  if (!isRenderSource(el)) {
     if (__DEV__) {
-      warn(`rz-render: must be placed on a <template> element.`, el);
+      // Inside `<svg>`, the parser makes `<template>` an SVG element with live children
+      warn(
+        el.localName === 'template'
+          ? `rz-render: a <template> inside <svg> isn't a template. Use a <defs>.`
+          : `rz-render: must be placed on a <template>, or on a <defs> inside <svg>.`,
+        el,
+      );
     }
     return [];
   }

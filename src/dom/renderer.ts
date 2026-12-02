@@ -1,6 +1,12 @@
 /*
  * `~item` resolves against the nearest instance only; there's no walk to an outer item.
  *
+ * A `<template>`'s content is inert, but a `<defs>` child is live DOM: every scan would
+ * bind it, and queries would match it. `captureRenderDefs` moves the prototype out
+ * before anything else sees it, so it must run before every scan of new DOM
+ * (`mountSubtree`) and on every instance's clone. Don't teach the scanners to skip
+ * `<defs>` instead: each walker would need the same boundary.
+ *
  * Keys are positional unless `rz-key` names a field. Don't add an identity or
  * automatic key: an explicit key is the opt-in for lists that refetch or reorder.
  */
@@ -8,6 +14,7 @@ import { signal } from 'alien-signals';
 import type { RouseApp } from '../app';
 import { RENDER_FRAME } from '../core/constants';
 import { warn } from '../core/diagnostics';
+import { directiveSelector } from '../core/elements';
 import { getNestedVal } from '../core/path';
 import { isPlainObject } from '../core/serializable';
 import { effect } from '../reactivity/effect';
@@ -45,6 +52,62 @@ interface InstanceRecord {
   indexSig: IndexSignal;
   roots: ChildNode[];
   teardown: VoidFn;
+}
+
+/** An element `rz-render` renders from: an HTML `<template>`, or a `<defs>` inside `<svg>`. */
+export type RenderSource = HTMLTemplateElement | SVGDefsElement;
+
+export function isRenderSource(el: Element): el is RenderSource {
+  return el instanceof HTMLTemplateElement || el instanceof SVGDefsElement;
+}
+
+const RENDER_DEFS_SELECTOR = directiveSelector('render', 'defs');
+
+/** The prototype of each `rz-render` `<defs>`, moved out of the page. */
+const defsContent = new WeakMap<SVGDefsElement, DocumentFragment>();
+
+/**
+ * Moves the children of each `rz-render` `<defs>` in `root`, root included, into a
+ * fragment. Skips a `<defs>` that an outer one's capture took out of `root`: it's part
+ * of that prototype, and each instance captures its own clone. Captures exactly what
+ * `isRenderSource` accepts, so a `<defs>` that `rz-render` rejects keeps its children.
+ */
+export function captureRenderDefs(root: Element | DocumentFragment): void {
+  const found = root.querySelectorAll<SVGDefsElement>(RENDER_DEFS_SELECTOR);
+  const all =
+    root instanceof Element && root.matches(RENDER_DEFS_SELECTOR)
+      ? [root as SVGDefsElement, ...found]
+      : [...found];
+
+  for (const defs of all) {
+    if (
+      !(defs instanceof SVGDefsElement) ||
+      defsContent.has(defs) ||
+      !root.contains(defs)
+    ) {
+      continue;
+    }
+    const content = document.createDocumentFragment();
+    content.append(...defs.childNodes);
+    defsContent.set(defs, content);
+
+    // From the page only: an instance's clone repeats a check its prototype already got
+    if (__DEV__ && !(root instanceof DocumentFragment) && content.querySelector('[id]')) {
+      warn(`rz-render: an id inside a rendered <defs> repeats in every instance.`, defs);
+    }
+  }
+}
+
+function contentOf(source: RenderSource): DocumentFragment {
+  if (source instanceof HTMLTemplateElement) {
+    return source.content;
+  }
+  let content = defsContent.get(source);
+  if (!content) {
+    captureRenderDefs(source);
+    content = defsContent.get(source)!;
+  }
+  return content;
 }
 
 /** Options the directive feeds the engine. */
@@ -137,13 +200,13 @@ function placeAfter(parent: ParentNode, roots: ChildNode[], prev: ChildNode): Ch
 }
 
 /**
- * Renders a `<template>`'s contents from a reactive value and keeps them
+ * Renders a `<template>`'s or `<defs>`'s contents from a reactive value and keeps them
  * reconciled. Resolves the value via `source` inside a tracked effect. On every
  * change it diffs by key and creates, reuses, moves, or removes instances.
  * Returns a teardown that stops tracking and tears every instance down.
  */
 export function renderTemplate(
-  template: HTMLTemplateElement,
+  template: RenderSource,
   source: () => unknown,
   opts: RenderOptions,
 ): VoidFn {
@@ -155,13 +218,20 @@ export function renderTemplate(
   // over thousands of rows doesn't flood the console
   let keyWarned = false;
   let dupWarned = false;
+  // Whether the prototype holds a `<defs>` to capture in each clone. Most never do.
+  let nestedDefs: boolean | undefined;
 
   /**
    * Creates one rendered instance. Clones the template contents, layers the item
    * and index onto a render context, and binds the cloned directives against it.
    */
   function buildInstance(item: unknown, index: number): InstanceRecord {
-    const frag = template.content.cloneNode(true) as DocumentFragment;
+    const prototype = contentOf(template);
+    nestedDefs ??= prototype.querySelector(RENDER_DEFS_SELECTOR) !== null;
+    const frag = prototype.cloneNode(true) as DocumentFragment;
+    if (nestedDefs) {
+      captureRenderDefs(frag);
+    }
     const roots = Array.from(frag.childNodes);
     const elementRoots = roots.filter(
       (n): n is Element => n.nodeType === Node.ELEMENT_NODE,
