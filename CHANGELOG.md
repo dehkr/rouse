@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-No unreleased changes.
+### Fixed
+
+- Ensure `rz-push` on an `edit` trigger sends an edit made during an in-flight push that returns the store to its pre-push data, preventing a lost update.
 
 ## [0.18.0] - 2026-11-26
 

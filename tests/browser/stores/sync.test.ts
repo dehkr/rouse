@@ -122,6 +122,36 @@ describe('store push', () => {
     await expect.poll(() => app.stores.isDirty('user')).toBe(false);
   });
 
+  it('autosaves an edit back to the pre-push data made during a push', async () => {
+    const bodies: unknown[] = [];
+    const release = Promise.withResolvers<void>();
+    worker.use(
+      http.patch('/api/note', async ({ request }) => {
+        bodies.push(await request.json());
+        if (bodies.length === 1) {
+          await release.promise;
+        }
+        return HttpResponse.json({});
+      }),
+    );
+    const { app } = await mount(`
+      <script type="application/json" data-rz-store="note: /api/note"
+        data-rz-push="edit-[@note]|debounce-[20ms]: @note">{ "x": 1 }</script>
+    `);
+    const note = app.stores.get('note')!;
+    note.x = 2;
+    await expect.poll(() => bodies.length).toBe(1);
+
+    // Back to the data the server held before the push in flight
+    note.x = 1;
+    await delay(50);
+    release.resolve();
+
+    await expect.poll(() => bodies).toEqual([{ x: 2 }, { x: 1 }]);
+    await expect.poll(() => app.stores.status('note')!.syncing).toBe(false);
+    expect(app.stores.isDirty('note')).toBe(false);
+  });
+
   it('does not push for framework writes', async () => {
     const { app } = await mount(
       `<script type="application/json" data-rz-store="user: /api/user"

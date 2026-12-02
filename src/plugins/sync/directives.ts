@@ -57,10 +57,12 @@ function bindStorePairs(
     // A debounced edit can settle after the value was pushed, reverted, or retyped
     // back to the baseline, so the check runs when the timer fires, not when armed.
     // It tests the store being synced, which an `edit` argument naming another
-    // store doesn't change.
+    // store doesn't change. While a request is in flight, `deferPush` decides
+    // against what the server will hold: `isDirty()` still compares against the
+    // pre-push baseline, so an edit back to it would read clean and be lost.
     const fire = isEdit
       ? () => {
-          if (app.stores.isDirty(storeName)) {
+          if (app.stores.status(storeName)?.syncing || app.stores.isDirty(storeName)) {
             sync();
           }
         }
