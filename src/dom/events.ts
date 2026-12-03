@@ -2,7 +2,9 @@
  * A trigger source is a name `addEventListener(name)` on the element can't attach: it
  * needs another event, a timer, an observer, or app state. A different target isn't
  * enough, since `|window`, `|document`, and `|root` spell that, and an entry named after
- * a native event shadows it on every element. A source that only fans out to DOM events
+ * a native event shadows it on every element. Filtering an event by page state is
+ * enough: `page-visible` and `page-hidden` split `visibilitychange`, which the grammar
+ * can't. A source that only fans out to DOM events
  * earns a place only when the grammar can't say it, as `interact` does under `rz-wake`'s
  * AND.
  *
@@ -570,6 +572,12 @@ export const triggerSources: Record<string, TriggerSource> = {
     },
   },
 
+  /** Fires each time the page becomes visible: the tab is shown or the window restored. */
+  'page-visible': visibilitySource('visible'),
+
+  /** Fires each time the page becomes hidden: the tab is switched, minimized, or closed. */
+  'page-hidden': visibilitySource('hidden'),
+
   /**
    * Fires when app code or `rz-model` edits a store's data, coalescing one tick's
    * writes into one notification. Effects count as app code. Framework writes (sync
@@ -655,4 +663,23 @@ function attachTimingSource(type: 'timeout' | 'interval', ctx: TriggerContext) {
 function gatesOnWake(el: Element): boolean {
   const value = getDirectiveValue(el, 'wake');
   return !!value && parseTriggers(value).some((trigger) => trigger.event === 'wake');
+}
+
+/**
+ * Fires on each `visibilitychange` into `state`. A transition, not a state: unlike
+ * `media`, it doesn't fire on attach when the page already matches, so a pull on
+ * `ready page-visible` doesn't run twice at load.
+ */
+function visibilitySource(state: DocumentVisibilityState): TriggerSource {
+  return {
+    attach: ({ action }) => {
+      const onChange = (e: Event) => {
+        if (document.visibilityState === state) {
+          action(e);
+        }
+      };
+      document.addEventListener('visibilitychange', onChange);
+      return () => document.removeEventListener('visibilitychange', onChange);
+    },
+  };
 }

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Support `rz-render` on a `<defs>` inside `<svg>`, rendering instances as SVG elements after the `<defs>`, painted in document order.
+- Add `page-visible` and `page-hidden` trigger sources, which fire each time the page is shown or hidden (tab switch, minimize).
 
 ### Fixed
 
