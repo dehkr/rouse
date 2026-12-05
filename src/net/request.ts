@@ -217,19 +217,9 @@ async function runErrorInterceptors(
   const signal = cancelSignal(config, flight);
 
   const resend = async (): Promise<RouseResponse> => {
-    let result: RouseResponse;
-    if (signal.aborted) {
-      result = errorResponse(config, mapCatchError(signal.reason, 'CANCELED'));
-    } else if (config.body instanceof ReadableStream) {
-      const message =
-        "A 'ReadableStream' body can't be resent, since the first attempt consumed it. Send a 'Blob' to allow a resend.";
-      if (__DEV__) {
-        warn(message, ...(config.triggerEl ? [config.triggerEl] : []));
-      }
-      result = errorResponse(config, { message, code: 'INVALID_REQUEST' });
-    } else {
-      result = await attempt(config, app, flight);
-    }
+    const result = signal.aborted
+      ? errorResponse(config, mapCatchError(signal.reason, 'CANCELED'))
+      : await attempt(config, app, flight);
     resent.add(result);
     return result;
   };

@@ -842,7 +842,7 @@ A failed request is a result, not an exception. It never rejects: it resolves wi
 | `CANCELED` | Aborted by a newer request or a signal (fires `:abort`, not `:error`), prevented in `:config`, or dropped by a guard |
 | `NETWORK_ERROR` | No response; `original` is the thrown error |
 | `PARSE_ERROR` | A 2xx body that couldn't be parsed: malformed JSON, or an event stream (open it with `rz-sse`) |
-| `INVALID_REQUEST` | Can't be sent as written: a body on GET or HEAD, a URL that's missing or doesn't resolve, or a `ReadableStream` body passed to `resend()`. A bad URL in markup or the `app.fetch` call fires no events |
+| `INVALID_REQUEST` | Can't be sent as written: a body on GET or HEAD, or a URL that's missing or doesn't resolve. A bad URL in markup or the `app.fetch` call fires no events |
 | `INTERNAL_ERROR` | Rouse threw unexpectedly |
 
 ### Handling strategies
@@ -971,7 +971,7 @@ function sleep(ms, signal) {
 - **The interceptor ends the loop.** A failed resend runs every `error` interceptor again, so cap the attempts, here with a count keyed by `config`.
 - **Registration order decides what other interceptors see.** One registered before the retry sees every attempt's failure. One registered after sees only the final failure.
 - **`signal` aborts on cancellation:** a newer request with the same `abortKey`, or the `signal` option. Then `resend()` sends nothing and returns `CANCELED`, so the request fires `:abort`. `timeout` doesn't abort `signal`; it applies to each attempt.
-- **A `ReadableStream` body can't be resent.** The first attempt consumed it, so `resend()` returns `INVALID_REQUEST` without sending.
+- **A `ReadableStream` body can't be resent.** The first attempt consumed it, so the resend fails as `NETWORK_ERROR`. Send a `Blob` to allow retries.
 - **Request interceptors run again on the same config.** Setting a field is safe. Appending to one, such as adding to `config.url`, applies once per attempt.
 - **Store sync sees one request.** Edits made during a push's retries go out in one follow-up push, and `rz:push:error` fires only if the last attempt fails. A newer pull cancels an older pull's retries.
 

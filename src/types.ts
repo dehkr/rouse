@@ -686,8 +686,7 @@ export type ErrorInterceptor = (
   request: {
     /**
      * Sends the request again with the same config, from the request interceptors on.
-     * Resolves with an error without sending when `signal` has aborted (`CANCELED`)
-     * or the body is a `ReadableStream` (`INVALID_REQUEST`).
+     * Resolves with `CANCELED` without sending when `signal` has aborted.
      */
     resend: () => Promise<RouseResponse>;
     /**

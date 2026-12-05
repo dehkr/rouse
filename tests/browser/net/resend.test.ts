@@ -245,25 +245,4 @@ describe('error interceptor resend', () => {
     expect(data).toEqual({ v: 2 });
     expect(aborted).toHaveBeenCalledExactlyOnceWith(false);
   });
-
-  it('refuses to resend a ReadableStream body', async () => {
-    const request = vi.fn(() => {
-      throw new Error('offline');
-    });
-    const { app } = await mount('', {
-      setup: (a) => {
-        a.interceptor('request', request);
-        a.interceptor('error', retry(3));
-      },
-    });
-
-    // Never sent: an unmocked /api/ request would fail the test in afterEach
-    const { error } = await app.fetch('/api/upload', {
-      method: 'POST',
-      body: new ReadableStream(),
-    });
-
-    expect(error?.code).toBe('INVALID_REQUEST');
-    expect(request).toHaveBeenCalledOnce();
-  });
 });
