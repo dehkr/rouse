@@ -3,7 +3,7 @@
  * behind the `edit` trigger. Sync (baselines, dirty status, push and pull) is the sync
  * plugin's, reached only through `_hooks`. Don't read or write sync state here.
  *
- * Every framework write goes through `_frameworkWrite`, which keeps it out of `edit` and
+ * Every framework write goes through `#frameworkWrite`, which keeps it out of `edit` and
  * calls exactly one hook: `reseeded`, `deposited`, or `patched`. A second hook for the
  * same write would make sync recompute the dirty status twice. Every
  * `rz:store:patch:*` dispatch goes through `_dispatchPatchEvent`.
@@ -143,9 +143,9 @@ export class StoreManager {
    */
   _hooks: Partial<StoreHooks> = {};
 
-  private _stores = new Map<string, StoreEntry>();
-  private _pendingFlush = new Set<StoreEntry>();
-  private _isPatching = false;
+  #stores = new Map<string, StoreEntry>();
+  #pendingFlush = new Set<StoreEntry>();
+  #isPatching = false;
 
   constructor(app: RouseApp) {
     this.app = app;
@@ -157,7 +157,7 @@ export class StoreManager {
    * @internal
    */
   _isRegistered(entry: StoreEntry): boolean {
-    return this._stores.get(entry.name) === entry;
+    return this.#stores.get(entry.name) === entry;
   }
 
   /**
@@ -167,7 +167,7 @@ export class StoreManager {
    * @internal
    */
   _find(storeName: string | null | undefined) {
-    return storeName == null ? undefined : this._stores.get(storeName);
+    return storeName == null ? undefined : this.#stores.get(storeName);
   }
 
   /**
@@ -218,20 +218,20 @@ export class StoreManager {
    * @internal
    */
   _withPatchGuard(entry: StoreEntry, fn: VoidFn, roots?: Iterable<string>) {
-    this._frameworkWrite(fn, () => this._hooks.patched?.(entry, roots));
+    this.#frameworkWrite(fn, () => this._hooks.patched?.(entry, roots));
   }
 
   /**
    * Runs `fn` with edit tracking suppressed, then `report`, the one hook that announces
    * the write, in the same batch.
    */
-  private _frameworkWrite(fn: VoidFn, report: VoidFn) {
+  #frameworkWrite(fn: VoidFn, report: VoidFn) {
     batch(() => {
-      this._isPatching = true;
+      this.#isPatching = true;
       try {
         fn();
       } finally {
-        this._isPatching = false;
+        this.#isPatching = false;
         report();
       }
     });
@@ -241,17 +241,17 @@ export class StoreManager {
    * Queues a store for an end-of-microtask flush, coalescing a batch of synchronous
    * writes into one `edited` call and one round of notifications.
    */
-  private _scheduleFlush(entry: StoreEntry) {
-    const wasEmpty = this._pendingFlush.size === 0;
-    this._pendingFlush.add(entry);
+  #scheduleFlush(entry: StoreEntry) {
+    const wasEmpty = this.#pendingFlush.size === 0;
+    this.#pendingFlush.add(entry);
     if (!wasEmpty) {
       return;
     }
 
     queueMicrotask(() => {
       // Cleared before iterating, so a throwing listener can't stall later flushes
-      const flushing = [...this._pendingFlush];
-      this._pendingFlush.clear();
+      const flushing = [...this.#pendingFlush];
+      this.#pendingFlush.clear();
 
       for (const pending of flushing) {
         // Cleared before notifying, so a listener that writes starts a fresh batch. A
@@ -302,7 +302,7 @@ export class StoreManager {
     config?: StoreOptions & PersistOptions,
     el?: Element,
   ): T {
-    if (this._stores.has(storeName)) {
+    if (this.#stores.has(storeName)) {
       fail(`Store '${storeName}' already exists.`);
     }
     assertStoreState(storeName, state);
@@ -335,13 +335,13 @@ export class StoreManager {
       warnSyncOptions(storeName, policy, el);
     }
 
-    this._stores.set(storeName, entry);
+    this.#stores.set(storeName, entry);
 
     // Copies of this callback live on every nested object the store has read, so a
     // reference kept after `remove()` would still report edits through it. With
     // nothing to notify, a batch of edits isn't worth a flush.
     trackDirty(proxyState, (rootKey: string) => {
-      if (this._isPatching || !this._isRegistered(entry)) {
+      if (this.#isPatching || !this._isRegistered(entry)) {
         return;
       }
       if (!entry.listeners && !this._hooks.edited) {
@@ -349,7 +349,7 @@ export class StoreManager {
       }
       entry.touched ??= new Set();
       entry.touched.add(rootKey);
-      this._scheduleFlush(entry);
+      this.#scheduleFlush(entry);
     });
 
     if (persisted) {
@@ -374,7 +374,7 @@ export class StoreManager {
     state: object | undefined,
     declared: DeclaredSync,
   ) {
-    const entry = this._stores.get(storeName);
+    const entry = this.#stores.get(storeName);
     if (!entry) {
       this._create(storeName, state ?? {}, declared, el);
       return;
@@ -396,7 +396,7 @@ export class StoreManager {
     }
 
     if (state) {
-      this._reseed(entry, state);
+      this.#reseed(entry, state);
     }
 
     entry.el = el;
@@ -421,7 +421,7 @@ export class StoreManager {
     }
     assertStoreState(entry.name, state);
 
-    this._reseed(entry, state);
+    this.#reseed(entry, state);
 
     return entry.data;
   }
@@ -430,8 +430,8 @@ export class StoreManager {
    * Replaces the store's data and calls the `reseeded` hook. Shared by `update()` and a
    * re-declared script.
    */
-  private _reseed(entry: StoreEntry, state: object) {
-    this._frameworkWrite(
+  #reseed(entry: StoreEntry, state: object) {
+    this.#frameworkWrite(
       () => patchState(entry.data, state, 'replace'),
       () => this._hooks.reseeded?.(entry),
     );
@@ -479,7 +479,7 @@ export class StoreManager {
     const applied = beforeEvent.detail.payload as object;
 
     // Unlike a pull, there's no mid-flight guard
-    this._frameworkWrite(
+    this.#frameworkWrite(
       () => patchState(data, applied, 'merge'),
       () => this._hooks.deposited?.(entry, received, applied),
     );
@@ -529,8 +529,8 @@ export class StoreManager {
     entry.stopSaving?.();
     entry.listeners = undefined;
     entry.touched = undefined;
-    this._pendingFlush.delete(entry);
-    this._stores.delete(entry.name);
+    this.#pendingFlush.delete(entry);
+    this.#stores.delete(entry.name);
 
     // Left as they are: an object moved from this store into a new one keeps this
     // store's tracker, `edit` triggers bound now never fire for a store re-created under
@@ -544,6 +544,6 @@ export class StoreManager {
    * @internal
    */
   _stopSaving() {
-    this._stores.forEach((entry) => entry.stopSaving?.());
+    this.#stores.forEach((entry) => entry.stopSaving?.());
   }
 }

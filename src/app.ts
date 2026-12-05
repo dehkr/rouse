@@ -192,9 +192,9 @@ export class RouseApp {
     error: Set<ErrorInterceptor>;
   };
 
-  private _hasStarted = false;
-  private _destroyed = false;
-  private _abortController: AbortController;
+  #hasStarted = false;
+  #destroyed = false;
+  #abortController: AbortController;
 
   /**
    * Resolves the root, marks it with `data-rouse-app`, and wires the stores, scopes,
@@ -256,7 +256,7 @@ export class RouseApp {
     // through `getApp`, which stops resolving them to the parent once it is.
     const parentRoot = rootEl.parentElement?.closest<HTMLElement>(APP_ROOT_SELECTOR);
     const parent = parentRoot ? appAt(parentRoot) : undefined;
-    if (parent?._hasStarted) {
+    if (parent && parent.#hasStarted) {
       flushMutations();
       releaseSubtree(rootEl, parent);
     }
@@ -265,11 +265,11 @@ export class RouseApp {
     attachApp(this.root, this);
 
     // Bound so `app.fetch(url)` resolves to this instance
-    this.fetch = this._fetch.bind(this);
+    this.fetch = this.#fetch.bind(this);
 
     // App-lifetime signal, created here instead of in `start` so `app.on` can bind
     // before `app.start()` is called. Is aborted in `destroy`.
-    this._abortController = new AbortController();
+    this.#abortController = new AbortController();
 
     // A lifecycle-safe listener bound to the app-lifetime signal, auto-removed on `destroy`
     this.on = (...args: any[]): VoidFn => {
@@ -476,7 +476,7 @@ export class RouseApp {
    * element; without one nothing is read from the DOM and the `rz:fetch:*`
    * events fire from the app root.
    */
-  private async _fetch(url: string, options: FetchRequest = {}) {
+  async #fetch(url: string, options: FetchRequest = {}) {
     return runFetch(this, { ...options, url });
   }
 
@@ -492,7 +492,7 @@ export class RouseApp {
    * document.addEventListener('DOMContentLoaded', () => app.start());
    */
   start() {
-    if (this._destroyed) {
+    if (this.#destroyed) {
       if (__DEV__) {
         warn(
           `'start()' called on a destroyed app. Ignoring. Create a new instance instead.`,
@@ -500,14 +500,14 @@ export class RouseApp {
       }
       return;
     }
-    if (this._hasStarted) {
+    if (this.#hasStarted) {
       if (__DEV__) {
         warn(`'start()' called multiple times. Ignoring.`);
       }
       return;
     }
 
-    this._hasStarted = true;
+    this.#hasStarted = true;
 
     dispatchFrom(this.root, this.root, 'rz:app:start', { app: this });
 
@@ -517,7 +517,7 @@ export class RouseApp {
     mountSubtree(this.root, this);
 
     requestAnimationFrame(() => {
-      if (this._destroyed) {
+      if (this.#destroyed) {
         return;
       }
       this.isReady = true;
@@ -542,7 +542,7 @@ export class RouseApp {
    * @internal
    */
   _bindSignal(signal?: AbortSignal): AbortSignal {
-    const appSignal = this._abortController.signal;
+    const appSignal = this.#abortController.signal;
     return signal ? AbortSignal.any([appSignal, signal]) : appSignal;
   }
 
@@ -555,10 +555,10 @@ export class RouseApp {
    * started or is already gone.
    */
   destroy() {
-    if (!this._hasStarted || this._destroyed) {
+    if (!this.#hasStarted || this.#destroyed) {
       return;
     }
-    this._destroyed = true;
+    this.#destroyed = true;
 
     unobserveApp(this);
 
@@ -571,7 +571,7 @@ export class RouseApp {
     // Release after the destroy event so app.on('rz:app:destroy') fires and
     // getApp(e.target) still resolves.
     detachApp(this.root);
-    this._abortController.abort();
+    this.#abortController.abort();
   }
 }
 
