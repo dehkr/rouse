@@ -32,15 +32,25 @@ import {
 } from './constants';
 import { warn } from './diagnostics';
 
-const closers = { ')': '(', '}': '{', ']': '[' } as const;
-const openers = new Set<string>(Object.values(closers));
-
 type ParsedDirectiveValue = Array<[string, string | null]>;
-type BoundaryCloser = keyof typeof closers;
-type BoundaryOpener = (typeof closers)[BoundaryCloser];
 
-const isCloser = (char: string): char is BoundaryCloser => Object.hasOwn(closers, char);
-const isOpener = (char: string): char is BoundaryOpener => openers.has(char);
+/** Tests whether the character at `i` in `text` is a delimiter. */
+type Delimiter = (text: string, i: number) => boolean;
+
+// Index-aligned: `CLOSERS[n]` closes `OPENERS[n]`
+const OPENERS = '([{';
+const CLOSERS = ')]}';
+
+const isSpaceAt: Delimiter = (text, i) => /\s/.test(text.charAt(i));
+const charIs =
+  (char: string): Delimiter =>
+  (text, i) =>
+    text[i] === char;
+
+// A comma at the end separates too, so a trailing comma is an empty last pair
+const commaSpace: Delimiter = (text, i) =>
+  text[i] === ',' && (i + 1 === text.length || isSpaceAt(text, i + 1));
+const colonSpace: Delimiter = (text, i) => text[i] === ':' && isSpaceAt(text, i + 1);
 
 /**
  * Splits a directive value into `[key, value]` pairs. Pairs are separated by ', '
@@ -62,79 +72,36 @@ const isOpener = (char: string): char is BoundaryOpener => openers.has(char);
 export function parseDirectiveValue(
   value: string | null | undefined,
 ): ParsedDirectiveValue {
-  let cleanedValue = value?.trim();
-  if (!cleanedValue) {
+  const text = value?.trim();
+  if (!text) {
     return [];
   }
 
-  // Strip trailing commas to allow for multi-line HTML formatting
-  if (cleanedValue.endsWith(',')) {
-    cleanedValue = cleanedValue.slice(0, -1).trim();
+  if (__DEV__) {
+    warnUnbalanced(text);
   }
 
-  const parsed: ParsedDirectiveValue = [];
-  let start = 0;
-
-  // Scan for values separated by comma + space
-  const scanResult = forEachSafeChar(cleanedValue, (i, char) => {
-    if (char === ',' && hasTrailingWhitespace(cleanedValue, i)) {
-      parseSegment(cleanedValue.slice(start, i), parsed);
-      start = i + 1;
-    }
-    // Keep scanning
-    return false;
-  });
-
-  if (__DEV__ && !scanResult.mismatched && (scanResult.depth > 0 || scanResult.quote)) {
-    warn(`Malformed directive value: '${value}'.`);
-  }
-
-  // Final segment
-  parseSegment(cleanedValue.slice(start), parsed);
-
-  return parsed;
+  return split(text, commaSpace).flatMap(parsePair);
 }
 
 /**
- * Parses one segment into a `[key, value]` pair and appends it to `pairs`. A bare
- * key appends with a `null` value. A trailing colon warns and appends nothing.
+ * Parses one segment into a `[key, value]` pair, splitting on the first colon +
+ * whitespace. A bare key pairs with `null`. A trailing colon warns and yields nothing.
  */
-function parseSegment(segment: string, pairs: ParsedDirectiveValue): void {
+function parsePair(segment: string): ParsedDirectiveValue {
   const trimmed = segment.trim();
-  if (!trimmed) {
-    return;
-  }
+  const [rawKey = '', rawValue] = split(trimmed, colonSpace, 1);
 
-  let splitIndex = -1;
-
-  forEachSafeChar(trimmed, (i, char) => {
-    // Colon + whitespace separates the `'key: value'` of a segment
-    if (char === ':' && hasTrailingWhitespace(trimmed, i)) {
-      splitIndex = i;
-      // Stop at first valid separator
-      return true;
-    }
-    // Otherwise keep scanning
-    return false;
-  });
-
-  if (splitIndex !== -1) {
-    const key = stripQuotes(trimmed.slice(0, splitIndex).trim());
-    const val = stripQuotes(trimmed.slice(splitIndex + 1).trim());
-    if (key) {
-      pairs.push([key, val]);
-    }
-  } else if (trimmed.endsWith(':')) {
-    // A trailing ':' most likely means a value was inadvertently left out
+  // A trailing ':' most likely means a value was inadvertently left out
+  if (rawValue === undefined && trimmed.endsWith(':')) {
     if (__DEV__) {
       warn(`Ignoring '${trimmed}': trailing colon has no value.`);
     }
-  } else {
-    const key = stripQuotes(trimmed);
-    if (key) {
-      pairs.push([key, null]);
-    }
+    return [];
   }
+
+  const key = stripQuotes(rawKey.trim());
+  return key ? [[key, rawValue === undefined ? null : stripQuotes(rawValue.trim())]] : [];
 }
 
 /**
@@ -255,15 +222,19 @@ export function parseTriggers(value: string | null | undefined): TriggerDef[] {
 
   raw = stripQuotes(raw);
 
+  if (__DEV__) {
+    warnUnbalanced(raw);
+  }
+
   // A comma inside a bracketed argument is data, not a separator: `key-[,]`
-  if (splitOnSafeDelimiter(raw, ',').length > 1) {
+  if (split(raw, charIs(',')).length > 1) {
     if (__DEV__) {
       warn(`Separate multi-trigger values by spaces, not commas: '${raw}'.`);
     }
     return [];
   }
 
-  const triggers = splitOnSafeDelimiter(raw, (char) => /\s/.test(char));
+  const triggers = split(raw, isSpaceAt);
   const parsed: TriggerDef[] = [];
 
   // A single '|' separates the event from its modifiers, which are then dot-separated.
@@ -273,10 +244,7 @@ export function parseTriggers(value: string | null | undefined): TriggerDef[] {
       continue;
     }
 
-    const [event = '', modifierGroup, ...extraGroups] = splitOnSafeDelimiter(
-      trigger,
-      '|',
-    );
+    const [event = '', modifierGroup, ...extraGroups] = split(trigger, charIs('|'));
 
     if (!event || modifierGroup === '' || extraGroups.length > 0) {
       if (__DEV__) {
@@ -288,7 +256,7 @@ export function parseTriggers(value: string | null | undefined): TriggerDef[] {
     }
 
     const modifiers = modifierGroup
-      ? splitOnSafeDelimiter(modifierGroup, '.').filter(Boolean)
+      ? split(modifierGroup, charIs('.')).filter(Boolean)
       : [];
 
     // A trigger argument (`timeout-[5s]`) stays raw; its source resolves it at dispatch
@@ -383,7 +351,7 @@ export function parseDataSourcePath(value: string): {
 } {
   const path = value.slice(1);
 
-  // `parseSegment` splits a `key: value` pair only on a colon followed by
+  // `parsePair` splits a `key: value` pair only on a colon followed by
   // whitespace, so `::` is safe as a namespace operator.
   const nsIndex = path.indexOf('::');
 
@@ -486,42 +454,77 @@ export function parseStoreName(
  * // ]
  */
 export function parseDeclarations(decl: string): Array<[string, string]> {
-  return splitOnSafeDelimiter(decl, ';')
+  return split(decl, charIs(';'))
     .map((d) => {
-      const [prop = '', ...rest] = splitOnSafeDelimiter(d, ':');
-      return [prop.trim(), rest.join(':').trim()] as [string, string];
+      const [prop = '', value = ''] = split(d, charIs(':'), 1);
+      return [prop.trim(), value.trim()] as [string, string];
     })
     .filter(([prop]) => prop);
 }
 
 /**
- * Splits `text` on every occurrence of `delimiter` outside quotes and bracket boundaries,
- * returning the resulting segments. Empty segments are preserved, so callers can
- * distinguish a missing part from an absent one; filter where they're noise.
+ * Splits `text` on delimiters outside quotes and brackets, stopping after `limit`
+ * splits. Empty segments are kept, so callers can tell a missing part from an absent
+ * one. Quotes have no escapes: use the other quote type inside a quoted string.
  *
- * Centralises the start-pointer / slice / remainder pattern that would otherwise
- * be repeated across every parsing function.
+ * Tracks nesting depth only, so a stray closer at the top level is ignored. Validate
+ * the structure with `warnUnbalanced`.
  */
-function splitOnSafeDelimiter(
-  text: string,
-  delimiter: string | ((char: string) => boolean),
-): string[] {
-  const isDelimiter =
-    typeof delimiter === 'string' ? (c: string) => c === delimiter : delimiter;
-
+function split(text: string, isDelimiter: Delimiter, limit = Infinity): string[] {
   const parts: string[] = [];
   let start = 0;
+  let depth = 0;
+  let quote = '';
 
-  forEachSafeChar(text, (i, char) => {
-    if (isDelimiter(char)) {
+  for (let i = 0; i < text.length && parts.length < limit; i++) {
+    const char = text.charAt(i);
+
+    if (quote) {
+      if (char === quote) {
+        quote = '';
+      }
+    } else if (char === "'" || char === '"') {
+      quote = char;
+    } else if (OPENERS.includes(char)) {
+      depth++;
+    } else if (CLOSERS.includes(char)) {
+      depth = Math.max(0, depth - 1);
+    } else if (!depth && isDelimiter(text, i)) {
       parts.push(text.slice(start, i));
       start = i + 1;
     }
-    return false;
-  });
+  }
 
   parts.push(text.slice(start));
   return parts;
+}
+
+/** Warns when `text` has an unclosed quote, an unclosed bracket, or a mismatched closer. */
+function warnUnbalanced(text: string): void {
+  if (!isBalanced(text)) {
+    warn(`Unbalanced quotes or brackets in '${text}'.`);
+  }
+}
+
+function isBalanced(text: string): boolean {
+  const open: string[] = [];
+  let quote = '';
+
+  for (const char of text) {
+    if (quote) {
+      if (char === quote) {
+        quote = '';
+      }
+    } else if (char === "'" || char === '"') {
+      quote = char;
+    } else if (OPENERS.includes(char)) {
+      open.push(char);
+    } else if (CLOSERS.includes(char) && open.pop() !== OPENERS[CLOSERS.indexOf(char)]) {
+      return false;
+    }
+  }
+
+  return !quote && !open.length;
 }
 
 /**
@@ -537,76 +540,6 @@ export function safeJSONParse(text: string): unknown {
     }
     return value;
   });
-}
-
-/**
- * Iterates through text and fires a callback for each top-level character that
- * isn't a quote or bracket.
- *
- * Returns the final scan state, which can be used to detect malformed input
- * (e.g. unclosed brackets or quotes).
- *
- * Per-type depth counters are maintained to catch mismatched bracket pairs
- * such as `(]`. A mismatch is warned and the closer is ignored.
- */
-function forEachSafeChar(
-  text: string,
-  callback: (index: number, char: string) => boolean | undefined,
-): {
-  depth: number;
-  quote: string | null;
-  mismatched: boolean;
-} {
-  const depths: Record<BoundaryOpener, number> = { '(': 0, '{': 0, '[': 0 };
-  let totalDepth = 0;
-  let quote: string | null = null;
-  let mismatched = false;
-
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i] as string;
-    const prev = text[i - 1];
-
-    // Inside a quote: look for the unescaped closing quote
-    if (quote) {
-      if (char === quote && prev !== '\\') {
-        quote = null;
-      }
-    }
-
-    // Entering a new quote
-    else if (char === "'" || char === '"') {
-      quote = char;
-    }
-
-    // Entering a nested block (increment depth)
-    else if (isOpener(char)) {
-      depths[char]++;
-      totalDepth++;
-    }
-
-    // Exiting a block (decrement depth and validate matching pairs)
-    else if (isCloser(char)) {
-      const opener = closers[char];
-      if (depths[opener] > 0) {
-        depths[opener]--;
-        totalDepth--;
-      } else {
-        mismatched = true;
-        if (__DEV__) {
-          warn(`Mismatched bracket '${char}' in value: '${text}'.`);
-        }
-      }
-    }
-
-    // Safe top-level character: trigger the callback
-    else if (totalDepth === 0) {
-      if (callback(i, char)) {
-        return { depth: totalDepth, quote, mismatched };
-      }
-    }
-  }
-
-  return { depth: totalDepth, quote, mismatched };
 }
 
 /**
@@ -630,11 +563,4 @@ export function stripQuotes(val: string) {
     return val.slice(1, -1).trim();
   }
   return val;
-}
-
-/**
- * Checks if a specific character index in a string is followed by whitespace.
- */
-function hasTrailingWhitespace(text: string, index: number) {
-  return index + 1 < text.length && /\s/.test(text.charAt(index + 1));
 }

@@ -90,13 +90,18 @@ describe('parseDirectiveValue', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
-  it('warns once on a stray closing bracket', () => {
+  it.each(['a]: 1', '([)]: 1'])('warns once on the mismatched closer in %s', (value) => {
     const warn = silenceWarn();
-    parseDirectiveValue('a]: 1');
-    expect(warn).toHaveBeenCalled();
-    expect(warn.mock.calls.every(([msg]) => String(msg).includes('Mismatched'))).toBe(
-      true,
-    );
+    parseDirectiveValue(value);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]?.[0]).toContain('Unbalanced');
+  });
+
+  it('reads a backslash as a literal character, not a quote escape', () => {
+    expect(parseDirectiveValue(`a: 'x\\', b: 'y'`)).toEqual([
+      ['a', 'x\\'],
+      ['b', 'y'],
+    ]);
   });
 });
 
@@ -168,6 +173,15 @@ describe('parseTriggers', () => {
 
   it('strips outer quotes from the whole value', () => {
     expect(parseTriggers("'click'")[0]?.event).toBe('click');
+  });
+
+  it('warns once on an unclosed argument bracket', () => {
+    const warn = silenceWarn();
+    parseTriggers('click|key-[a mouseenter');
+    const unbalanced = warn.mock.calls.filter(([msg]) =>
+      String(msg).includes('Unbalanced'),
+    );
+    expect(unbalanced).toHaveLength(1);
   });
 
   it('warns and returns [] when triggers are separated by commas', () => {
