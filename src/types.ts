@@ -676,11 +676,27 @@ export type ResponseInterceptor = (
   config: ResolvedRequest,
 ) => any | Promise<any>;
 
-/** Runs when a request fails. Return a modified error to override what propagates. */
+/**
+ * Runs when a request fails. Return a modified error to override what propagates, or
+ * return the result of `request.resend()` to end the request with that response.
+ */
 export type ErrorInterceptor = (
   error: RequestError,
   config: ResolvedRequest,
-) => RequestError | Promise<RequestError>;
+  request: {
+    /**
+     * Sends the request again with the same config, from the request interceptors on.
+     * Resolves with an error without sending when `signal` has aborted (`CANCELED`)
+     * or the body is a `ReadableStream` (`INVALID_REQUEST`).
+     */
+    resend: () => Promise<RouseResponse>;
+    /**
+     * Aborts when the request is canceled: a newer request with the same `abortKey`
+     * started, or the `signal` option aborted. Never aborts on `timeout`.
+     */
+    signal: AbortSignal;
+  },
+) => RequestError | RouseResponse | Promise<RequestError | RouseResponse>;
 
 /** The three points in the request lifecycle where interceptors can be registered. */
 export type InterceptorPhase = 'request' | 'response' | 'error';

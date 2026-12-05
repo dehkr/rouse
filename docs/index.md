@@ -843,7 +843,7 @@ A failed request is a result, not an exception. It never rejects: it resolves wi
 | `CANCELED` | Aborted by a newer request or a signal (fires `:abort`, not `:error`), prevented in `:config`, or dropped by a guard |
 | `NETWORK_ERROR` | No response; `original` is the thrown error |
 | `PARSE_ERROR` | A 2xx body that couldn't be parsed: malformed JSON, or an event stream (open it with `rz-sse`) |
-| `INVALID_REQUEST` | Can't be sent as written: a body on GET or HEAD, or a URL that's missing or doesn't resolve. A bad URL in markup or the `app.fetch` call fires no events |
+| `INVALID_REQUEST` | Can't be sent as written: a body on GET or HEAD, a URL that's missing or doesn't resolve, or a `ReadableStream` body passed to `resend()`. A bad URL in markup or the `app.fetch` call fires no events |
 | `INTERNAL_ERROR` | Rouse threw unexpectedly |
 
 ### Handling strategies
@@ -855,7 +855,7 @@ Pick by who owns the error UI. Strategies can be combined: a server-routed form 
 | Server-routed | `Rouse-Place` or `Rouse-Deposit` on the error response | Server-rendered error HTML, field validation; no client code |
 | Trigger-local | `data-rz-on="rz:fetch:error: showError"` on the trigger or an ancestor | One form or widget |
 | App-wide | `app.on('rz:fetch:error', fn)` | Toasts, logging, redirect to login on `401` |
-| Interceptor | `app.interceptor('error', fn)` | Normalize or rewrite `error` for every fetch, push, and pull |
+| Interceptor | `app.interceptor('error', fn)` | Normalize, rewrite, or [retry](#retries) every failed fetch, push, and pull |
 | Inline | `const { error } = await app.fetch(…)` | Code that calls `app.fetch` |
 | Store sync *sync* | `@name::status.error`, `rz:push:error`, `rz:pull:error` | Failed push or pull |
 
@@ -925,7 +925,7 @@ app.interceptor('response', (data) => data?.result ?? data);
 app.interceptor('error', logError, { signal: term });
 ```
 
-- **Throws.** A throw in a `request` or `response` interceptor fails the request as `NETWORK_ERROR`, with the thrown error as `original`, and runs the `error` phase. The request is never re-sent.
+- **Throws.** A throw in a `request` or `response` interceptor fails the request as `NETWORK_ERROR`, with the thrown error as `original`, and runs the `error` phase, which can [retry](#retries) it.
 - **`config`** is the object that's sent: the same one `:config` listeners edit and `response.config` carries. `url` is absolute.
 - **Interceptor or `:config` listener.** A listener can be limited to a subtree, can cancel with `preventDefault()`, receives `storeName` on a push or pull, and runs before indicators apply. It runs synchronously. An interceptor applies to every request and can await.
 - **Some fields are read before interceptors run.** Indicators and `rz-disable` resolve first, so changing `indicator` or `triggerEl` in an interceptor has no effect. A write's protection under [Overlapping requests](#overlapping-requests) uses the `method` and `abortKey` from before the interceptors. Change these in `:config`.
@@ -940,7 +940,47 @@ What each phase receives, when it runs, and what its return does.
 | --- | --- | --- | --- |
 | `request` | `(config) => config \| void` | After `:start`, before sending | Merged into the config. Optional |
 | `response` | `(data, response, config) => data` | On a 2xx response, before routing | Replaces `data`. Required |
-| `error` | `(error, config) => error` | On any failure, including HTTP errors, timeouts, and cancellations | Replaces `error`. Required |
+| `error` | `(error, config, { resend, signal }) => error` | On any failure, including HTTP errors, timeouts, and cancellations | Replaces `error`, or ends the request with the response `resend()` returned. Required |
+
+### Retries
+
+Rouse never retries a failed request, since only the app knows which requests are safe to send twice. An `error` interceptor retries with the app's policy: `resend()` sends the request again with the same config, and returning its response ends the request with that response. Later `error` interceptors are skipped, since the resent request ran the whole chain. Any other return is the error.
+
+```js
+const attempts = new WeakMap();
+const TRANSIENT = ['NETWORK_ERROR', 'TIMEOUT', 502, 503, 504];
+
+app.interceptor('error', async (error, config, { resend, signal }) => {
+  const n = (attempts.get(config) ?? 0) + 1;
+  if (!TRANSIENT.includes(error.code) || config.method === 'POST' || n > 3) {
+    return error;
+  }
+  attempts.set(config, n);
+  await sleep(500 * 2 ** n, signal);
+  return resend();
+});
+
+function sleep(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+  });
+}
+```
+
+- **The interceptor ends the loop.** A failed resend runs every `error` interceptor again, so cap the attempts, here with a count keyed by `config`.
+- **Registration order decides what other interceptors see.** One registered before the retry sees every attempt's failure. One registered after sees only the final failure.
+- **`signal` aborts on cancellation:** a newer request with the same `abortKey`, or the `signal` option. Then `resend()` sends nothing and returns `CANCELED`, so the request fires `:abort`. `timeout` doesn't abort `signal`; it applies to each attempt.
+- **A `ReadableStream` body can't be resent.** The first attempt consumed it, so `resend()` returns `INVALID_REQUEST` without sending.
+- **Request interceptors run again on the same config.** Setting a field is safe. Appending to one, such as adding to `config.url`, applies once per attempt.
+- **Store sync sees one request.** Edits made during a push's retries go out in one follow-up push, and `rz:push:error` fires only if the last attempt fails. A newer pull cancels an older pull's retries.
+
+| Runs once per request | Runs on every attempt |
+| --- | --- |
+| `:config`, `:start`, the terminal event, `:end` | Request interceptors |
+| Indicators and `rz-disable` | The network request |
+| A push or pull's `@name::status.syncing` | Response or error interceptors |
 
 ## Lifecycle events
 

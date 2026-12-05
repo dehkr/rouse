@@ -11,9 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Support `rz-render` on a `<defs>` inside `<svg>`, rendering instances as SVG elements after the `<defs>`, painted in document order.
 - Add `page-visible` and `page-hidden` trigger sources, which fire each time the page is shown or hidden (tab switch, minimize).
+- Add `resend()` and `signal` to `error` interceptors, allowing app-wide interceptor to retry a failed fetch, push, or pull.
 
 ### Changed
 
+- Apply `abortKey` to a request that fails before sending (a request interceptor throws, or `INVALID_REQUEST`), so it replaces an older request with the same key (same as a request that fails after sending does).
 - Prevent a pull from overwriting unsaved edits. If a top-level key has unsaved edits, the store keeps the local value and reads dirty. The baseline still takes the server's value, so the next push sends the local value and `revert()` restores the server's.
 
 ### Fixed

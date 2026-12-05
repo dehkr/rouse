@@ -11,6 +11,14 @@
  *
  * `skipInterceptors` stays programmatic, since a bypass written in markup silently
  * drops what the chain adds, such as auth headers.
+ *
+ * An error interceptor's `resend()` runs another attempt of the same request. Attempts
+ * share one `Flight`, whose controller backs the `signal` interceptors receive and holds
+ * the abort-key claim until `request()` returns. The claim is made before the first
+ * failure can reach the error chain and kept across attempts. Otherwise the key would
+ * be free during a backoff: a newer keyed request wouldn't cancel the retries, and the
+ * resend would abort that newer request. Only a `resend()` result ends the request; any
+ * other return is the error.
  */
 import type { RouseApp } from '../app';
 import type {
@@ -28,6 +36,17 @@ import { parseTime } from '../core/timing';
 
 const abortRegistry = new Map<string | symbol, AbortController>();
 
+/** Responses `resend()` produced. An error interceptor that returns one ends the request. */
+const resent = new WeakSet<object>();
+
+/** What one request keeps across its attempts. */
+interface Flight {
+  /** Aborted by a newer request with the same `abortKey`. */
+  controller: AbortController;
+  /** The `abortKey` this request holds, once an attempt has claimed it. */
+  key?: string | symbol;
+}
+
 /**
  * Issues a network request and normalizes the outcome.
  *
@@ -44,6 +63,22 @@ export async function request<T = any>(
   config: ResolvedRequest,
   app: RouseApp,
 ): Promise<RouseResponse<T>> {
+  const flight: Flight = { controller: new AbortController() };
+  try {
+    return await attempt<T>(config, app, flight);
+  } finally {
+    if (flight.key !== undefined && abortRegistry.get(flight.key) === flight.controller) {
+      abortRegistry.delete(flight.key);
+    }
+  }
+}
+
+/** Sends one attempt of a request, from the request interceptors on. */
+async function attempt<T>(
+  config: ResolvedRequest,
+  app: RouseApp,
+  flight: Flight,
+): Promise<RouseResponse<T>> {
   if (!config.skipInterceptors) {
     try {
       // Merged rather than replaced, so every event and interceptor shares one config
@@ -51,10 +86,15 @@ export async function request<T = any>(
         Object.assign(config, await fn(config));
       }
     } catch (e: unknown) {
-      const error = await runErrorInterceptors(mapCatchError(e), config, app);
-      return errorResponse(config, error);
+      claimKey(config, flight);
+      return toResponse(
+        await runErrorInterceptors(mapCatchError(e), config, app, flight),
+        config,
+      );
     }
   }
+
+  claimKey(config, flight);
 
   // Checked after the request interceptors, which can change the method, body, and URL
   const invalid = invalidReason(config, app.config.baseUrl);
@@ -63,10 +103,9 @@ export async function request<T = any>(
       warn(invalid, ...(config.triggerEl ? [config.triggerEl] : []));
     }
     const error: RequestError = { message: invalid, code: 'INVALID_REQUEST' };
-    return errorResponse(
-      config,
-      config.skipInterceptors ? error : await runErrorInterceptors(error, config, app),
-    );
+    return config.skipInterceptors
+      ? errorResponse(config, error)
+      : toResponse(await runErrorInterceptors(error, config, app, flight), config);
   }
 
   const { finalUrl, method, reqHeaders, finalBody, restOptions } = preparePayload(
@@ -77,32 +116,16 @@ export async function request<T = any>(
   // Extract Rouse-specific execution options
   const {
     timeout = 0,
-    abortKey,
+    abortKey: _abortKey,
     triggerEl: _triggerEl,
-    signal: externalSignal,
+    signal: _signal,
     method: _method,
     ...fetchOptions
   } = restOptions;
 
-  let controller: AbortController | null = null;
-
-  // Handle concurrency and establish the primary abort signal
-  if (abortKey) {
-    abortRegistry.get(abortKey)?.abort('Replacement request started');
-    controller = new AbortController();
-    abortRegistry.set(abortKey, controller);
-  }
-
-  // Both cancel: a replacement request aborts through the key, and the caller's
-  // `signal` (a scope's `term`) must still end a keyed request
-  const cancelSignals = [controller?.signal, externalSignal].filter(
-    (s): s is AbortSignal => s != null,
-  );
-  const isCanceled = () => cancelSignals.some((s) => s.aborted);
-
-  const combinedSignal = AbortSignal.any(
-    timeout > 0 ? [...cancelSignals, AbortSignal.timeout(timeout)] : cancelSignals,
-  );
+  const canceled = cancelSignal(config, flight);
+  const combinedSignal =
+    timeout > 0 ? AbortSignal.any([canceled, AbortSignal.timeout(timeout)]) : canceled;
 
   try {
     const response = await fetch(finalUrl, {
@@ -117,7 +140,11 @@ export async function request<T = any>(
 
     if (!config.skipInterceptors) {
       if (normalized.error) {
-        normalized.error = await runErrorInterceptors(normalized.error, config, app);
+        const outcome = await runErrorInterceptors(normalized.error, config, app, flight);
+        if (isResent(outcome)) {
+          return outcome;
+        }
+        normalized.error = outcome;
       } else {
         for (const fn of app._interceptors.response) {
           normalized.data = await fn(
@@ -132,22 +159,16 @@ export async function request<T = any>(
   } catch (err: unknown) {
     // Classified by signal state, not the thrown value: `fetch` rejects with the
     // signal's abort reason, which is a plain string for a replaced request
-    const abortCode = isCanceled()
+    const abortCode = canceled.aborted
       ? 'CANCELED'
       : combinedSignal.aborted
         ? 'TIMEOUT'
         : null;
-    let errorPayload = mapCatchError(err, abortCode);
+    const error = mapCatchError(err, abortCode);
 
-    if (!config.skipInterceptors) {
-      errorPayload = await runErrorInterceptors(errorPayload, config, app);
-    }
-    return errorResponse(config, errorPayload);
-  } finally {
-    // Cleanup abort key mapping only if this request owns it
-    if (abortKey && abortRegistry.get(abortKey) === controller) {
-      abortRegistry.delete(abortKey);
-    }
+    return config.skipInterceptors
+      ? errorResponse(config, error)
+      : toResponse(await runErrorInterceptors(error, config, app, flight), config);
   }
 }
 
@@ -184,17 +205,83 @@ export function resolveRequestConfig(
 }
 
 /**
- * Runs the error interceptors in order, each receiving the previous one's result.
+ * Runs the error interceptors in order, each receiving the previous one's result. Stops
+ * at a `resend()` result and returns it, since the resent attempt ran the chain itself.
  */
 async function runErrorInterceptors(
   error: RequestError,
   config: ResolvedRequest,
   app: RouseApp,
-): Promise<RequestError> {
+  flight: Flight,
+): Promise<RequestError | RouseResponse> {
+  const signal = cancelSignal(config, flight);
+
+  const resend = async (): Promise<RouseResponse> => {
+    let result: RouseResponse;
+    if (signal.aborted) {
+      result = errorResponse(config, mapCatchError(signal.reason, 'CANCELED'));
+    } else if (config.body instanceof ReadableStream) {
+      const message =
+        "A 'ReadableStream' body can't be resent, since the first attempt consumed it. Send a 'Blob' to allow a resend.";
+      if (__DEV__) {
+        warn(message, ...(config.triggerEl ? [config.triggerEl] : []));
+      }
+      result = errorResponse(config, { message, code: 'INVALID_REQUEST' });
+    } else {
+      result = await attempt(config, app, flight);
+    }
+    resent.add(result);
+    return result;
+  };
+
   for (const fn of app._interceptors.error) {
-    error = await fn(error, config);
+    const result = await fn(error, config, { resend, signal });
+    if (isResent(result)) {
+      return result;
+    }
+    if (__DEV__ && result != null && typeof result === 'object' && 'config' in result) {
+      warn(
+        "An error interceptor returned a response that 'resend()' didn't produce, so it's treated as the error. Return the result of 'resend()' to end the request with it.",
+        ...(config.triggerEl ? [config.triggerEl] : []),
+      );
+    }
+    error = result;
   }
   return error;
+}
+
+/**
+ * Claims the request's `abortKey` on its first attempt, aborting the request that held it.
+ * A resend keeps the claim, so it never aborts a newer request that replaced this one.
+ */
+function claimKey(config: ResolvedRequest, flight: Flight) {
+  const key = config.abortKey;
+  if (key && flight.key === undefined) {
+    abortRegistry.get(key)?.abort('Replacement request started');
+    abortRegistry.set(key, flight.controller);
+    flight.key = key;
+  }
+}
+
+/**
+ * Aborts when a newer request with the same `abortKey` starts or the `signal` option
+ * aborts. Never aborts on `timeout`.
+ */
+function cancelSignal(config: ResolvedRequest, flight: Flight): AbortSignal {
+  return config.signal
+    ? AbortSignal.any([flight.controller.signal, config.signal])
+    : flight.controller.signal;
+}
+
+function isResent(outcome: RequestError | RouseResponse): outcome is RouseResponse {
+  return resent.has(outcome);
+}
+
+function toResponse(
+  outcome: RequestError | RouseResponse,
+  config: ResolvedRequest,
+): RouseResponse {
+  return isResent(outcome) ? outcome : errorResponse(config, outcome);
 }
 
 /**

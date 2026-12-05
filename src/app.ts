@@ -411,6 +411,10 @@ export class RouseApp {
    * change, including `url` to send the request somewhere else. Leaving a field out
    * of the returned object doesn't remove it: set it to `undefined` instead.
    *
+   * An error interceptor can retry the request: returning the result of `resend()`,
+   * from its third argument, ends the request with that response. The argument's
+   * `signal` aborts when the request is canceled, so a backoff delay can stop early.
+   *
    * @returns A teardown closure that unregisters the interceptor.
    *
    * @example
