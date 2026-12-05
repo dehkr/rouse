@@ -467,9 +467,6 @@ export const triggerSources: Record<string, TriggerSource> = {
     },
   },
 
-  /** Opts the directive out of all auto-binding (explicit no-op). */
-  none: { attach: () => null },
-
   /** Fires once after a specified period (`setTimeout`). */
   timeout: { attach: (ctx) => attachTimingSource('timeout', ctx) },
 

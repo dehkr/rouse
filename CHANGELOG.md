@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **Breaking:** Remove `app.stores.has()`. Replace `app.stores.has(name)` with `app.stores.get(name) !== undefined`.
+- Remove the `none` trigger source.
 
 ### Fixed
 

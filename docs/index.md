@@ -250,7 +250,6 @@ Triggers that aren't DOM events:
 | --- | --- | --- |
 | `ready` | Once the app is up; immediately for anything bound later | `ready: @cart` |
 | `wake` | When the enclosing scope activates (see `rz-wake`), and on each reconnect | `wake: /panel` |
-| `none` | Never; binds nothing | `none` |
 | `timeout-[delay]` | Once, after `delay` | `timeout-[5s]` |
 | `interval-[delay]` | Every `delay` | `interval-[30s]` |
 | `media-[query]` | When the media query matches, now or later | `media-[(min-width: 640px)]` |
