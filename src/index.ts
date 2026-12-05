@@ -1,7 +1,6 @@
 export { computed, signal } from 'alien-signals';
 export { RouseApp, type RouseConfig, rouse, rouse as default } from './app';
 export { dispatch } from './core/dispatch';
-export { createKey } from './core/keys';
 export type { RousePlugin } from './plugin-api';
 export { effect } from './reactivity/effect';
 export { batch, reactive } from './reactivity/reactive';

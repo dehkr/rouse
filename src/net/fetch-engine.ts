@@ -12,7 +12,6 @@ import type { RouseApp } from '../app';
 import { hasDirective, isDisabled } from '../core/elements';
 import { isSafeMethod } from '../core/constants';
 import { err, warn } from '../core/diagnostics';
-import { createKey } from '../core/keys';
 import { readTriggerValues } from '../dom/forms';
 import { routePayload } from '../dom/payload-router';
 import type { FetchRequest, ResolvedRequest, RouseResponse } from '../types';
@@ -22,7 +21,7 @@ import { readSend } from './send';
 import { request, resolveRequestConfig } from './request';
 import { fallbackResponse, isJsonType } from './response';
 
-const abortKeys = new WeakMap<Element, string>();
+const abortKeys = new WeakMap<Element, symbol>();
 const writesInFlight = new Set<string | symbol>();
 
 /**
@@ -428,11 +427,11 @@ function dropFiles(
  * Returns the element's abort key, generating one on first use so an element can
  * never have conflicting requests in the air.
  */
-function getAbortKey(el: Element): string {
+function getAbortKey(el: Element): symbol {
   let key = abortKeys.get(el);
 
   if (!key) {
-    key = createKey('rz_abort_');
+    key = Symbol();
     abortKeys.set(el, key);
   }
 

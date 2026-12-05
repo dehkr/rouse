@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** Remove `app.stores.has()`. Replace `app.stores.has(name)` with `app.stores.get(name) !== undefined`.
 - Remove the `none` trigger source.
+- **Breaking:** Remove `createKey()`. Replace `createKey()` with `crypto.randomUUID()` to key client-created items.
 
 ### Fixed
 

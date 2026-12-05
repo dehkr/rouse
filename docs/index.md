@@ -592,7 +592,7 @@ What `rz-render` renders for each kind of value, and what `~item` holds in each 
 - A keyed instance that moves keeps its DOM nodes and input values. It keeps focus and running CSS transitions only in browsers with `moveBefore()` (see [caniuse.com](https://caniuse.com/wf-move-before)). Move an item in one write (reassigning the array, `sort()`, `reverse()`) or inside `batch()`.
 - An item whose key is missing or `null` is keyed by position, with a dev warning.
 - An item whose key repeats an earlier item's isn't rendered, with only a dev warning.
-- Give client-created items a key once, at creation: `items.push({ id: createKey(), text })`. Never call `createKey()` in a getter.
+- Give client-created items a key once, at creation: `items.push({ id: crypto.randomUUID(), text })`. Never generate a key in a getter.
 
 ### SVG
 
@@ -1114,7 +1114,6 @@ Named exports from `rousejs`. The plugins are `sync` from `rousejs/sync` and `ss
 | `batch(fn)` | `fn`'s result | See [Reactivity API](#reactivity-api) |
 | `selection(options?)` | A selection (`Selection`) | See [Selected items](#selected-items) |
 | `dispatch(el, name, detail?, init?)` | The `CustomEvent` | Dispatches a bubbling event from `el`. Use it to signal between nested scopes |
-| `createKey(prefix?)` | A key unique for the page's lifetime | For `rz-key` on client-created items. Assign it once at creation, never in a getter |
 
 ## TypeScript
 
