@@ -115,7 +115,7 @@ The header of `src/core/diagnostics.ts` has the bare `err` sites and the message
 Each spans files and breaks quietly if done partially.
 
 - **Adding a directive** — see the header of `src/directives/index.ts`.
-- **Adding a request-config key** — the field on `BaseRequestConfig` (both paths) or `FetchConfig` (fetch only), plus an entry in `readRequest`'s `KEYS` (`net/request.ts`) if it should be reachable from HTML. A store-only key goes on `SyncPolicy` (`plugins/sync/types.ts`) with a read in `StoreSync._request`.
+- **Adding a request-config key** — the field on `BaseRequestConfig` (both paths) or `FetchConfig` (fetch only), plus an entry in `readRequest`'s `KEYS` (`net/request.ts`) if it should be reachable from HTML. A store-only key goes on `SyncPolicy` (`plugins/sync/types.ts`) with a read in `StoreSync#request`.
 - **Adding an interceptor phase** — extend `InterceptorPhase` (`types.ts`), add its `Set` to `RouseApp._interceptors` and initialize it, add an `app.interceptor()` overload, and add the execution site in `request()`.
 - **Adding a lifecycle event** — extend the `LifecycleEvent` union, add the `LifecycleEventMap` entry, and add a detail type, sharing fields through a `Base*` interface. A new request family also needs a `RequestLifecycleOptions` member; see the header of `src/net/lifecycle.ts`. Then list the event in `docs/index.md`.
 - **Adding a trigger source** — see the header of `src/dom/events.ts`.

@@ -8,9 +8,9 @@
  * Never gate a failure that can first occur in production. These `err` sites are bare
  * on purpose: `invokeHandler`, `runCleanups`, a scope's `setup`/`connect`/`disconnect`,
  * `rz-store`'s JSON parse and seed check, and the catches in `runFetch`,
- * `sendAndRoute`, and `_sendAndApply`, which settle a thrown request as
+ * `sendAndRoute`, and `StoreSync#sendAndApply`, which settle a thrown request as
  * `INTERNAL_ERROR` and leave the report as the only trace of what threw. The URL catch
- * in `StoreSync._request` is bare for the same reason: it records `INTERNAL_ERROR`
+ * in `StoreSync#request` is bare for the same reason: it records `INTERNAL_ERROR`
  * without firing request events. The restore and save reports in
  * `reactivity/persist.ts` depend on browser storage state, not markup.
  *
