@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Apply `abortKey` to a request that fails before sending (a request interceptor throws, or `INVALID_REQUEST`), so it replaces an older request with the same key (same as a request that fails after sending does).
 - Prevent a pull from overwriting unsaved edits. If a top-level key has unsaved edits, the store keeps the local value and reads dirty. The baseline still takes the server's value, so the next push sends the local value and `revert()` restores the server's.
 
+### Removed
+
+- **Breaking:** Remove `app.stores.has()`. Replace `app.stores.has(name)` with `app.stores.get(name) !== undefined`.
+
 ### Fixed
 
 - Ensure `rz-push` on an `edit` trigger sends an edit made during an in-flight push that returns the store to its pre-push data, preventing a lost update.

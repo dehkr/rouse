@@ -539,8 +539,7 @@ The script element is the store's declaration. Replacing it with a new script of
 
 | Method | Returns | Notes |
 | --- | --- | --- |
-| `get(name)` | The store, or `undefined` | The same reactive object `@name` reads in markup and `app.store()` returns. Writes through it update bindings and mark the store dirty |
-| `has(name)` | `true` if the store exists | A `<script data-rz-store>` store exists only after `start()` |
+| `get(name)` | The store, or `undefined` | The same reactive object `@name` reads in markup and `app.store()` returns. Writes through it update bindings and mark the store dirty. A `<script data-rz-store>` store exists only after `start()` |
 | `status(name)` *sync* | The store's status, or `undefined` | The same reactive object as `@name::status`; see [Store status](#store-status) |
 | `isDirty(name, root?)` *sync* | `true` if the store, or one top-level key, has unsynced edits | `root` is a top-level key (`'items'`), not a path. Updates a microtask after an edit |
 | `snapshot(name)` | Plain, non-reactive deep copy of the current data | Data fields only: getters and methods are dropped. A value with `toJSON()` becomes its result (a `Date` its ISO string), and any other non-plain object (`Map`, `Set`) becomes `{}` with a dev warning. Safe to serialize |

@@ -142,8 +142,8 @@ describe('persisted store', () => {
 
     expect(() => app.store('a', {}, { ...persist, url: '/api/prefs' })).toThrow(/url/);
     expect(() => app.store('b', {}, { persist: 'local' } as any)).toThrow(/persistKey/);
-    expect(app.stores.has('a')).toBe(false);
-    expect(app.stores.has('b')).toBe(false);
+    expect(app.stores.get('a')).toBeUndefined();
+    expect(app.stores.get('b')).toBeUndefined();
   });
 
   it('throws when config() adds a url to a persisted store', async () => {

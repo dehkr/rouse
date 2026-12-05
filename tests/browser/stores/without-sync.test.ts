@@ -85,7 +85,7 @@ describe('stores without the sync plugin', () => {
 
     app.store('s', { v: 0 }, { url: '/api/s', timeout: 100 });
 
-    expect(app.stores.has('s')).toBe(true);
+    expect(app.stores.get('s')).toBeDefined();
     expect(warn).toHaveBeenCalledWith(`[Rouse] Store 's': 'url' ${HINT}`);
     expect(warn).toHaveBeenCalledWith(`[Rouse] Store 's': 'timeout' ${HINT}`);
   });
@@ -97,7 +97,7 @@ describe('stores without the sync plugin', () => {
         data-rz-headers="X-Tenant: 1" data-rz-request="timeout: 5s">{}</script>`,
     );
 
-    expect(app.stores.has('s')).toBe(true);
+    expect(app.stores.get('s')).toBeDefined();
     expect(warn).toHaveBeenCalledTimes(2);
     expect(warn).toHaveBeenCalledWith(
       `[Rouse] rz-store: data-rz-headers ${HINT}`,

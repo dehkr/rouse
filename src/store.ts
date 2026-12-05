@@ -513,13 +513,6 @@ export class StoreManager {
   }
 
   /**
-   * Returns `true` if a store with the provided name exists.
-   */
-  has(storeName: string | null | undefined): boolean {
-    return this._find(storeName) !== undefined;
-  }
-
-  /**
    * Drops all per-store state from the manager. Intended for tear-down of
    * dynamically-created stores.
    *
