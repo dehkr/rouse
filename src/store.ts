@@ -18,6 +18,7 @@ import { batch, reactive, trackDirty, untracked } from './reactivity/reactive';
 import type { LifecycleEventMap, RouseResponse, StorePatchEvent, VoidFn } from './types';
 import type { RouseApp } from './app';
 import { fail, warn } from './core/diagnostics';
+import { hasDirective } from './core/elements';
 import { needsPlugin } from './core/plugins';
 import { dispatchFrom } from './core/dispatch';
 import { clone, patchState } from './core/state';
@@ -32,10 +33,12 @@ export type EditListener = (roots: ReadonlySet<string>) => void;
  */
 export interface StoreOptions {}
 
-/** The sync config a `<script data-rz-store>` declares. Only the sync plugin reads it. */
+/**
+ * The endpoint a `<script data-rz-store>` declares. Only the sync plugin reads it, and
+ * reads the script's request options from `StoreEntry.el` itself.
+ */
 export interface DeclaredSync {
   url?: string;
-  headers?: Record<string, string | null>;
 }
 
 /** @internal */
@@ -62,10 +65,14 @@ export interface StoreEntry {
 export interface StoreHooks {
   /**
    * A store is about to register. `policy` is unset when no config was passed.
+   * `entry.el` is already set for a store a `<script data-rz-store>` declares.
    * Throwing rejects it.
    */
   created(entry: StoreEntry, policy: StoreOptions | undefined, persisted: boolean): void;
-  /** A `<script data-rz-store>` re-declared the store, with the policy it declares. */
+  /**
+   * A `<script data-rz-store>` re-declared the store, with the endpoint it declares.
+   * `entry.el` is already the new script.
+   */
   redeclared(entry: StoreEntry, policy: DeclaredSync): void;
   /** The store's data was replaced whole, by `update()` or a re-declared script. */
   reseeded(entry: StoreEntry): void;
@@ -88,12 +95,21 @@ export interface StoreHooks {
 
 /**
  * Warns for each sync option passed to a store in an app without the sync plugin,
- * where nothing reads them. Dev-only; gate every call with `__DEV__`.
+ * where nothing reads them, and for request options on the store's `<script>`.
+ * Dev-only; gate every call with `__DEV__`.
  */
-function warnSyncOptions(storeName: string, policy: object) {
+function warnSyncOptions(storeName: string, policy: object, el?: Element) {
   Object.keys(policy).forEach((key) =>
     warn(`Store '${storeName}': '${key}' ${needsPlugin('sync')}`),
   );
+  if (!el) {
+    return;
+  }
+  for (const slug of ['headers', 'request'] as const) {
+    if (hasDirective(el, slug)) {
+      warn(`rz-store: data-rz-${slug} ${needsPlugin('sync')}`, el);
+    }
+  }
 }
 
 /**
@@ -318,7 +334,7 @@ export class StoreManager {
     if (created) {
       created(entry, config && policy, !!persisted);
     } else if (__DEV__) {
-      warnSyncOptions(storeName, policy);
+      warnSyncOptions(storeName, policy, el);
     }
 
     this._stores.set(storeName, entry);
@@ -391,7 +407,7 @@ export class StoreManager {
     if (redeclared) {
       redeclared(entry, declared);
     } else if (__DEV__) {
-      warnSyncOptions(storeName, declared);
+      warnSyncOptions(storeName, declared, el);
     }
   }
 

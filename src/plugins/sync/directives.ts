@@ -37,7 +37,10 @@ function bindStorePairs(
       );
     }
     if (hasDirective(el, 'request')) {
-      warn(`rz-${op}: data-rz-request is ignored. It only applies to rz-fetch.`, el);
+      warn(
+        `rz-${op}: data-rz-request is ignored. Set request options on the store's <script> element.`,
+        el,
+      );
     }
     if (hasDirective(el, 'send')) {
       warn(`rz-${op}: data-rz-send is ignored. It only applies to rz-fetch.`, el);

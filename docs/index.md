@@ -56,7 +56,7 @@ Store sync and server-sent events are plugins. Core never loads them: pass each 
 
 | Plugin | Import | Adds |
 | --- | --- | --- |
-| `sync` | `import { sync } from 'rousejs/sync'` | `rz-push`, `rz-pull`, `@store::status`, a store endpoint and request options (`app.store()` config, `data-rz-store="name: /url"`, `rz-headers` on a store script), and `app.stores` `status`, `isDirty`, `baseline`, `config`, `push`, `pull`, `revert`, `commit` |
+| `sync` | `import { sync } from 'rousejs/sync'` | `rz-push`, `rz-pull`, `@store::status`, a store endpoint and request options (`app.store()` config, `data-rz-store="name: /url"`, `rz-headers` and `rz-request` on a store script), and `app.stores` `status`, `isDirty`, `baseline`, `config`, `push`, `pull`, `revert`, `commit` |
 | `sse` | `import { sse } from 'rousejs/sse'` | `rz-sse`, `rz-close`, the `sse-[name]` trigger, `app.sse()` |
 
 - Without the plugin, its markup does nothing. The development build warns once per element (`::status` once per app), and its `app.stores` methods and `app.sse()` throw an install hint. The production build stays silent. In TypeScript the plugin's options and methods don't exist until its module is imported.
@@ -171,7 +171,7 @@ Every directive, its job, and a typical value.
 | `rz-deposit` | Where a JSON response goes: whole stores, merged as JSON Merge Patch | `data-rz-deposit="@results"` |
 | `rz-send` | Payload: scope paths, `@store`/`@store.field`, `~item`/`~item.field`, inline JSON, `selector: <css>` | `data-rz-send='query, @filters, {"page": 2}'` |
 | `rz-headers` | Request headers for a fetch, or on a store script for its sync; `null` removes | `data-rz-headers="X-Tenant: 42"` |
-| `rz-request` | Fetch options: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache` | `data-rz-request="timeout: 5s, keepalive"` |
+| `rz-request` | Request options for a fetch, or on a store script for its sync: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache` | `data-rz-request="timeout: 5s, keepalive"` |
 | `rz-indicator` | Elements that get the `rouse-request` class in flight (default: the trigger; `null` = none) | `data-rz-indicator="#spinner"` |
 | `rz-disable` | Elements disabled in flight; empty = the host. A `<form>` can't be disabled: name its `<fieldset>` | `data-rz-disable` |
 | `rz-store` | On `<script type="application/json">`: declare a store, optional sync endpoint (sync plugin) | `data-rz-store="cart: /api/cart"` |
@@ -180,7 +180,7 @@ Every directive, its job, and a typical value.
 | `rz-sse` *sse* | Open an `EventSource`; one stream per element | `data-rz-sse="ready: /events"` |
 | `rz-close` *sse* | Triggers that close that element's stream (OR) | `data-rz-close="sse-[done]"` |
 
-`rz-headers` (outside a store script), `rz-request`, and `rz-send` apply to fetch triggers only. The method is only ever in the `rz-fetch` subject (or a form's `method` / a button's `formmethod`).
+`rz-headers` and `rz-request` apply to fetch triggers and store scripts, and `rz-send` to fetch triggers only. The method is only ever in the `rz-fetch` subject (or a form's `method` / a button's `formmethod`).
 
 ## Trigger grammar
 
@@ -519,7 +519,7 @@ A `<script type="application/json" data-rz-store="name: /endpoint">` declares a 
 The script element is the store's declaration. Replacing it with a new script of the same name re-declares the store:
 
 - **Data.** The new body replaces the data and becomes the new `revert()` target. Unsaved edits are discarded, and the store reads clean.
-- **Config.** With sync, the endpoint and headers come from the new script. A missing endpoint or `rz-headers` clears that setting, including headers set in JS. Other options (`timeout`, `credentials`, …) are kept.
+- **Config.** With sync, the endpoint, `rz-headers`, and `rz-request` options come from the new script. An option the new script leaves out is cleared, including a value set through `app.stores.config()`. Options markup can't set (`signal`, `mode`, …) are kept.
 - **Empty body.** The data is kept; only the config is replaced.
 
 ```html
@@ -726,6 +726,7 @@ Per-request options, written as `rz-request` pairs in markup or `app.fetch` opti
 | `cache` | `cache` | `fetch` `cache` mode: `no-store`, `reload`, … |
 
 - Any other `rz-request` key warns and is ignored. Headers go in `rz-headers` and the indicator in `rz-indicator`.
+- On a store script, the keys apply to every push and pull of the store (`abort-key` to pulls only). Precedence, later wins: app config -> store script -> `app.stores.config()` -> `push()` / `pull()` options.
 
 ### Request headers
 

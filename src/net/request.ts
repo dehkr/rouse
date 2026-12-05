@@ -359,12 +359,20 @@ const KEYS = {
 } as const satisfies Record<string, ConfigValueType>;
 
 /**
- * Request options for the element's `rz-fetch`, written as `key: value` pairs.
+ * The options `rz-request` sets, by their JS names. A re-declared store script clears
+ * the ones it omits.
+ */
+export const REQUEST_KEYS = Object.keys(KEYS).map(kebabToCamel);
+
+/**
+ * Request options written as `key: value` pairs. On a fetch trigger they configure the
+ * element's `rz-fetch`. On a `<script data-rz-store>` they configure every push and
+ * pull of the store.
  *
  * @example
  * <button data-rz-fetch="click: POST /save" data-rz-request="timeout: 5s, keepalive">
  */
-function readRequest(el: Element): Partial<FetchRequest> {
+export function readRequest(el: Element): Partial<FetchRequest> {
   const value = getDirectiveValue(el, 'request');
   if (!value) {
     return {};

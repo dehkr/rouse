@@ -3,8 +3,6 @@ import { directiveSelector, getDirectiveValue } from '../core/elements';
 import { err, warn } from '../core/diagnostics';
 import { parseStoreValue } from '../core/parser';
 import { isPlainObject } from '../core/serializable';
-import type { DeclaredSync } from '../store';
-import { readHeaders } from '../net/request';
 
 const initialized = new WeakSet<HTMLScriptElement>();
 
@@ -51,20 +49,9 @@ function initialize(el: HTMLScriptElement, app: RouseApp) {
     }
   }
 
-  const declared: DeclaredSync = {};
-  const headers = readHeaders(el);
-
-  if (url) {
-    declared.url = url;
-  }
-
-  if (Object.keys(headers).length) {
-    declared.headers = headers;
-  }
-
   // A store <script> with the same name that replaces its own <script> element
   // re-declares the store. If it was declared elsewhere it's ignored.
-  app.stores._declare(el, storeName, state, declared);
+  app.stores._declare(el, storeName, state, url ? { url } : {});
 
   initialized.add(el);
 }

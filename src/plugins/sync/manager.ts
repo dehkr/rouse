@@ -81,6 +81,16 @@ function rootsFor(path?: string): string[] | undefined {
   return path ? [core.getPathRoot(path) as string] : undefined;
 }
 
+/** Reads the request options on a store's `<script data-rz-store>`. */
+function readScript(el: Element): Partial<SyncPolicy> {
+  const options: Partial<SyncPolicy> = core.readRequest(el);
+  const headers = core.readHeaders(el);
+  if (Object.keys(headers).length) {
+    options.headers = headers;
+  }
+  return options;
+}
+
 /** Rejects a persisted store with an endpoint: both would claim its state on load. */
 function failPersistUrl(storeName: string): never {
   fail(`Store '${storeName}' cannot combine 'persist' and 'url'.`);
@@ -142,22 +152,20 @@ export class StoreSync {
           dirtyRoots: {},
         });
 
-        if (policy) {
-          this._setConfig(entry, policy);
+        // Core passes a store script's endpoint as `policy.url`
+        const options = entry.el ? { ...policy, ...readScript(entry.el) } : policy;
+        if (options) {
+          this._setConfig(entry, options);
         }
         this._updateLastGood(entry, entry.data);
       },
       redeclared: (stored, policy) => {
         const entry = stored as SyncEntry;
-        // Update url and headers config defined on the <script>. Options that can only
-        // be set via JS are untouched.
-        const config: SyncPolicy = { ...entry.config, url: policy.url ?? '' };
-        if (policy.headers) {
-          config.headers = policy.headers;
-        } else {
-          delete config.headers;
-        }
-        entry.config = config;
+        // The script owns the endpoint, the headers, and every `rz-request` key. A key
+        // the new script omits is cleared, including a value set through `config()`.
+        const kept: Record<string, unknown> = { ...entry.config };
+        ['headers', ...core.REQUEST_KEYS].forEach((key) => delete kept[key]);
+        entry.config = { ...kept, url: policy.url ?? '', ...readScript(entry.el!) };
       },
       // The baseline is cloned from the patched data rather than the new state, so it
       // matches what the store holds after the write

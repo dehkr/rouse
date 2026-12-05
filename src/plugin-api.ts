@@ -25,7 +25,7 @@ import { resolveListenerTarget } from './dom/modifiers';
 import { routePayload } from './dom/payload-router';
 import { runRequestLifecycle } from './net/lifecycle';
 import { resolveUrl } from './net/payload';
-import { request } from './net/request';
+import { readHeaders, readRequest, request, REQUEST_KEYS } from './net/request';
 import { fallbackResponse } from './net/response';
 import { batch, reactive } from './reactivity/reactive';
 
@@ -45,7 +45,10 @@ export interface CoreApi {
   parseTriggers: typeof parseTriggers;
   patchState: typeof patchState;
   reactive: typeof reactive;
+  readHeaders: typeof readHeaders;
+  readRequest: typeof readRequest;
   request: typeof request;
+  REQUEST_KEYS: typeof REQUEST_KEYS;
   resolveListenerTarget: typeof resolveListenerTarget;
   resolveUrl: typeof resolveUrl;
   routePayload: typeof routePayload;
@@ -84,7 +87,10 @@ const core: CoreApi = {
   parseTriggers,
   patchState,
   reactive,
+  readHeaders,
+  readRequest,
   request,
+  REQUEST_KEYS,
   resolveListenerTarget,
   resolveUrl,
   routePayload,

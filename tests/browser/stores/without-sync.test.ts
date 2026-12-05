@@ -90,6 +90,25 @@ describe('stores without the sync plugin', () => {
     expect(warn).toHaveBeenCalledWith(`[Rouse] Store 's': 'timeout' ${HINT}`);
   });
 
+  it('warn for rz-headers and rz-request on a store script', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { app, $ } = await mount(
+      `<script type="application/json" data-rz-store="s"
+        data-rz-headers="X-Tenant: 1" data-rz-request="timeout: 5s">{}</script>`,
+    );
+
+    expect(app.stores.has('s')).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(
+      `[Rouse] rz-store: data-rz-headers ${HINT}`,
+      $('script'),
+    );
+    expect(warn).toHaveBeenCalledWith(
+      `[Rouse] rz-store: data-rz-request ${HINT}`,
+      $('script'),
+    );
+  });
+
   it('throw an install hint from the sync methods', async () => {
     const { app } = await mount('', { stores: { s: { v: 0 } } });
 
