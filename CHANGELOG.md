@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support `rz-render` on a `<defs>` inside `<svg>`, rendering instances as SVG elements after the `<defs>`, painted in document order.
 - Add `page-visible` and `page-hidden` trigger sources, which fire each time the page is shown or hidden (tab switch, minimize).
 
+### Changed
+
+- Prevent a pull from overwriting unsaved edits. If a top-level key has unsaved edits, the store keeps the local value and reads dirty. The baseline still takes the server's value, so the next push sends the local value and `revert()` restores the server's.
+
 ### Fixed
 
 - Ensure `rz-push` on an `edit` trigger sends an edit made during an in-flight push that returns the store to its pre-push data, preventing a lost update.

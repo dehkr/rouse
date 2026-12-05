@@ -252,6 +252,42 @@ describe('store pull', () => {
     await expect.poll(() => $('h1').textContent).toBe('fresh');
   });
 
+  it('keeps unsaved edits and takes the server values as their baseline', async () => {
+    worker.use(
+      http.get('/api/profile', () =>
+        HttpResponse.json({ name: 'Grace', bio: 'new', role: 'editor' }),
+      ),
+    );
+    const { app } = await mount('', {
+      setup: (a) =>
+        a.store(
+          'profile',
+          { name: 'Ada', bio: 'old', role: 'admin' },
+          { url: '/api/profile' },
+        ),
+    });
+    const profile = app.stores.get('profile')!;
+    profile.name = 'Mine';
+    // Already what the server holds, so it reads clean after the pull
+    profile.role = 'editor';
+    await app.stores.pull('profile');
+
+    expect(app.stores.snapshot('profile')).toEqual({
+      name: 'Mine',
+      bio: 'new',
+      role: 'editor',
+    });
+    expect(app.stores.baseline('profile')).toEqual({
+      name: 'Grace',
+      bio: 'new',
+      role: 'editor',
+    });
+    expect(Object.keys(app.stores.status('profile')!.dirtyRoots)).toEqual(['name']);
+
+    app.stores.revert('profile', 'name');
+    expect(profile.name).toBe('Grace');
+  });
+
   it('skips the response when the user edits during the pull', async () => {
     worker.use(
       http.get('/api/doc', async () => {

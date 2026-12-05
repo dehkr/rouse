@@ -11,6 +11,11 @@
  * Every dirty read, in HTML or JS, comes from `status.dirtyRoots` and `status.dirty`.
  * Don't give a JS read its own live comparison against `lastGood`.
  *
+ * A pull never overwrites a root with unsaved edits: the data is the user's draft, and
+ * only the baseline takes the server's value. Keep the whole-response skip for edits
+ * made during a request too: it also protects a deposit or `update()` that landed
+ * mid-pull, which reads clean.
+ *
  * A failed push changes no data. Don't reintroduce an automatic rollback: rolling
  * back is the author's `revert()` from an `rz:push:error` listener.
  *
@@ -528,7 +533,7 @@ export class StoreSync {
       // hydrates fetched state on pull. The baseline takes what the server sent, and the
       // store takes what listeners return. Omitted keys keep their dirty state. The
       // baseline is patched first, so the data patch's `patched` hook sees both sides.
-      const applied = hasBody ? payload : {};
+      const applied = hasBody ? this._withoutUnsaved(entry, operation, payload) : {};
       const roots = patchedRoots(received, applied);
       if (roots.size) {
         this._patchBaseline(entry, received);
@@ -551,6 +556,20 @@ export class StoreSync {
       response: result,
       payload,
     });
+  }
+
+  /**
+   * Drops the roots with unsaved edits from a pull's payload, so the store keeps the
+   * local values and the baseline still takes the server's. A push response applies
+   * whole: its snapshot just became the baseline, so nothing reads dirty against it.
+   */
+  private _withoutUnsaved(entry: SyncEntry, operation: 'push' | 'pull', payload: object) {
+    if (operation === 'push') {
+      return payload;
+    }
+    return Object.fromEntries(
+      Object.entries(payload).filter(([key]) => !this._isSliceDirty(entry, key)),
+    );
   }
 
   /**

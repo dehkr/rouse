@@ -496,6 +496,7 @@ Requires the sync plugin. A store with an endpoint syncs whole. Push (`rz-push`,
 
 - `rz-push`, `rz-pull`, and `rz-deposit` always name their store, including on the store's own script (`<script data-rz-store="feed" data-rz-sse="ready: /feed" data-rz-deposit="@feed">`). A path (`@user.profile`) is rejected.
 - Server responses are applied as JSON Merge Patch (RFC 7396): absent keys stay, objects merge, arrays and primitives replace, `null` deletes the key.
+- A pull never overwrites a top-level key with unsaved edits. The key keeps its local value and reads dirty, and the server's value becomes its `revert()` target. To let the server win, call `app.stores.revert(name, key)` from an `rz:store:patch` listener. A rewrite of that key in `rz:store:patch:before` has no effect.
 - An `rz:store:patch:before` listener's rewrite applies to the store only. A key the listener rewrites or removes reads dirty while the store's value differs from what the server sent, and the next push sends the store's value.
 - A push in progress holds later pushes and sends one follow-up when it succeeds. A failed push changes no data: the store stays dirty and `status.error` is set. Roll back yourself: `app.on('rz:push:error', () => app.stores.revert('cart'))`.
 
