@@ -35,7 +35,7 @@ export function resolveUrl(url: string, baseUrl: string): URL {
 
 /** Describes a URL that `parseRequestUrl` rejects. */
 export function invalidUrl(url: string): string {
-  return `Can't resolve the URL '${url}'. Use a path or an http(s) URL.`;
+  return `Invalid URL '${url}': use a path or an http(s) URL.`;
 }
 
 /**

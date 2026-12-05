@@ -118,9 +118,7 @@ function warnSyncOptions(storeName: string, policy: object, el?: Element) {
  */
 function assertStoreState(storeName: string, state: unknown) {
   if (typeof state !== 'object' || state === null || Array.isArray(state)) {
-    fail(
-      `Store '${storeName}' must be an object, not ${Array.isArray(state) ? 'an array' : String(state)}.`,
-    );
+    fail(`Store '${storeName}' must be a plain object.`);
   }
 }
 
@@ -305,7 +303,7 @@ export class StoreManager {
     el?: Element,
   ): T {
     if (this._stores.has(storeName)) {
-      fail(`A store named '${storeName}' already exists.`);
+      fail(`Store '${storeName}' already exists.`);
     }
     assertStoreState(storeName, state);
 
@@ -419,7 +417,7 @@ export class StoreManager {
   update<T extends object = any>(storeName: string | null | undefined, state: object): T {
     const entry = this._find(storeName);
     if (!entry) {
-      fail(storeName ? `Store '${storeName}' does not exist.` : 'Store name is missing.');
+      fail(`Store '${storeName}' does not exist.`);
     }
     assertStoreState(entry.name, state);
 

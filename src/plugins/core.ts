@@ -10,9 +10,7 @@ export let core: CoreApi;
  */
 export function setCore(api: CoreApi): void {
   if (core && core !== api) {
-    fail(
-      'A plugin was installed into apps from two copies of core. Load core once, from one URL.',
-    );
+    fail('Plugin used with two copies of core.');
   }
   core = api;
 }

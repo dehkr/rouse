@@ -71,9 +71,7 @@ export function resolvePersist(
     return undefined;
   }
   if (!isPersistStorage(persist) || typeof persistKey !== 'string' || !persistKey) {
-    fail(
-      `'persist' takes 'local' or 'session' and requires a non-empty 'persistKey' string.`,
-    );
+    fail(`'persist' needs 'local' or 'session' and a 'persistKey'.`);
   }
 
   return { storage: persist, key: persistKey };

@@ -109,7 +109,7 @@ export function resolvePlugins(plugins: readonly RousePlugin[] = []): RousePlugi
   for (const plugin of plugins) {
     if (plugin.version !== __VERSION__) {
       fail(
-        `Plugin '${plugin.name}' is version ${plugin.version}, but core is version ${__VERSION__}. Load both from the same release.`,
+        `Plugin '${plugin.name}' ${plugin.version} doesn't match core ${__VERSION__}.`,
       );
     }
     if (!byName.has(plugin.name)) {

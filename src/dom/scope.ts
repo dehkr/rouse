@@ -160,7 +160,7 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
   if (instance instanceof Promise) {
     stopSetupScope();
     abortCtrl.abort();
-    fail('Scope setup must be synchronous. Fetch data as a side effect.');
+    fail('Scope setup must be synchronous.');
   }
 
   cleanups.push(stopSetupScope);

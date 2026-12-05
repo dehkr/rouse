@@ -220,7 +220,7 @@ export class RouseApp {
     }
 
     if (appAt(rootEl)) {
-      fail('An app instance is already attached to this element.');
+      fail('Root already has an app.');
     }
 
     this.root = rootEl;
@@ -287,10 +287,7 @@ export class RouseApp {
       // throws a TypeError from inside Rouse that doesn't point back to this call.
       // Duck-typed, since `instanceof EventTarget` rejects another realm's `window`.
       if (typeof target?.addEventListener !== 'function') {
-        fail(
-          `app.on expected an EventTarget, but got ${target === null ? 'null' : typeof target}.`,
-          TypeError,
-        );
+        fail('app.on: target must be an EventTarget.', TypeError);
       }
 
       const signal = this._bindSignal(options.signal);
@@ -444,12 +441,10 @@ export class RouseApp {
   ): VoidFn {
     const set = this._interceptors[phase];
     if (!set) {
-      fail(
-        `Invalid interceptor: '${phase}'. Expected 'request', 'response', or 'error'.`,
-      );
+      fail(`Unknown interceptor phase '${phase}'.`);
     }
     if (typeof fn !== 'function') {
-      fail(`Interceptor for '${phase}' must be a function.`);
+      fail('Interceptor must be a function.');
     }
 
     if (!signal) {

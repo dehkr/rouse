@@ -73,7 +73,7 @@ describe('plugins option', () => {
     const stale = plugin({ version: '0.0.0' });
 
     expect(() => rouse({ root, plugins: [sse, stale] })).toThrow(
-      /Plugin 'sync' is version 0\.0\.0/,
+      /Plugin 'sync' 0\.0\.0 doesn't match core/,
     );
     expect(sse.install).not.toHaveBeenCalled();
     expect(stale.install).not.toHaveBeenCalled();
