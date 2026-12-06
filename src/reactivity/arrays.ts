@@ -1,8 +1,8 @@
 import { trigger } from 'alien-signals';
 import type { AnyFn } from '../types';
 import { getSignal, ITERATION_KEY } from './handlers';
-import { batch, getRaw, proxiable, reactive } from './reactive';
-import { adoptTracker, dirtyTrackers, objectRootKeys } from './tracking';
+import { batch, getRaw, reactive } from './reactive';
+import { reportArrayEdit } from './tracking';
 
 /** Array-method overrides keyed by name/symbol. */
 export const methodIntercepts: Record<string | symbol, AnyFn> = {};
@@ -93,20 +93,7 @@ for (const key of MUTATORS) {
       getSignal(raw, 'length')(raw.length);
       trigger(getSignal(raw, ITERATION_KEY));
 
-      const tracker = dirtyTrackers.get(raw);
-      if (tracker) {
-        // Stores can't be arrays, so a tracked array always has a root key.
-        const rootKey = objectRootKeys.get(raw)!;
-        tracker(rootKey);
-
-        // Inserted items bypass the set trap, which would hand them the tracker. A
-        // mutator's other arguments are indices, counts, or a comparator.
-        for (const arg of args) {
-          if (proxiable(arg)) {
-            adoptTracker(arg, tracker, rootKey);
-          }
-        }
-      }
+      reportArrayEdit(raw, args);
       // Return the proxy where native returns `this`, so chained writes stay reactive
       return result === raw ? this : result;
     });

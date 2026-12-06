@@ -1,7 +1,7 @@
 import { computed, signal, trigger } from 'alien-signals';
 import { methodIntercepts } from './arrays';
 import { getRaw, proxiable, reactive, untracked } from './reactive';
-import { dirtyTrackers, getRootKey, propagateTracker } from './tracking';
+import { propagateTracker, reportEdit } from './tracking';
 
 export const ITERATION_KEY = Symbol(__DEV__ ? 'rz.iteration' : '');
 
@@ -39,10 +39,7 @@ export const handlers: ProxyHandler<object> = {
 
     // Lazy deep reactivity
     if (proxiable(value)) {
-      const parentTracker = dirtyTrackers.get(target);
-      if (parentTracker) {
-        propagateTracker(target, key, value, parentTracker, desc);
-      }
+      propagateTracker(target, key, value, desc);
       return reactive(value);
     }
     return value;
@@ -82,14 +79,7 @@ export const handlers: ProxyHandler<object> = {
         trigger(sig);
       }
 
-      const tracker = dirtyTrackers.get(target);
-      if (tracker) {
-        tracker(getRootKey(target, key));
-        // Propagate the tracker to the newly-assigned object
-        if (proxiable(value)) {
-          propagateTracker(target, key, value, tracker, desc);
-        }
-      }
+      reportEdit(target, key, value, desc);
 
       // Trigger the iteration on structural changes (new keys or any array mutation)
       if (!hadKey || Array.isArray(target)) {
@@ -113,10 +103,7 @@ export const handlers: ProxyHandler<object> = {
       getSignal(target, key)(undefined);
       trigger(getSignal(target, ITERATION_KEY));
 
-      const tracker = dirtyTrackers.get(target);
-      if (tracker) {
-        tracker(getRootKey(target, key));
-      }
+      reportEdit(target, key);
     }
     return result;
   },

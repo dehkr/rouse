@@ -13,55 +13,87 @@
  */
 import { getRaw, proxiable } from './reactive';
 
-export const dirtyTrackers = new WeakMap<object, (rootKey: string) => void>();
-export const objectRootKeys = new WeakMap<object, string>();
-
 /**
- * Registers a callback to track mutations back to their root property.
+ * A store's edit callback, with the root key for objects below the store's top level.
+ * Every object under one root key shares one record.
  */
+interface Tracker {
+  report: (rootKey: string) => void;
+  root?: string;
+}
+
+const trackers = new WeakMap<object, Tracker>();
+
+/** Registers `callback` to receive the root key of each edit inside `target`. */
 export function trackDirty<T extends object>(
   target: T,
   callback: (rootKey: string) => void,
 ) {
-  dirtyTrackers.set(getRaw(target), callback);
+  trackers.set(getRaw(target), { report: callback });
 }
 
-/** Hands `tracker` to the object stored at `key` unless the key is non-enumerable. */
+/** Hands `target`'s tracker to the object read from `key`. */
 export function propagateTracker(
   target: object,
   key: string | symbol,
   child: object,
-  tracker: (rootKey: string) => void,
   desc: PropertyDescriptor | undefined,
 ) {
-  if (desc?.enumerable !== false) {
-    adoptTracker(child, tracker, getRootKey(target, key));
+  const tracker = trackers.get(target);
+  if (tracker && desc?.enumerable !== false) {
+    adopt(child, tracker, key);
   }
 }
 
-/** Hands `tracker` and `rootKey` to `child` and, for an array, to its items. */
-export function adoptTracker(
-  child: object,
-  tracker: (rootKey: string) => void,
-  rootKey: string,
+/** Reports a write or delete at `key`, and hands the tracker to a stored object. */
+export function reportEdit(
+  target: object,
+  key: string | symbol,
+  value?: unknown,
+  desc?: PropertyDescriptor,
 ) {
-  const raw = getRaw(child);
-  if (dirtyTrackers.has(raw)) {
-    return;
+  const tracker = trackers.get(target);
+  if (tracker) {
+    tracker.report(tracker.root ?? String(key));
+    if (proxiable(value) && desc?.enumerable !== false) {
+      adopt(value, tracker, key);
+    }
   }
+}
 
-  dirtyTrackers.set(raw, tracker);
-  objectRootKeys.set(raw, rootKey);
-
-  if (Array.isArray(raw)) {
-    for (const item of raw) {
-      if (proxiable(item)) {
-        adoptTracker(item, tracker, rootKey);
+/**
+ * Reports an array mutator call, and hands the tracker to `args` that are objects.
+ * Inserted items bypass the set trap. A mutator's other arguments are indices,
+ * counts, or a comparator.
+ */
+export function reportArrayEdit(raw: unknown[], args: unknown[]) {
+  const tracker = trackers.get(raw);
+  if (tracker) {
+    // Stores can't be arrays, so a tracked array always has a root key
+    tracker.report(tracker.root!);
+    for (const arg of args) {
+      if (proxiable(arg)) {
+        adopt(arg, tracker);
       }
     }
   }
 }
 
-export function getRootKey(target: object, key: string | symbol) {
-  return objectRootKeys.get(target) ?? String(key);
+/** Hands `parent`'s tracker, rooted at `key` on a store's top level, to `child`. */
+function adopt(child: object, parent: Tracker, key?: string | symbol) {
+  const raw = getRaw(child);
+  if (trackers.has(raw)) {
+    return;
+  }
+
+  const tracker = parent.root ? parent : { report: parent.report, root: String(key) };
+  trackers.set(raw, tracker);
+
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (proxiable(item)) {
+        adopt(item, tracker);
+      }
+    }
+  }
 }
