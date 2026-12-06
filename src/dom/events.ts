@@ -646,7 +646,7 @@ function attachTimingSource(type: 'timeout' | 'interval', ctx: TriggerContext) {
   }
 
   const ms = parseTime(delay);
-  if (ms <= 0) {
+  if (ms === null || ms <= 0) {
     return null;
   }
 

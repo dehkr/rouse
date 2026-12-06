@@ -716,7 +716,7 @@ Per-request options, written as `rz-request` pairs in markup or `app.fetch` opti
 
 | `rz-request` key | `app.fetch` option | Effect |
 | --- | --- | --- |
-| `timeout` | `timeout` | Abort after this long: a duration in markup (`5s`, `300`), ms in JS. Overrides the app `timeout` |
+| `timeout` | `timeout` | Abort after this long: a duration in markup (`5s`, `300`), ms in JS. Overrides the app `timeout`; an unreadable duration warns and keeps it |
 | `abort-key` | `abortKey` | Share an abort key with other requests; see [Overlapping requests](#overlapping-requests) |
 | `credentials` | `credentials` | `fetch` `credentials`: `omit`, `same-origin`, `include` |
 | `keepalive` | `keepalive` | Let the request outlive the page. A bare key is `true` |

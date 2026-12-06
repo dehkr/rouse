@@ -157,12 +157,16 @@ export function readRequest(el: Element): Partial<FetchRequest> {
 
     const val = rawVal ?? '';
 
-    config[kebabToCamel(key)] =
-      type === 'boolean'
-        ? val === 'true' || val === ''
-        : type === 'duration'
-          ? parseTime(val)
-          : val;
+    if (type === 'duration') {
+      // An unreadable duration stays unset, so the app's `timeout` still applies
+      const ms = parseTime(val);
+      if (ms !== null) {
+        config[kebabToCamel(key)] = ms;
+      }
+      continue;
+    }
+
+    config[kebabToCamel(key)] = type === 'boolean' ? val === 'true' || val === '' : val;
   }
 
   return config as Partial<FetchRequest>;

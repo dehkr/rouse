@@ -30,9 +30,9 @@ describe('parseTime', () => {
     expect(parseTime(0)).toBe(0);
   });
 
-  it.each(['5h', 'fast', '-1s', '1 s'])('warns and returns 0 for %j', (input) => {
+  it.each(['5h', 'fast', '-1s', '1 s'])('warns and returns null for %j', (input) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(parseTime(input)).toBe(0);
+    expect(parseTime(input)).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
   });
 });

@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep the app `timeout` when an `rz-request` `timeout` can't be read, instead of disabling the timeout for that fetch or store.
 - Scope `abortKey` to the app, so a request doesn't cancel or block a request with the same key in another app on the page.
 - Ensure `rz-push` on an `edit` trigger sends an edit made during an in-flight push that returns the store to its pre-push data, preventing a lost update.
 

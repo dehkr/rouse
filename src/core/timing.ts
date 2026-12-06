@@ -60,7 +60,7 @@ function getTimingConfig(options: TriggerModifiers): TimingConfig | null {
 
   const value = debounceOpt ?? throttleOpt;
   const explicitWait =
-    value === undefined || value === true ? undefined : parseTime(value);
+    value === undefined || value === true ? undefined : (parseTime(value) ?? 0);
 
   // Explicit wait > strategy default
   const wait =
@@ -179,7 +179,8 @@ export function applyTiming<T extends AnyFn>(
 
 /**
  * Converts a string with time suffixes (ms, s, m) or a raw number into milliseconds.
- * Defaults to milliseconds if no suffix is provided.
+ * Defaults to milliseconds if no suffix is provided. Warns and returns `null` for a
+ * value it can't read, so each caller picks its own fallback.
  *
  * @example
  * parseTime(500);     // 500
@@ -188,8 +189,9 @@ export function applyTiming<T extends AnyFn>(
  * parseTime('5s');    // 5000
  * parseTime('1.5s');  // 1500
  * parseTime('0.5m');  // 30000
+ * parseTime('5 sec'); // null
  */
-export function parseTime(val?: string | number): number {
+export function parseTime(val?: string | number): number | null {
   // Treat empty or falsy values as valid zero states
   if (!val) {
     return 0;
@@ -205,7 +207,7 @@ export function parseTime(val?: string | number): number {
     if (__DEV__) {
       warn(`Invalid time value: '${val}'.`);
     }
-    return 0;
+    return null;
   }
 
   const [, amountStr = '0', unit] = match;
