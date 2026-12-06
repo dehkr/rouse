@@ -10,7 +10,8 @@ import { isPlainObject } from '../core/serializable';
 import type { RouseResponse, RoutablePayload } from '../types';
 import { placeInto, readPlace } from './placer';
 import { getDirectiveValue } from '../core/elements';
-import { parseDirectiveValue, parseStoreName } from '../core/parser';
+import { parseDirectiveValue } from '../core/parser';
+import { parseStoreName } from '../core/resolve';
 import { isFileType, isJsonType } from '../net/response';
 
 /** What produced a routable payload. */

@@ -1,7 +1,6 @@
-import type { Scope } from '../types';
+import type { DirectiveSlug, Scope } from '../types';
 import { ITEM_NAME, ITEM_PREFIX, isItemNamespace, STORE_PREFIX } from './constants';
 import { warn } from './diagnostics';
-import { parseDataSourcePath } from './parser';
 import { needsPlugin, PLUGIN_NAMESPACES } from './plugins';
 import { getNestedVal, getPathParts, setNestedVal } from './path';
 import { renderFrame, renderItem, renderParent } from './render-context';
@@ -197,4 +196,115 @@ function warnWriteOnce(path: string, message: string): void {
   }
   warnedWrites.add(path);
   warn(message);
+}
+
+/**
+ * Parses a prefixed data-source path into the source it names, the `::`
+ * namespace it addresses (if any), and the nested dot-path into whichever of
+ * the two.
+ *
+ * @example
+ * parseDataSourcePath('@cart.items.total');
+ * // { source: 'cart', namespace: null, nestedPath: 'items.total' }
+ *
+ * parseDataSourcePath('@cart::status.syncing');
+ * // { source: 'cart', namespace: 'status', nestedPath: 'syncing' }
+ */
+export function parseDataSourcePath(value: string): {
+  source: string;
+  namespace: string | null;
+  nestedPath: string;
+} {
+  const path = value.slice(1);
+
+  // `parseDirectiveValue` splits a `key: value` pair only on a colon followed
+  // by whitespace, so `::` is safe as a namespace operator.
+  const nsIndex = path.indexOf('::');
+
+  if (nsIndex !== -1) {
+    const rest = path.slice(nsIndex + 2);
+    const dot = rest.indexOf('.');
+    return {
+      source: path.slice(0, nsIndex),
+      namespace: dot === -1 ? rest : rest.slice(0, dot),
+      nestedPath: dot === -1 ? '' : rest.slice(dot + 1),
+    };
+  }
+
+  const dotIndex = path.indexOf('.');
+
+  if (dotIndex === -1) {
+    return { source: path, namespace: null, nestedPath: '' };
+  }
+
+  return {
+    source: path.slice(0, dotIndex),
+    namespace: null,
+    nestedPath: path.slice(dotIndex + 1),
+  };
+}
+
+/**
+ * Parses a store reference at a site where only store data is valid. Warns and
+ * returns `null` when the reference names a namespace (`@cart::status`). The
+ * rejection runs in every build, so never gate a call site with `__DEV__`.
+ */
+export function parseStoreRef(
+  ref: string,
+  slug?: DirectiveSlug,
+): { source: string; nestedPath: string } | null {
+  const { source, namespace, nestedPath } = parseDataSourcePath(ref);
+
+  if (namespace) {
+    if (__DEV__) {
+      warn(
+        `${slug ? `rz-${slug}: ` : ''}'${ref}' references the '${namespace}' namespace. Use '@${source}' to reference store data.`,
+      );
+    }
+    return null;
+  }
+
+  return { source, nestedPath };
+}
+
+/**
+ * Resolves a reference to a whole store (`@cart`) into the store's name. Warns and
+ * returns `null` when `ref` isn't a store reference, names a namespace, or names a
+ * path. A server changes one field by nesting it in its payload, so a whole store is
+ * always enough. Don't accept a path.
+ *
+ * @param label - Leads the warnings in place of `rz-<slug>`, for a response header.
+ */
+export function parseStoreName(
+  ref: string,
+  slug: DirectiveSlug,
+  el: Element,
+  label?: string,
+): string | null {
+  const parsed = ref.startsWith(STORE_PREFIX) ? parseStoreRef(ref, slug) : undefined;
+  // A namespace, which `parseStoreRef` already warned about
+  if (parsed === null) {
+    return null;
+  }
+
+  const lead = __DEV__ ? (label ?? `rz-${slug}`) : '';
+
+  if (!parsed?.source) {
+    if (__DEV__) {
+      warn(`${lead}: '${ref}' isn't a store reference. Use '@name'.`, el);
+    }
+    return null;
+  }
+
+  if (parsed.nestedPath) {
+    if (__DEV__) {
+      warn(
+        `${lead}: '${ref}' names a path. Use the whole store, '@${parsed.source}'.`,
+        el,
+      );
+    }
+    return null;
+  }
+
+  return parsed.source;
 }

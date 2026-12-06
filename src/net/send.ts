@@ -2,13 +2,8 @@ import type { RouseApp } from '../app';
 import { getDirectiveValue, queryTargets } from '../core/elements';
 import { ITEM_PREFIX, STORE_PREFIX } from '../core/constants';
 import { warn } from '../core/diagnostics';
-import {
-  parseDataSourcePath,
-  parseDirectiveValue,
-  parseStoreRef,
-  safeJSONParse,
-} from '../core/parser';
-import { resolveState } from '../core/resolve';
+import { parseDirectiveValue, safeJSONParse } from '../core/parser';
+import { parseDataSourcePath, parseStoreRef, resolveState } from '../core/resolve';
 import { isPlainObject } from '../core/serializable';
 import { clone } from '../core/state';
 import { resolveOwnerState } from '../dom/binder';
