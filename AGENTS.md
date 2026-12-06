@@ -92,7 +92,8 @@ The header of `src/core/diagnostics.ts` has the bare `err` sites and the message
 - **Local comments only for a non-obvious *why*.** Never narrate the code or record history; that goes in the commit message.
 - **Module headers are plain `/* */` blocks before the imports**, at most ~30 lines, holding only rules the code can't show. Never `/** */`, which ships in `rouse.d.ts`.
 - **Tag `@internal`** on a non-`private` member of a public class that exists only for other modules; the underscore alone doesn't strip it from `rouse.d.ts`. A tagged member must not appear in a public signature.
-- **Public-API JSDoc** (`RouseApp`, `rouse`, exported reactivity helpers) is written for a reader in an editor tooltip: avoid Rouse-internal vocabulary if possible (standard engineering terms are fine), no em dashes. Internal JSDoc is one to three lines, verb-first.
+- **JSDoc formatting and voice.** Use single-line `/** ... */` when a summary fits on one line without tags, and third-person indicative (`Returns…`, `Checks…`) for function/method summaries. Keep internal JSDoc to one to three lines.
+- **Public-API JSDoc** (`RouseApp`, `rouse`, exported reactivity helpers) is written for a reader in an editor tooltip: avoid Rouse-internal vocabulary if possible (standard engineering terms are fine), no em dashes.
 
 ### Changelog
 
