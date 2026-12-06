@@ -59,10 +59,10 @@ function getTimingConfig(options: TriggerModifiers): TimingConfig | null {
   }
 
   const value = debounceOpt ?? throttleOpt;
-  const explicitWait =
-    value === undefined || value === true ? undefined : (parseTime(value) ?? 0);
+  const explicitWait = value === undefined || value === true ? null : parseTime(value);
 
-  // Explicit wait > strategy default
+  // Explicit wait > strategy default. An unreadable wait gets the default, as a bare
+  // modifier does, rather than `0`, which would turn the strategy off.
   const wait =
     explicitWait ?? (strategy === 'throttle' ? DEFAULT_THROTTLE_MS : DEFAULT_DEBOUNCE_MS);
 

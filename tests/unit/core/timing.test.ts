@@ -65,6 +65,16 @@ describe('applyTiming', () => {
       expect(fn).toHaveBeenCalledOnce();
     });
 
+    it('defaults to 300ms when the wait is unreadable', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const fn = vi.fn();
+      applyTiming(fn, { debounce: '3oo' })!();
+      vi.advanceTimersByTime(299);
+      expect(fn).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(fn).toHaveBeenCalledOnce();
+    });
+
     it('fires on the leading edge only when leading is named alone', () => {
       const fn = vi.fn();
       const timed = applyTiming(fn, { debounce: '100ms', leading: true })!;
@@ -130,6 +140,18 @@ describe('applyTiming', () => {
     it('defaults to 150ms', () => {
       const fn = vi.fn();
       const timed = applyTiming(fn, { throttle: true })!;
+      timed(1);
+      timed(2);
+      vi.advanceTimersByTime(149);
+      expect(fn).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(1);
+      expect(fn).toHaveBeenCalledTimes(2);
+    });
+
+    it('defaults to 150ms when the wait is unreadable', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const fn = vi.fn();
+      const timed = applyTiming(fn, { throttle: 'fast' })!;
       timed(1);
       timed(2);
       vi.advanceTimersByTime(149);

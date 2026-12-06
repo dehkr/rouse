@@ -236,6 +236,7 @@ Modifiers follow the `|` and chain with dots. They filter a trigger, time it, or
 | `loose` | Allow held keys the trigger didn't name | `keydown\|key-[enter].loose` |
 
 - Waits: `-[300]` is ms; units `ms`, `s`, `m`.
+- An unreadable `wait` (`debounce-[3oo]`) warns and uses the default.
 - Edges: debounce fires trailing, throttle both. Naming `leading` or `trailing` replaces the defaults: `click|throttle.leading` is leading only, `click|debounce.leading.trailing` both.
 - `key-[…]` takes any `KeyboardEvent.key` in lowercase (`key-[enter]`, `key-[arrowup]`, `key-[/]`); `key-[space]` for the spacebar. `[ ( { " '` can't be written; an unbalanced one swallows the rest of the value.
 - Key matching is exact once a key or held flag is named: `keydown|key-[enter]` ignores Shift+Enter; write `keydown|shift.key-[enter]` for that. A bare `keydown` sees every key.
