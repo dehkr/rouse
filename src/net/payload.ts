@@ -1,6 +1,18 @@
 import { fail } from '../core/diagnostics';
 import type { FetchRequest } from '../types';
 
+/** `T` when every key is a `RequestInit` field, else `never`. */
+type RequestInitOnly<T> = [Exclude<keyof T, keyof RequestInit>] extends [never]
+  ? T
+  : never;
+
+/** A `RequestInit` with the fields `preparePayload` always sets. */
+type PreparedInit = RequestInit & {
+  method: string;
+  headers: Headers;
+  body: BodyInit | null;
+};
+
 /**
  * Resolves a request URL against `baseUrl`, falling back to the document base.
  * A relative `baseUrl` is resolved against the document base. An absolute URL is
@@ -56,12 +68,31 @@ export function invalidReason(options: FetchRequest, baseUrl: string): string | 
 }
 
 /**
- * Prepares the URL, headers, and body for a network request that `invalidReason`
- * accepts. `url` is left out of `restOptions`, since it isn't a `RequestInit` field.
+ * Builds the URL and `RequestInit` for a request that `invalidReason` accepts. Strips
+ * the Rouse-only options; `request()` adds the `signal`.
  */
-export function preparePayload(options: FetchRequest, baseUrl: string) {
-  const { url, headers = {}, body, params, ...restOptions } = options;
-  const method = (options.method || 'GET').toUpperCase();
+export function preparePayload(
+  options: FetchRequest,
+  baseUrl: string,
+): { url: string; init: PreparedInit } {
+  const {
+    url,
+    headers = {},
+    body,
+    params,
+    method = 'GET',
+    signal: _signal,
+    timeout: _timeout,
+    abortKey: _abortKey,
+    triggerEl: _triggerEl,
+    indicator: _indicator,
+    skipInterceptors: _skipInterceptors,
+    submitter: _submitter,
+    ...rest
+  } = options;
+
+  // Fails to compile when `FetchRequest` gains an option the list above doesn't strip
+  const init: RequestInitOnly<typeof rest> = rest;
 
   const urlObj = resolveUrl(url as string, baseUrl);
 
@@ -122,7 +153,10 @@ export function preparePayload(options: FetchRequest, baseUrl: string) {
     reqHeaders.set('Content-Type', contentType);
   }
 
-  return { finalUrl: urlObj.toString(), method, reqHeaders, finalBody, restOptions };
+  return {
+    url: urlObj.toString(),
+    init: { ...init, method: method.toUpperCase(), headers: reqHeaders, body: finalBody },
+  };
 }
 
 /**

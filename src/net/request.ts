@@ -73,12 +73,49 @@ export async function request<T = any>(
   }
 }
 
-/** Sends one attempt of a request, from the request interceptors on. */
+/**
+ * Runs one attempt of a request, from the request interceptors on. Every failure reaches
+ * the error chain here, once. A throw from the response or error chain rejects, as a
+ * throw from any other callback does, so it can't rerun the chain or turn a success
+ * into an error.
+ */
 async function attempt<T>(
   config: ResolvedRequest,
   app: RouseApp,
   flight: Flight,
 ): Promise<RouseResponse<T>> {
+  const result = await send<T>(config, app, flight);
+
+  if (config.skipInterceptors) {
+    return result;
+  }
+
+  if (result.error) {
+    const outcome = await runErrorInterceptors(result.error, config, app, flight);
+    if (isResent(outcome)) {
+      return outcome;
+    }
+    result.error = outcome;
+    return result;
+  }
+
+  for (const fn of app._interceptors.response) {
+    result.data = await fn(result.data, result.response as Response, config);
+  }
+  return result;
+}
+
+/**
+ * Runs the request interceptors and sends the request. Resolves every failure as an
+ * error response and never throws.
+ */
+async function send<T>(
+  config: ResolvedRequest,
+  app: RouseApp,
+  flight: Flight,
+): Promise<RouseResponse<T>> {
+  let failure: RequestError | undefined;
+
   if (!config.skipInterceptors) {
     try {
       // Merged rather than replaced, so every event and interceptor shares one config
@@ -86,15 +123,15 @@ async function attempt<T>(
         Object.assign(config, await fn(config));
       }
     } catch (e: unknown) {
-      claimKey(config, flight);
-      return toResponse(
-        await runErrorInterceptors(mapCatchError(e), config, app, flight),
-        config,
-      );
+      failure = mapCatchError(e);
     }
   }
 
   claimKey(config, flight);
+
+  if (failure) {
+    return errorResponse(config, failure);
+  }
 
   // Checked after the request interceptors, which can change the method, body, and URL
   const invalid = invalidReason(config, app.config.baseUrl);
@@ -102,74 +139,27 @@ async function attempt<T>(
     if (__DEV__) {
       warn(invalid, ...(config.triggerEl ? [config.triggerEl] : []));
     }
-    const error: RequestError = { message: invalid, code: 'INVALID_REQUEST' };
-    return config.skipInterceptors
-      ? errorResponse(config, error)
-      : toResponse(await runErrorInterceptors(error, config, app, flight), config);
+    return errorResponse(config, { message: invalid, code: 'INVALID_REQUEST' });
   }
 
-  const { finalUrl, method, reqHeaders, finalBody, restOptions } = preparePayload(
-    config,
-    app.config.baseUrl,
-  );
-
-  // Extract Rouse-specific execution options
-  const {
-    timeout = 0,
-    abortKey: _abortKey,
-    triggerEl: _triggerEl,
-    signal: _signal,
-    method: _method,
-    ...fetchOptions
-  } = restOptions;
-
+  const { url, init } = preparePayload(config, app.config.baseUrl);
   const canceled = cancelSignal(config, flight);
-  const combinedSignal =
+  const timeout = config.timeout ?? 0;
+  const signal =
     timeout > 0 ? AbortSignal.any([canceled, AbortSignal.timeout(timeout)]) : canceled;
 
+  let response: Response;
   try {
-    const response = await fetch(finalUrl, {
-      method,
-      headers: reqHeaders,
-      signal: combinedSignal,
-      ...fetchOptions,
-      ...(finalBody != null ? { body: finalBody } : {}),
-    });
-
-    const normalized = await normalizeResponse(response, config);
-
-    if (!config.skipInterceptors) {
-      if (normalized.error) {
-        const outcome = await runErrorInterceptors(normalized.error, config, app, flight);
-        if (isResent(outcome)) {
-          return outcome;
-        }
-        normalized.error = outcome;
-      } else {
-        for (const fn of app._interceptors.response) {
-          normalized.data = await fn(
-            normalized.data,
-            normalized.response as Response,
-            config,
-          );
-        }
-      }
-    }
-    return normalized;
+    response = await fetch(url, { ...init, signal });
   } catch (err: unknown) {
     // Classified by signal state, not the thrown value: `fetch` rejects with the
     // signal's abort reason, which is a plain string for a replaced request
-    const abortCode = canceled.aborted
-      ? 'CANCELED'
-      : combinedSignal.aborted
-        ? 'TIMEOUT'
-        : null;
-    const error = mapCatchError(err, abortCode);
-
-    return config.skipInterceptors
-      ? errorResponse(config, error)
-      : toResponse(await runErrorInterceptors(error, config, app, flight), config);
+    const abortCode = canceled.aborted ? 'CANCELED' : signal.aborted ? 'TIMEOUT' : null;
+    return errorResponse(config, mapCatchError(err, abortCode));
   }
+
+  // Never throws: a body that fails to read or parse resolves as `PARSE_ERROR`
+  return normalizeResponse(response, config);
 }
 
 /**
@@ -265,13 +255,6 @@ function cancelSignal(config: ResolvedRequest, flight: Flight): AbortSignal {
 
 function isResent(outcome: RequestError | RouseResponse): outcome is RouseResponse {
   return resent.has(outcome);
-}
-
-function toResponse(
-  outcome: RequestError | RouseResponse,
-  config: ResolvedRequest,
-): RouseResponse {
-  return isResent(outcome) ? outcome : errorResponse(config, outcome);
 }
 
 /**

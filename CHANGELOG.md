@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** Clear the `rz-request` options a re-declared store script omits, including values set through `app.stores.config()`, consistent with the endpoint and headers options behavior.
 - Apply `abortKey` to a request that fails before sending (a request interceptor throws, or `INVALID_REQUEST`), so it replaces an older request with the same key (same as a request that fails after sending does).
+- Fail a request as `INTERNAL_ERROR` when a `response` or `error` interceptor throws, skipping the `error` phase so it can't rerun the chain or retry a successful response.
 - Prevent a pull from overwriting unsaved edits. If a top-level key has unsaved edits, the store keeps the local value and reads dirty. The baseline still takes the server's value, so the next push sends the local value and `revert()` restores the server's.
 
 ### Removed

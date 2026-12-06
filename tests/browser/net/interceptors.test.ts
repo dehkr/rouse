@@ -127,4 +127,37 @@ describe('interceptors', () => {
       expect.objectContaining({ 'Content-Type': 'application/merge-patch+json' }),
     );
   });
+
+  it('runs the error chain once when an error interceptor throws', async () => {
+    worker.use(http.get('/api/fail', () => new HttpResponse(null, { status: 503 })));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const codes: unknown[] = [];
+    const { app } = await mount('', {
+      setup: (a) =>
+        a.interceptor('error', (error) => {
+          codes.push(error.code);
+          throw new Error('boom');
+        }),
+    });
+    const { error } = await app.fetch('/api/fail');
+    expect(codes).toEqual([503]);
+    expect(error?.code).toBe('INTERNAL_ERROR');
+  });
+
+  it("doesn't run the error chain when a response interceptor throws", async () => {
+    worker.use(http.get('/api/ok', () => HttpResponse.json({ v: 1 })));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onError = vi.fn((error) => error);
+    const { app } = await mount('', {
+      setup: (a) => {
+        a.interceptor('response', () => {
+          throw new Error('bad shape');
+        });
+        a.interceptor('error', onError);
+      },
+    });
+    const { error } = await app.fetch('/api/ok');
+    expect(onError).not.toHaveBeenCalled();
+    expect(error?.code).toBe('INTERNAL_ERROR');
+  });
 });

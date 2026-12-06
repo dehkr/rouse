@@ -11,8 +11,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const prepare = (options: Partial<FetchRequest>, baseUrl = '') =>
-  preparePayload({ url: '/api', ...options } as FetchRequest, baseUrl);
+const prepare = (options: Partial<FetchRequest>, baseUrl = '') => {
+  const { url, init } = preparePayload(
+    { url: '/api', ...options } as FetchRequest,
+    baseUrl,
+  );
+  return { url, ...init };
+};
 
 describe('resolveUrl', () => {
   it('returns an absolute URL unchanged', () => {
@@ -67,11 +72,11 @@ describe('invalidReason', () => {
 
 describe('preparePayload', () => {
   it('defaults to GET and sets the Rouse request headers', () => {
-    const { method, reqHeaders, finalBody } = prepare({});
+    const { method, headers, body } = prepare({});
     expect(method).toBe('GET');
-    expect(reqHeaders.get('Rouse-Request')).toBe('true');
-    expect(reqHeaders.get('Accept')).toContain('application/json');
-    expect(finalBody).toBeNull();
+    expect(headers.get('Rouse-Request')).toBe('true');
+    expect(headers.get('Accept')).toContain('application/json');
+    expect(body).toBeNull();
   });
 
   it('uppercases the method', () => {
@@ -79,11 +84,11 @@ describe('preparePayload', () => {
   });
 
   it('replaces URL query values with params, repeating array values', () => {
-    const { finalUrl } = prepare({
+    const { url: href } = prepare({
       url: '/api?page=1&keep=y',
       params: { page: 2, tag: ['a', 'b'], skip: null },
     });
-    const url = new URL(finalUrl);
+    const url = new URL(href);
     expect(url.searchParams.getAll('page')).toEqual(['2']);
     expect(url.searchParams.getAll('tag')).toEqual(['a', 'b']);
     expect(url.searchParams.get('keep')).toBe('y');
@@ -92,84 +97,97 @@ describe('preparePayload', () => {
 
   describe('Rouse-Request', () => {
     it.each(['/api', 'https://app.test/api'])('is sent to the page origin: %s', (url) => {
-      expect(prepare({ url }).reqHeaders.get('Rouse-Request')).toBe('true');
+      expect(prepare({ url }).headers.get('Rouse-Request')).toBe('true');
     });
 
     it('is left out for another origin', () => {
-      const { reqHeaders } = prepare({ url: 'https://api.other.test/x' });
-      expect(reqHeaders.has('Rouse-Request')).toBe(false);
+      const { headers } = prepare({ url: 'https://api.other.test/x' });
+      expect(headers.has('Rouse-Request')).toBe(false);
     });
 
     it('is left out when a cross-origin baseUrl resolves the URL', () => {
-      const { reqHeaders } = prepare({ url: 'x' }, 'https://api.other.test');
-      expect(reqHeaders.has('Rouse-Request')).toBe(false);
+      const { headers } = prepare({ url: 'x' }, 'https://api.other.test');
+      expect(headers.has('Rouse-Request')).toBe(false);
     });
 
     it('is sent to another origin when headers declare it', () => {
-      const { reqHeaders } = prepare({
+      const { headers } = prepare({
         url: 'https://api.other.test/x',
         headers: { 'Rouse-Request': 'true' },
       });
-      expect(reqHeaders.get('Rouse-Request')).toBe('true');
+      expect(headers.get('Rouse-Request')).toBe('true');
     });
   });
 
   it('removes a header set to null and sends falsy values literally', () => {
     // Untyped callers can pass non-string header values
-    const headers = { 'Rouse-Request': null, 'X-Zero': 0, 'X-Empty': '' } as Record<
+    const declared = { 'Rouse-Request': null, 'X-Zero': 0, 'X-Empty': '' } as Record<
       string,
       any
     >;
-    const { reqHeaders } = prepare({ headers });
-    expect(reqHeaders.has('Rouse-Request')).toBe(false);
-    expect(reqHeaders.get('X-Zero')).toBe('0');
-    expect(reqHeaders.get('X-Empty')).toBe('');
+    const { headers } = prepare({ headers: declared });
+    expect(headers.has('Rouse-Request')).toBe(false);
+    expect(headers.get('X-Zero')).toBe('0');
+    expect(headers.get('X-Empty')).toBe('');
   });
 
   it('serializes an object body as JSON', () => {
-    const { finalBody, reqHeaders } = prepare({ method: 'POST', body: { a: 1 } });
-    expect(finalBody).toBe('{"a":1}');
-    expect(reqHeaders.get('Content-Type')).toBe('application/json');
+    const { body, headers } = prepare({ method: 'POST', body: { a: 1 } });
+    expect(body).toBe('{"a":1}');
+    expect(headers.get('Content-Type')).toBe('application/json');
   });
 
   it('sends URLSearchParams as form-urlencoded', () => {
-    const body = new URLSearchParams({ a: '1' });
-    const { finalBody, reqHeaders } = prepare({ method: 'POST', body });
-    expect(finalBody).toBe(body);
-    expect(reqHeaders.get('Content-Type')).toBe('application/x-www-form-urlencoded');
+    const params = new URLSearchParams({ a: '1' });
+    const { body, headers } = prepare({ method: 'POST', body: params });
+    expect(body).toBe(params);
+    expect(headers.get('Content-Type')).toBe('application/x-www-form-urlencoded');
   });
 
   it('passes strings, FormData, and binary bodies through without a Content-Type', () => {
-    for (const body of ['raw', new FormData(), new Blob(['x']), new Uint8Array([1])]) {
-      const { finalBody, reqHeaders } = prepare({ method: 'POST', body });
-      expect(finalBody).toBe(body);
-      expect(reqHeaders.has('Content-Type')).toBe(false);
+    for (const sent of ['raw', new FormData(), new Blob(['x']), new Uint8Array([1])]) {
+      const { body, headers } = prepare({ method: 'POST', body: sent });
+      expect(body).toBe(sent);
+      expect(headers.has('Content-Type')).toBe(false);
     }
   });
 
   it('sends a number body as text/plain', () => {
-    const { finalBody, reqHeaders } = prepare({ method: 'POST', body: 42 as any });
-    expect(finalBody).toBe('42');
-    expect(reqHeaders.get('Content-Type')).toBe('text/plain');
+    const { body, headers } = prepare({ method: 'POST', body: 42 as any });
+    expect(body).toBe('42');
+    expect(headers.get('Content-Type')).toBe('text/plain');
   });
 
   it('keeps a declared Content-Type over the body default', () => {
-    const { reqHeaders } = prepare({
+    const { headers } = prepare({
       method: 'POST',
       body: { a: 1 },
       headers: { 'Content-Type': 'application/merge-patch+json' },
     });
-    expect(reqHeaders.get('Content-Type')).toBe('application/merge-patch+json');
+    expect(headers.get('Content-Type')).toBe('application/merge-patch+json');
   });
 
-  it('leaves url, headers, body, and params out of the rest options', () => {
-    const { restOptions } = prepare({
-      method: 'POST',
-      body: 'x',
-      headers: { a: '1' },
-      params: { p: 1 },
-      credentials: 'include',
-    });
-    expect(restOptions).toEqual({ method: 'POST', credentials: 'include' });
+  it('keeps RequestInit options and strips the Rouse-only ones', () => {
+    const { init } = preparePayload(
+      {
+        url: '/api',
+        method: 'POST',
+        credentials: 'include',
+        timeout: 5000,
+        abortKey: 'k',
+        indicator: null,
+        skipInterceptors: true,
+        submitter: null,
+        signal: new AbortController().signal,
+        params: { p: 1 },
+      },
+      '',
+    );
+    expect(Object.keys(init).sort()).toEqual([
+      'body',
+      'credentials',
+      'headers',
+      'method',
+    ]);
   });
 });
