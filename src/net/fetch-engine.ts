@@ -18,7 +18,8 @@ import type { FetchRequest, ResolvedRequest, RouseResponse } from '../types';
 import { type LifecycleHandle, PREVENTED, runRequestLifecycle } from './lifecycle';
 import { invalidUrl, parseRequestUrl } from './payload';
 import { readSend } from './send';
-import { request, resolveRequestConfig } from './request';
+import { resolveRequestConfig } from './config';
+import { request } from './request';
 import { fallbackResponse, isJsonType } from './response';
 
 const abortKeys = new WeakMap<Element, symbol>();

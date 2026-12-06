@@ -50,7 +50,7 @@ Directives are authored as `data-rz-<slug>` and named `rz-<slug>` everywhere els
 - **`src/plugin-api.ts`** — the private contract with plugins: `CoreApi`, version check, install, and dev-build stubs. **`src/core/plugins.ts`** names what each plugin owns, for missing-plugin diagnostics.
 - **`src/core/`** — the bottom layer, with no runtime imports from the layers above (lint-enforced). Element helpers and directive attribute access (`elements.ts`), parsers (`parser.ts`), diagnostics, constants, timing. State addressing is split by dependency weight: `path.ts` (dot paths) → `state.ts` (`clone`, `patchState`; a leaf) → `resolve.ts` (`@store` / `~item` / scope resolution).
 - **`src/dom/`** — scope lifecycle (`scope.ts`), binding, ownership, and the app-root registry (`binder.ts`, `getApp`), scan passes (`observer.ts`), trigger sources, `app.on`, and `rz-wake` gates (`events.ts`), key modifiers (`modifiers.ts`), rendering (`renderer.ts`), payload routing, placement.
-- **`src/net/`** — `request()` and interceptors (`request.ts`), the fetch engine (`fetch-engine.ts`), the request lifecycle (`lifecycle.ts`), `rz-send` payload collection (`send.ts`), payloads.
+- **`src/net/`** — `request()` and interceptors (`request.ts`), `rz-request` and `rz-headers` reading (`config.ts`), the fetch engine (`fetch-engine.ts`), the request lifecycle (`lifecycle.ts`), `rz-send` payload collection (`send.ts`), payloads.
 - **`src/directives/`** — core's scanned directives: `BOUND_DIRECTIVES` and `STANDALONE_DIRECTIVES` in `index.ts`, a file per directive with logic of its own, and the one-value writers in `writers.ts`. Layout rules in the header of `index.ts`.
 - **`src/reactivity/`** — thin wrappers around alien-signals.
 - **`src/plugins/`** — one directory per plugin (`sync/`, `sse/`), each its own build entry. A plugin imports only the stateless core helpers the lint allow-list names (`vite.config.ts`) and reaches everything else through `CoreApi`; a stateful module bundled into a plugin would run twice. Contract in the header of `src/plugin-api.ts`.
@@ -115,7 +115,7 @@ The header of `src/core/diagnostics.ts` has the bare `err` sites and the message
 Each spans files and breaks quietly if done partially.
 
 - **Adding a directive** — see the header of `src/directives/index.ts`.
-- **Adding a request-config key** — the field on `BaseRequestConfig` (both paths) or `FetchConfig` (fetch only), plus an entry in `readRequest`'s `KEYS` (`net/request.ts`) if it should be reachable from HTML. A store-only key goes on `SyncPolicy` (`plugins/sync/types.ts`) with a read in `StoreSync#request`.
+- **Adding a request-config key** — the field on `BaseRequestConfig` (both paths) or `FetchConfig` (fetch only), plus an entry in `readRequest`'s `KEYS` (`net/config.ts`) if it should be reachable from HTML. A store-only key goes on `SyncPolicy` (`plugins/sync/types.ts`) with a read in `StoreSync#request`.
 - **Adding an interceptor phase** — extend `InterceptorPhase` (`types.ts`), add its `Set` to `RouseApp._interceptors` and initialize it, add an `app.interceptor()` overload, and add the execution site in `request()`.
 - **Adding a lifecycle event** — extend the `LifecycleEvent` union, add the `LifecycleEventMap` entry, and add a detail type, sharing fields through a `Base*` interface. A new request family also needs a `RequestLifecycleOptions` member; see the header of `src/net/lifecycle.ts`. Then list the event in `docs/index.md`.
 - **Adding a trigger source** — see the header of `src/dom/events.ts`.

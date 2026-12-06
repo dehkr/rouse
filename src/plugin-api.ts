@@ -26,7 +26,8 @@ import { resolveListenerTarget } from './dom/modifiers';
 import { routePayload } from './dom/payload-router';
 import { runRequestLifecycle } from './net/lifecycle';
 import { resolveUrl } from './net/payload';
-import { readHeaders, readRequest, request, REQUEST_KEYS } from './net/request';
+import { readHeaders, readRequest, REQUEST_KEYS } from './net/config';
+import { request } from './net/request';
 import { fallbackResponse } from './net/response';
 import { batch, reactive } from './reactivity/reactive';
 
