@@ -95,6 +95,53 @@ describe('response headers', () => {
   });
 });
 
+describe('response header origin', () => {
+  it('ignores Rouse-* headers from a cross-origin response', async () => {
+    worker.use(
+      http.get('https://other.test/api', () =>
+        html('<b>third party</b>', {
+          'Rouse-Place': '#target',
+          'Rouse-Trigger': 'entry-added',
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Expose-Headers': 'Rouse-Place, Rouse-Trigger',
+        }),
+      ),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const triggered = vi.fn();
+    const { app, $ } = await mount(`<div id="target">kept</div>`, {
+      setup: (a) => a.on('entry-added', triggered),
+    });
+    await app.fetch('https://other.test/api');
+    expect($('#target').textContent).toBe('kept');
+    expect(triggered).not.toHaveBeenCalled();
+    expect(warn.mock.calls.some(([msg]) => String(msg).includes('cross-origin'))).toBe(
+      true,
+    );
+  });
+
+  it("refuses a Rouse-Redirect that isn't an http(s) URL", async () => {
+    worker.use(
+      http.get(
+        '/api/r',
+        () =>
+          new HttpResponse(null, {
+            status: 204,
+            headers: { 'Rouse-Redirect': 'javascript:void(window.__rzRedirectProbe=1)' },
+          }),
+      ),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { app } = await mount('');
+    await app.fetch('/api/r');
+    await delay(50);
+    expect((window as any).__rzRedirectProbe).toBeUndefined();
+    expect(warn.mock.calls.some(([msg]) => String(msg).includes('Rouse-Redirect'))).toBe(
+      true,
+    );
+  });
+});
+
 describe('placement events', () => {
   it('places a response when an ancestor stops rz:fetch:success', async () => {
     worker.use(http.get('/api/x', () => html('<b>new</b>')));

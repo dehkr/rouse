@@ -781,14 +781,14 @@ How Rouse routes a fetch response from markup, by its parsed body (`data`). Code
 
 ### Response headers
 
-The server can override the client with response headers. The header wins over the markup.
+The server can override the client with response headers. The header wins over the markup. Rouse acts on them only from a same-origin response, judged by the final URL after redirects: the origin it sends `Rouse-Request` to. A cross-origin response's `Rouse-*` headers are ignored, with a dev warning.
 
 | Header | Effect | Applies to |
 | --- | --- | --- |
 | `Rouse-Place` | Replaces `rz-place` for this response, same grammar (`beforeend: #log`, `delete`). Beats `rz-place="null"` | fetch |
 | `Rouse-Deposit` | Replaces `rz-deposit` for this response (`@results`) | fetch |
 | `Rouse-Trigger` | Dispatches the named event from the trigger element after `:success`; `detail` is the response | fetch, push *sync*, pull *sync* |
-| `Rouse-Redirect` | Navigates the page to the URL after `:success` or `:error` fires; the response doesn't route | fetch |
+| `Rouse-Redirect` | Navigates the page to the URL after `:success` or `:error` fires; the response doesn't route. `http(s)` URLs only, any origin | fetch |
 | `Rouse-Replace-Url` | `history.replaceState` to the URL; same origin only. For a history entry, send `Rouse-Redirect` | fetch |
 
 A redirect the browser follows (`3xx`) routes its final response like any other, whatever its origin. To refuse redirects, set `data-rz-request="redirect: error"`, which fails the request with `NETWORK_ERROR`.

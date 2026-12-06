@@ -31,6 +31,7 @@ import type {
   RouseResponse,
 } from '../types';
 import { stripQuotes } from '../core/parser';
+import { ownOriginHeaders } from './response';
 
 export const PREVENTED = Symbol(__DEV__ ? 'rz.prevented' : '');
 
@@ -149,7 +150,7 @@ export async function runRequestLifecycle(
 
     dispatchFrom(el, root, `${prefix}:success`, terminalDetail(result));
 
-    const trigger = result.headers?.['rouse-trigger'];
+    const trigger = ownOriginHeaders(result)?.['rouse-trigger'];
     if (trigger) {
       dispatchFrom(el, root, trigger, result);
     }

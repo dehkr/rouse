@@ -20,7 +20,7 @@ import { invalidUrl, parseRequestUrl } from './payload';
 import { readSend } from './send';
 import { resolveRequestConfig } from './config';
 import { request } from './request';
-import { errorResponse, isJsonType } from './response';
+import { errorResponse, isJsonType, ownOriginHeaders } from './response';
 
 const abortKeys = new WeakMap<Element, symbol>();
 // Per app: an `abortKey` string written in one app must not block another app's fetches
@@ -211,13 +211,14 @@ async function sendAndRoute(
 ): Promise<RouseResponse> {
   try {
     const result = await request(options, app);
-    const rouseHeaders = extractRouseHeaders(result.headers);
+    const rouseHeaders = extractRouseHeaders(ownOriginHeaders(result));
 
     // Settles so listeners see the terminal event, but doesn't route into a page
     // that's about to unload
-    if (rouseHeaders.redirect) {
+    const redirect = navigableUrl(rouseHeaders.redirect);
+    if (redirect) {
       handle.settle(result);
-      window.location.assign(rouseHeaders.redirect);
+      window.location.assign(redirect);
       return result;
     }
 
@@ -455,7 +456,8 @@ function getAbortKey(el: Element): symbol {
 }
 
 /**
- * Extracts the server-driven flow-control headers the fetch engine acts on.
+ * Extracts the server-driven flow-control headers the fetch engine acts on, from
+ * `ownOriginHeaders`.
  *
  * `Rouse-Trigger` is deliberately absent: it is consumed by `runRequestLifecycle`
  * for all three request families (fetch, push, pull), not just fetch.
@@ -467,6 +469,32 @@ function extractRouseHeaders(headers: Record<string, string> | null) {
     deposit: headers?.['rouse-deposit'] || null,
     replaceUrl: headers?.['rouse-replace-url'] || null,
   };
+}
+
+/**
+ * Returns `url` resolved against the page when it's an `http:` or `https:` URL, else
+ * `null`. Any other scheme is refused: navigating to `javascript:` runs script in the
+ * page, and a server can echo user input into `Rouse-Redirect`. Cross-origin is allowed,
+ * as for an OAuth sign-in.
+ */
+function navigableUrl(url: string | null): string | null {
+  if (url === null) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(url, location.href);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+  } catch {
+    // Warned below
+  }
+
+  if (__DEV__) {
+    warn(`'Rouse-Redirect' rejected: '${url}' isn't an http(s) URL.`);
+  }
+  return null;
 }
 
 /**

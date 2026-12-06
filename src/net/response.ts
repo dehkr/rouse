@@ -4,6 +4,7 @@ import type {
   RequestError,
   RouseResponse,
 } from '../types';
+import { warn } from '../core/diagnostics';
 
 /** How a response body is read and parsed, by status and `Content-Type`. */
 type BodyKind = 'empty' | 'stream' | 'json' | 'text' | 'blob';
@@ -129,6 +130,25 @@ export function errorResponse(config: FetchRequest, error: RequestError): RouseR
     status: null,
     config,
   };
+}
+
+/**
+ * Returns the response headers when the app's own origin sent them, else `null`. Only
+ * that server can direct Rouse with `Rouse-*` headers, as only it is sent
+ * `Rouse-Request`. Compares the final URL, after any redirect.
+ */
+export function ownOriginHeaders(result: RouseResponse): Record<string, string> | null {
+  const { response, headers } = result;
+  if (!response || !headers) {
+    return null;
+  }
+  if (response.url && new URL(response.url).origin === location.origin) {
+    return headers;
+  }
+  if (__DEV__ && Object.keys(headers).some((name) => name.startsWith('rouse-'))) {
+    warn(`Ignoring Rouse-* headers from a cross-origin response: '${response.url}'.`);
+  }
+  return null;
 }
 
 export function isJsonType(val: string) {

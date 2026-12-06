@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** Ignore `Rouse-*` response headers from a cross-origin response; only the app's own server can direct Rouse.
 - Fall back to `HTTP <status>` for an HTTP error's `message` when the response has no status text, as on HTTP/2 and HTTP/3, instead of `Request failed`.
 - Match placement positions case-insensitively in `rz-place`, `Rouse-Place`, and `app.place()`, as `insertAdjacentHTML` does, and skip an unknown position with a development warning instead of replacing the target's `innerHTML`.
 - **Breaking:** Clear the `rz-request` options a re-declared store script omits, including values set through `app.stores.config()`, consistent with the endpoint and headers options behavior.
@@ -31,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Refuse a `Rouse-Redirect` URL that isn't `http:` or `https:`, preventing a `javascript:` URL from running script in the page.
 - Report a cancel, timeout, or dropped connection during the response body download as `CANCELED`, `TIMEOUT`, or `NETWORK_ERROR` instead of `PARSE_ERROR`, so a replaced request fires `:abort`.
 - Use the default wait when a `debounce` or `throttle` wait can't be read, instead of turning the strategy off.
 - Keep the app `timeout` when an `rz-request` `timeout` can't be read, instead of disabling the timeout for that fetch or store.
