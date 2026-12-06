@@ -378,9 +378,8 @@ export class StoreSync {
       succeeded = true;
       return done(result);
     } catch (error: any) {
-      // If a request throws before returning, listeners would see `:start` then `:end`,
-      // without a terminal `:abort`/`:success`/`:error` event in between. So settle
-      // here to fulfill the lifecycle contract.
+      // Caught here rather than left to the lifecycle, to record the failure on the
+      // store's status. Settling first means the lifecycle's own catch never runs.
       err(`Store '${entry.name}' ${operation} failed.`, error);
 
       const fallback = core.errorResponse(requestOptions, {

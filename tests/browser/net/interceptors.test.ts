@@ -160,4 +160,23 @@ describe('interceptors', () => {
     expect(onError).not.toHaveBeenCalled();
     expect(error?.code).toBe('INTERNAL_ERROR');
   });
+
+  it('fires :error between :start and :end when a fetch throws', async () => {
+    worker.use(http.get('/api/ok', () => HttpResponse.json({ v: 1 })));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const events: string[] = [];
+    const { app } = await mount('', {
+      setup: (a) => {
+        for (const phase of ['start', 'success', 'error', 'abort', 'end']) {
+          a.on(`rz:fetch:${phase}`, () => events.push(phase));
+        }
+        a.interceptor('response', () => {
+          throw new Error('bad shape');
+        });
+      },
+    });
+    const { error } = await app.fetch('/api/ok');
+    expect(error?.code).toBe('INTERNAL_ERROR');
+    expect(events).toEqual(['start', 'error', 'end']);
+  });
 });

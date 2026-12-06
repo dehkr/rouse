@@ -1,9 +1,8 @@
 /*
  * The request-axis contract: `:config` (cancelable), `:start`, exactly one of `:abort`,
  * `:success`, or `:error`, then `:end`. The terminal event depends on `run` calling
- * `settle`; `:end` doesn't. A new family's `run` must catch, settle with an
- * `INTERNAL_ERROR` fallback, and return it, or a throw leaves `:start` then `:end` with
- * no terminal between them.
+ * `settle`; `:end` doesn't. A throw from `run` settles as `INTERNAL_ERROR` here, so a
+ * family catches only to record the failure in its own state.
  *
  * `RequestLifecycleOptions` is what checks a family's details, not `dispatch`. A new
  * family needs a member there and `LifecycleEventMap` entries for all its events, or
@@ -22,7 +21,7 @@
  * would fix one element firing twice and break two triggers sharing one indicator.
  */
 import { queryTargets, getDirectiveValue } from '../core/elements';
-import { warn } from '../core/diagnostics';
+import { err, warn } from '../core/diagnostics';
 import { dispatchFrom } from '../core/dispatch';
 import type {
   FetchConfigDetail,
@@ -31,7 +30,7 @@ import type {
   RouseResponse,
 } from '../types';
 import { stripQuotes } from '../core/parser';
-import { ownOriginHeaders } from './response';
+import { errorResponse, ownOriginHeaders } from './response';
 
 export const PREVENTED = Symbol(__DEV__ ? 'rz.prevented' : '');
 
@@ -158,6 +157,15 @@ export async function runRequestLifecycle(
 
   try {
     return await run({ settle });
+  } catch (error: any) {
+    // Settled here, or a throw leaves `:start` then `:end` with no terminal between them
+    err('Request failed unexpectedly.', el, error);
+    const fallback = errorResponse(configDetail.config, {
+      message: error?.message || 'Internal error',
+      code: 'INTERNAL_ERROR',
+    });
+    settle(fallback);
+    return fallback;
   } finally {
     trackInFlight(indicators, -1);
     release();

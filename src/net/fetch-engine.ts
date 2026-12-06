@@ -173,7 +173,7 @@ export async function runFetch(
         }
 
         try {
-          return await sendAndRoute(hostEl, finalOptions, app, handle);
+          return await sendAndRoute(finalOptions, app, handle);
         } finally {
           if (marked) {
             writes.delete(marked);
@@ -200,56 +200,41 @@ export async function runFetch(
 
 /**
  * Sends the request and routes what comes back: server-directed redirects and
- * URL changes first, then the payload to its destination. Events fire from
- * `hostEl`.
+ * URL changes first, then the payload to its destination. A throw settles as
+ * `INTERNAL_ERROR` in `runRequestLifecycle`.
  */
 async function sendAndRoute(
-  hostEl: Element,
   options: ResolvedRequest,
   app: RouseApp,
   handle: LifecycleHandle,
 ): Promise<RouseResponse> {
-  try {
-    const result = await request(options, app);
-    const rouseHeaders = extractRouseHeaders(ownOriginHeaders(result));
+  const result = await request(options, app);
+  const rouseHeaders = extractRouseHeaders(ownOriginHeaders(result));
 
-    // Settles so listeners see the terminal event, but doesn't route into a page
-    // that's about to unload
-    const redirect = navigableUrl(rouseHeaders.redirect);
-    if (redirect) {
-      handle.settle(result);
-      window.location.assign(redirect);
-      return result;
-    }
-
-    replacePageUrl(rouseHeaders.replaceUrl);
-
-    if (rouseHeaders.place) {
-      result.placeOverride = rouseHeaders.place;
-    }
-    if (rouseHeaders.deposit) {
-      result.depositOverride = rouseHeaders.deposit;
-    }
-
+  // Settles so listeners see the terminal event, but doesn't route into a page
+  // that's about to unload
+  const redirect = navigableUrl(rouseHeaders.redirect);
+  if (redirect) {
     handle.settle(result);
-
-    if (result.response && result.error?.code !== 'CANCELED') {
-      routePayload(app, result, 'fetch');
-    }
+    window.location.assign(redirect);
     return result;
-  } catch (error: any) {
-    // If a request throws before returning, listeners would see `:start` then `:end`,
-    // without a terminal `:abort`/`:success`/`:error` event in between. So settle
-    // here to fulfill the lifecycle contract.
-    err('Fetch failed unexpectedly.', hostEl, error);
-
-    const fallback = errorResponse(options, {
-      message: error.message || 'Internal error',
-      code: 'INTERNAL_ERROR',
-    });
-    handle.settle(fallback);
-    return fallback;
   }
+
+  replacePageUrl(rouseHeaders.replaceUrl);
+
+  if (rouseHeaders.place) {
+    result.placeOverride = rouseHeaders.place;
+  }
+  if (rouseHeaders.deposit) {
+    result.depositOverride = rouseHeaders.deposit;
+  }
+
+  handle.settle(result);
+
+  if (result.response && result.error?.code !== 'CANCELED') {
+    routePayload(app, result, 'fetch');
+  }
+  return result;
 }
 
 type QueryParams = NonNullable<FetchRequest['params']>;
