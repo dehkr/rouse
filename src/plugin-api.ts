@@ -28,7 +28,7 @@ import { runRequestLifecycle } from './net/lifecycle';
 import { resolveUrl } from './net/payload';
 import { readHeaders, readRequest, REQUEST_KEYS } from './net/config';
 import { request } from './net/request';
-import { fallbackResponse } from './net/response';
+import { errorResponse } from './net/response';
 import { batch, reactive } from './reactivity/reactive';
 
 export type { PluginName };
@@ -38,7 +38,7 @@ export interface CoreApi {
   batch: typeof batch;
   clone: typeof clone;
   dispatchTrigger: typeof dispatchTrigger;
-  fallbackResponse: typeof fallbackResponse;
+  errorResponse: typeof errorResponse;
   getNestedVal: typeof getNestedVal;
   getPathRoot: typeof getPathRoot;
   hasAccessor: typeof hasAccessor;
@@ -80,7 +80,7 @@ const core: CoreApi = {
   batch,
   clone,
   dispatchTrigger,
-  fallbackResponse,
+  errorResponse,
   getNestedVal,
   getPathRoot,
   hasAccessor,

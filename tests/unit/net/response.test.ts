@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   errorResponse,
-  fallbackResponse,
   isJsonType,
   mapCatchError,
   normalizeResponse,
@@ -98,7 +97,7 @@ describe('normalizeResponse', () => {
       headers: { 'Content-Type': 'application/json' },
     });
     expect(res.error?.code).toBe(500);
-    expect(res.error?.message).toBe('Request failed');
+    expect(res.error?.message).toBe('HTTP 500');
     expect(res.error?.parseError).toEqual(expect.any(String));
   });
 });
@@ -125,8 +124,8 @@ describe('mapCatchError', () => {
   });
 });
 
-describe('errorResponse and fallbackResponse', () => {
-  it('build a response with only an error', () => {
+describe('errorResponse', () => {
+  it('builds a response with only an error', () => {
     const error = { message: 'm', code: 'NETWORK_ERROR' as const };
     expect(errorResponse(config, error)).toEqual({
       data: null,
@@ -135,13 +134,6 @@ describe('errorResponse and fallbackResponse', () => {
       headers: null,
       status: null,
       config,
-    });
-  });
-
-  it('defaults the fallback code to CANCELED', () => {
-    expect(fallbackResponse(config, 'skipped').error).toEqual({
-      message: 'skipped',
-      code: 'CANCELED',
     });
   });
 });

@@ -20,7 +20,7 @@ import { invalidUrl, parseRequestUrl } from './payload';
 import { readSend } from './send';
 import { resolveRequestConfig } from './config';
 import { request } from './request';
-import { fallbackResponse, isJsonType } from './response';
+import { errorResponse, isJsonType } from './response';
 
 const abortKeys = new WeakMap<Element, symbol>();
 // Per app: an `abortKey` string written in one app must not block another app's fetches
@@ -56,11 +56,17 @@ export async function runFetch(
     if (triggerEl) {
       // A debounced or queued trigger can fire after the element is gone
       if (!triggerEl.isConnected) {
-        return fallbackResponse(options, 'Element disconnected from DOM');
+        return errorResponse(options, {
+          message: 'Element disconnected from DOM',
+          code: 'CANCELED',
+        });
       }
 
       if (isDisabled(triggerEl)) {
-        return fallbackResponse(options, 'Element is disabled');
+        return errorResponse(options, {
+          message: 'Element is disabled',
+          code: 'CANCELED',
+        });
       }
     }
 
@@ -77,7 +83,7 @@ export async function runFetch(
       if (__DEV__) {
         warn(message, ...(triggerEl ? [triggerEl] : []));
       }
-      return fallbackResponse(options, message, 'INVALID_REQUEST');
+      return errorResponse(options, { message, code: 'INVALID_REQUEST' });
     }
     const url = resolved.href;
 
@@ -107,7 +113,10 @@ export async function runFetch(
     const writes = writesInFlight.get(app) ?? new Set<string | symbol>();
     writesInFlight.set(app, writes);
     if (abortKey && writes.has(abortKey)) {
-      return fallbackResponse(options, 'A write is in flight for this abort key');
+      return errorResponse(options, {
+        message: 'A write is in flight for this abort key',
+        code: 'CANCELED',
+      });
     }
 
     // Programmatic headers merge per key with the resolved declarative layers,
@@ -174,12 +183,18 @@ export async function runFetch(
     });
 
     return outcome === PREVENTED
-      ? fallbackResponse(finalOptions, 'Prevented by rz:fetch:config listener')
+      ? errorResponse(finalOptions, {
+          message: 'Prevented by rz:fetch:config listener',
+          code: 'CANCELED',
+        })
       : outcome;
   } catch (error: any) {
     err(`Error executing fetch:`, ...(triggerEl ? [triggerEl] : []), error);
 
-    return fallbackResponse(options, error.message || 'Internal error', 'INTERNAL_ERROR');
+    return errorResponse(options, {
+      message: error.message || 'Internal error',
+      code: 'INTERNAL_ERROR',
+    });
   }
 }
 
@@ -227,11 +242,10 @@ async function sendAndRoute(
     // here to fulfill the lifecycle contract.
     err('Fetch failed unexpectedly.', hostEl, error);
 
-    const fallback = fallbackResponse(
-      options,
-      error.message || 'Internal Error',
-      'INTERNAL_ERROR',
-    );
+    const fallback = errorResponse(options, {
+      message: error.message || 'Internal error',
+      code: 'INTERNAL_ERROR',
+    });
     handle.settle(fallback);
     return fallback;
   }

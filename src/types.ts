@@ -621,7 +621,10 @@ export type RouseSse = (resource: string, options?: SseOptions) => VoidFn;
 
 /** The enhanced response object returned by `app.fetch` and `request()`. */
 export interface RouseResponse<T = any> {
-  /** Parsed response body, or `null` on error or empty response. */
+  /**
+   * Parsed response body. On a 4xx or 5xx response it's the error body, also on
+   * `error.body`. `null` for an empty body, or when no response arrived.
+   */
   data: T | null;
   /** Populated on non-OK responses or network failures; `null` on success. */
   error: RequestError | null;

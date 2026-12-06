@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Fall back to `HTTP <status>` for an HTTP error's `message` when the response has no status text, as on HTTP/2 and HTTP/3, instead of `Request failed`.
 - Match placement positions case-insensitively in `rz-place`, `Rouse-Place`, and `app.place()`, as `insertAdjacentHTML` does, and skip an unknown position with a development warning instead of replacing the target's `innerHTML`.
 - **Breaking:** Clear the `rz-request` options a re-declared store script omits, including values set through `app.stores.config()`, consistent with the endpoint and headers options behavior.
 - Apply `abortKey` to a request that fails before sending (a request interceptor throws, or `INVALID_REQUEST`), so it replaces an older request with the same key (same as a request that fails after sending does).

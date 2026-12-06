@@ -383,11 +383,10 @@ export class StoreSync {
       // here to fulfill the lifecycle contract.
       err(`Store '${entry.name}' ${operation} failed.`, error);
 
-      const fallback = core.fallbackResponse(
-        requestOptions,
-        error.message || 'Internal error',
-        'INTERNAL_ERROR',
-      );
+      const fallback = core.errorResponse(requestOptions, {
+        message: error.message || 'Internal error',
+        code: 'INTERNAL_ERROR',
+      });
 
       if (entry.inFlight === flight) {
         status.error = storeError(fallback.error);

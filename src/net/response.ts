@@ -1,6 +1,5 @@
 import type {
   CustomErrorCode,
-  ErrorCode,
   FetchRequest,
   RequestError,
   RouseResponse,
@@ -79,7 +78,8 @@ export function normalizeResponse(
   // because bad JSON is usually a symptom of a server crash.
   if (!response.ok) {
     error = {
-      message: response.statusText || 'Request failed',
+      // HTTP/2 and HTTP/3 carry no status text
+      message: response.statusText || `HTTP ${response.status}`,
       code: response.status,
       body: data ?? undefined,
       parseError: error?.code === 'PARSE_ERROR' ? error.message : undefined,
@@ -129,17 +129,6 @@ export function errorResponse(config: FetchRequest, error: RequestError): RouseR
     status: null,
     config,
   };
-}
-
-/**
- * Helper to return a structured response for early bailouts.
- */
-export function fallbackResponse(
-  config: FetchRequest,
-  message: string,
-  code: ErrorCode = 'CANCELED',
-): RouseResponse {
-  return errorResponse(config, { message, code });
 }
 
 export function isJsonType(val: string) {
