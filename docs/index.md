@@ -740,7 +740,7 @@ Headers Rouse adds to fetches, pushes, and pulls.
 
 ### Overlapping requests
 
-Every request has an abort key: the trigger element's own by default, or a shared one from `rz-request="abort-key: search"` (`abortKey` in `app.fetch`). An `app.fetch` without `triggerEl` has none unless you set it.
+Every request has an abort key: the trigger element's own by default, or a shared one from `rz-request="abort-key: search"` (`abortKey` in `app.fetch`). An `app.fetch` without `triggerEl` has none unless you set it. Keys are scoped to the app, so two apps on one page can use the same key without conflict.
 
 | In flight under the key | A new request under it |
 | --- | --- |

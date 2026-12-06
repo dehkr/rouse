@@ -165,6 +165,33 @@ describe('rz-fetch', () => {
     expect($('button').textContent).toBe('Original');
   });
 
+  it('keeps abort keys separate per app', async () => {
+    worker.use(
+      http.get('/api/read', async () => {
+        await delay(50);
+        return HttpResponse.json({ ok: true });
+      }),
+      http.post('/api/write', async () => {
+        await delay(50);
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const { app: first } = await mount('');
+    const { app: second } = await mount('');
+
+    // A newer read in another app doesn't cancel this one
+    const read = first.fetch('/api/read', { abortKey: 'search' });
+    const otherRead = second.fetch('/api/read', { abortKey: 'search' });
+    expect((await read).error).toBeNull();
+    expect((await otherRead).error).toBeNull();
+
+    // A write in flight in another app doesn't drop this read
+    const write = first.fetch('/api/write', { method: 'POST', abortKey: 'save' });
+    const otherReadDuringWrite = second.fetch('/api/read', { abortKey: 'save' });
+    expect((await write).error).toBeNull();
+    expect((await otherReadDuringWrite).error).toBeNull();
+  });
+
   it('aborts an in-flight read when the same trigger fires again', async () => {
     let calls = 0;
     worker.use(

@@ -22,7 +22,8 @@ import { request, resolveRequestConfig } from './request';
 import { fallbackResponse, isJsonType } from './response';
 
 const abortKeys = new WeakMap<Element, symbol>();
-const writesInFlight = new Set<string | symbol>();
+// Per app: an `abortKey` string written in one app must not block another app's fetches
+const writesInFlight = new WeakMap<RouseApp, Set<string | symbol>>();
 
 /**
  * Runs a fetch. Resolves the URL and merged request config, drives the `rz:fetch:*`
@@ -102,7 +103,9 @@ export async function runFetch(
     // and only discards the response. Requests under its key wait for it to settle instead.
     // Checked after the method is resolved, since a `formmethod` can make a form's GET a
     // write, and before `:config`, so a dropped request never reaches the abort registry.
-    if (abortKey && writesInFlight.has(abortKey)) {
+    const writes = writesInFlight.get(app) ?? new Set<string | symbol>();
+    writesInFlight.set(app, writes);
+    if (abortKey && writes.has(abortKey)) {
       return fallbackResponse(options, 'A write is in flight for this abort key');
     }
 
@@ -153,19 +156,17 @@ export async function runFetch(
         // A key that is already marked belongs to another write, and that write unmarks it.
         const key = finalOptions.abortKey;
         const marked =
-          key && !isSafeMethod(finalOptions.method) && !writesInFlight.has(key)
-            ? key
-            : null;
+          key && !isSafeMethod(finalOptions.method) && !writes.has(key) ? key : null;
 
         if (marked) {
-          writesInFlight.add(marked);
+          writes.add(marked);
         }
 
         try {
           return await sendAndRoute(hostEl, finalOptions, app, handle);
         } finally {
           if (marked) {
-            writesInFlight.delete(marked);
+            writes.delete(marked);
           }
         }
       },

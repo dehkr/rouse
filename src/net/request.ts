@@ -34,7 +34,8 @@ import { warn } from '../core/diagnostics';
 import { parseDirectiveValue, safeJSONParse } from '../core/parser';
 import { parseTime } from '../core/timing';
 
-const abortRegistry = new Map<string | symbol, AbortController>();
+// Per app: an `abortKey` string written in one app must not cancel another app's requests
+const abortRegistries = new WeakMap<RouseApp, Map<string | symbol, AbortController>>();
 
 /** Responses `resend()` produced. An error interceptor that returns one ends the request. */
 const resent = new WeakSet<object>();
@@ -43,6 +44,8 @@ const resent = new WeakSet<object>();
 interface Flight {
   /** Aborted by a newer request with the same `abortKey`. */
   controller: AbortController;
+  /** The app's abort-key claims. */
+  registry: Map<string | symbol, AbortController>;
   /** The `abortKey` this request holds, once an attempt has claimed it. */
   key?: string | symbol;
 }
@@ -63,12 +66,16 @@ export async function request<T = any>(
   config: ResolvedRequest,
   app: RouseApp,
 ): Promise<RouseResponse<T>> {
-  const flight: Flight = { controller: new AbortController() };
+  const registry =
+    abortRegistries.get(app) ?? new Map<string | symbol, AbortController>();
+  abortRegistries.set(app, registry);
+
+  const flight: Flight = { controller: new AbortController(), registry };
   try {
     return await attempt<T>(config, app, flight);
   } finally {
-    if (flight.key !== undefined && abortRegistry.get(flight.key) === flight.controller) {
-      abortRegistry.delete(flight.key);
+    if (flight.key !== undefined && registry.get(flight.key) === flight.controller) {
+      registry.delete(flight.key);
     }
   }
 }
@@ -237,8 +244,8 @@ async function runErrorInterceptors(
 function claimKey(config: ResolvedRequest, flight: Flight) {
   const key = config.abortKey;
   if (key && flight.key === undefined) {
-    abortRegistry.get(key)?.abort('Replacement request started');
-    abortRegistry.set(key, flight.controller);
+    flight.registry.get(key)?.abort('Replacement request started');
+    flight.registry.set(key, flight.controller);
     flight.key = key;
   }
 }
