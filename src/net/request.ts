@@ -23,7 +23,7 @@
 import type { RouseApp } from '../app';
 import type { RequestError, ResolvedRequest, RouseResponse } from '../types';
 import { invalidReason, preparePayload } from './payload';
-import { errorResponse, mapCatchError, normalizeResponse } from './response';
+import { errorResponse, mapCatchError, normalizeResponse, readBody } from './response';
 import { warn } from '../core/diagnostics';
 
 // Per app: an `abortKey` string written in one app must not cancel another app's requests
@@ -148,8 +148,12 @@ async function send<T>(
     timeout > 0 ? AbortSignal.any([canceled, AbortSignal.timeout(timeout)]) : canceled;
 
   let response: Response;
+  let body: string | Blob | null;
   try {
     response = await fetch(url, { ...init, signal });
+    // Read inside the `try`: `fetch` resolves at the headers, so a cancel, timeout, or
+    // dropped connection during the download rejects here, not in `fetch`
+    body = await readBody(response);
   } catch (err: unknown) {
     // Classified by signal state, not the thrown value: `fetch` rejects with the
     // signal's abort reason, which is a plain string for a replaced request
@@ -157,8 +161,7 @@ async function send<T>(
     return errorResponse(config, mapCatchError(err, abortCode));
   }
 
-  // Never throws: a body that fails to read or parse resolves as `PARSE_ERROR`
-  return normalizeResponse(response, config);
+  return normalizeResponse(response, body, config);
 }
 
 /**

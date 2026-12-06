@@ -5,13 +5,16 @@ import {
   isJsonType,
   mapCatchError,
   normalizeResponse,
+  readBody,
 } from '../../../src/net/response';
 import type { FetchRequest } from '../../../src/types';
 
 const config = { url: '/api' } as FetchRequest;
 
-const respond = (body: BodyInit | null, init: ResponseInit = {}) =>
-  normalizeResponse(new Response(body, init), config);
+const respond = async (body: BodyInit | null, init: ResponseInit = {}) => {
+  const response = new Response(body, init);
+  return normalizeResponse(response, await readBody(response), config);
+};
 
 describe('normalizeResponse', () => {
   it('parses a JSON body and exposes status, headers, and config', async () => {

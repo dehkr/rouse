@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { HttpResponse, http, worker } from '../helpers/network';
+import { delay, HttpResponse, http, worker } from '../helpers/network';
 import { mount } from '../helpers/mount';
 
 const html = (body: string, headers: Record<string, string> = {}) =>
@@ -149,5 +149,67 @@ describe('placement events', () => {
     await expect.poll(() => $('#out span').textContent).toBe('Ada');
     app.stores.get('user')!.name = 'Grace';
     expect($('#out span').textContent).toBe('Grace');
+  });
+});
+
+describe('body download', () => {
+  // Headers arrive at once; the body finishes 200ms later
+  const slowJson = () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        controller.enqueue(encoder.encode('{"a":'));
+        await delay(200);
+        controller.enqueue(encoder.encode('1}'));
+        controller.close();
+      },
+    });
+    return new HttpResponse(stream, { headers: { 'Content-Type': 'application/json' } });
+  };
+
+  it('reports a request replaced during the download as CANCELED', async () => {
+    worker.use(http.get('/api/slow', slowJson));
+    const { app } = await mount('');
+    const first = app.fetch('/api/slow', { abortKey: 'k' });
+    await delay(50);
+    const second = app.fetch('/api/slow', { abortKey: 'k' });
+    expect((await first).error?.code).toBe('CANCELED');
+    expect((await second).data).toEqual({ a: 1 });
+  });
+
+  it('reports a timeout during the download as TIMEOUT', async () => {
+    worker.use(http.get('/api/slow', slowJson));
+    const { app } = await mount('');
+    const { error } = await app.fetch('/api/slow', { timeout: 50 });
+    expect(error?.code).toBe('TIMEOUT');
+  });
+
+  it('reports a signal abort during the download as CANCELED', async () => {
+    worker.use(http.get('/api/slow', slowJson));
+    const { app } = await mount('');
+    const controller = new AbortController();
+    const pending = app.fetch('/api/slow', { signal: controller.signal });
+    await delay(50);
+    controller.abort();
+    expect((await pending).error?.code).toBe('CANCELED');
+  });
+
+  it('reports a body that fails mid-download as NETWORK_ERROR', async () => {
+    worker.use(
+      http.get('/api/broken', () => {
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"a":'));
+            controller.error(new Error('connection reset'));
+          },
+        });
+        return new HttpResponse(stream, {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }),
+    );
+    const { app } = await mount('');
+    const { error } = await app.fetch('/api/broken');
+    expect(error?.code).toBe('NETWORK_ERROR');
   });
 });

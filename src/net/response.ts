@@ -6,48 +6,73 @@ import type {
   RouseResponse,
 } from '../types';
 
+/** How a response body is read and parsed, by status and `Content-Type`. */
+type BodyKind = 'empty' | 'stream' | 'json' | 'text' | 'blob';
+
+function bodyKind(response: Response): BodyKind {
+  const contentType = response.headers.get('Content-Type') || '';
+
+  if (
+    response.status === 204 ||
+    response.status === 205 ||
+    response.headers.get('Content-Length') === '0'
+  ) {
+    return 'empty';
+  }
+  if (contentType.includes('text/event-stream')) {
+    return 'stream';
+  }
+  if (isJsonType(contentType)) {
+    return 'json';
+  }
+  return contentType.includes('text/') || contentType.includes('xml') ? 'text' : 'blob';
+}
+
 /**
- * Normalizes a fetch response (parses JSON/Text/Blob and flags HTTP errors).
+ * Reads a response body without parsing it. Rejects when the download fails, so the
+ * caller classifies the failure by signal state, as it does a `fetch` rejection.
  */
-export async function normalizeResponse(
+export async function readBody(response: Response): Promise<string | Blob | null> {
+  const kind = bodyKind(response);
+
+  if (kind === 'stream') {
+    // Reading an event stream would never finish
+    void response.body?.cancel();
+    return null;
+  }
+  if (kind === 'empty') {
+    return null;
+  }
+  return kind === 'blob' ? response.blob() : response.text();
+}
+
+/**
+ * Builds a `RouseResponse` from a response and the body `readBody` read: parses JSON
+ * and flags HTTP errors. Never throws; a body that can't be parsed is a `PARSE_ERROR`.
+ */
+export function normalizeResponse(
   response: Response,
+  body: string | Blob | null,
   config: FetchRequest,
-): Promise<RouseResponse> {
-  let data: any = null;
+): RouseResponse {
+  const kind = bodyKind(response);
+  let data: any = kind === 'json' ? null : body;
   let error: RequestError | null = null;
 
-  const parsedHeaders = Object.fromEntries(response.headers.entries());
-
-  try {
-    const contentType = response.headers.get('Content-Type') || '';
-    const contentLength = response.headers.get('Content-Length');
-    const isEmpty =
-      response.status === 204 || response.status === 205 || contentLength === '0';
-
-    if (!isEmpty) {
-      // Bail on streams to avoid the request getting hung up forever
-      if (contentType.includes('text/event-stream')) {
-        void response.body?.cancel();
-        error = {
-          message: 'Cannot read an event stream as a response. Open it with rz-sse.',
-          code: 'PARSE_ERROR',
-        };
-      } else if (isJsonType(contentType)) {
-        const text = await response.text();
-        // A malformed body throws a native SyntaxError, caught below as PARSE_ERROR
-        if (text) {
-          data = JSON.parse(text);
-        }
-      } else if (contentType.includes('text/') || contentType.includes('xml')) {
-        data = await response.text();
-      } else {
-        data = await response.blob();
-      }
+  if (kind === 'stream') {
+    error = {
+      message: 'Cannot read an event stream as a response. Open it with rz-sse.',
+      code: 'PARSE_ERROR',
+    };
+  } else if (kind === 'json' && body) {
+    try {
+      data = JSON.parse(body as string);
+    } catch (e) {
+      error = {
+        message: e instanceof Error ? e.message : String(e),
+        code: 'PARSE_ERROR',
+      };
     }
-  } catch (e) {
-    const errorMessage = e instanceof Error ? e.message : String(e);
-    data = null;
-    error = { message: errorMessage, code: 'PARSE_ERROR' };
   }
 
   // HTTP errors (4xx/5xx) overwrite PARSE_ERRORs here,
@@ -65,7 +90,7 @@ export async function normalizeResponse(
     data,
     error,
     response,
-    headers: parsedHeaders,
+    headers: Object.fromEntries(response.headers.entries()),
     status: response.status,
     config,
   };
