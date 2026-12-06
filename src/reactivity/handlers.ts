@@ -1,13 +1,7 @@
 import { computed, signal, trigger } from 'alien-signals';
 import { methodIntercepts } from './arrays';
-import {
-  dirtyTrackers,
-  getRaw,
-  objectRootKeys,
-  proxiable,
-  reactive,
-  untracked,
-} from './reactive';
+import { getRaw, proxiable, reactive, untracked } from './reactive';
+import { dirtyTrackers, getRootKey, propagateTracker } from './tracking';
 
 export const ITERATION_KEY = Symbol(__DEV__ ? 'rz.iteration' : '');
 
@@ -185,52 +179,4 @@ function propsOf<V>(
     cache.set(target, props);
   }
   return props;
-}
-
-/**
- * Hands `tracker` to the object stored at `key`, so edits inside it report the same
- * root. Skips a non-enumerable key: `clone` leaves those out of the baseline, so an
- * edit there would read dirty forever.
- */
-function propagateTracker(
-  target: object,
-  key: string | symbol,
-  child: object,
-  tracker: (rootKey: string) => void,
-  desc: PropertyDescriptor | undefined,
-) {
-  if (desc?.enumerable !== false) {
-    adoptTracker(child, tracker, getRootKey(target, key));
-  }
-}
-
-/**
- * Hands `tracker` and `rootKey` to `child` unless it already has a tracker. An array
- * hands them on to its items at once, since array methods pass items out without the
- * get trap that propagates to an object's fields.
- */
-export function adoptTracker(
-  child: object,
-  tracker: (rootKey: string) => void,
-  rootKey: string,
-) {
-  const raw = getRaw(child);
-  if (dirtyTrackers.has(raw)) {
-    return;
-  }
-
-  dirtyTrackers.set(raw, tracker);
-  objectRootKeys.set(raw, rootKey);
-
-  if (Array.isArray(raw)) {
-    for (const item of raw) {
-      if (proxiable(item)) {
-        adoptTracker(item, tracker, rootKey);
-      }
-    }
-  }
-}
-
-function getRootKey(target: object, key: string | symbol) {
-  return objectRootKeys.get(target) ?? String(key);
 }

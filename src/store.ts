@@ -14,7 +14,8 @@ import {
   restore,
   startSaving,
 } from './reactivity/persist';
-import { batch, reactive, trackDirty, untracked } from './reactivity/reactive';
+import { batch, reactive, untracked } from './reactivity/reactive';
+import { trackDirty } from './reactivity/tracking';
 import type { LifecycleEventMap, RouseResponse, StorePatchEvent, VoidFn } from './types';
 import type { RouseApp } from './app';
 import { fail, warn } from './core/diagnostics';

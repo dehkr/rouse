@@ -1,14 +1,8 @@
 import { trigger } from 'alien-signals';
 import type { AnyFn } from '../types';
-import { adoptTracker, getSignal, ITERATION_KEY } from './handlers';
-import {
-  batch,
-  dirtyTrackers,
-  getRaw,
-  objectRootKeys,
-  proxiable,
-  reactive,
-} from './reactive';
+import { getSignal, ITERATION_KEY } from './handlers';
+import { batch, getRaw, proxiable, reactive } from './reactive';
+import { adoptTracker, dirtyTrackers, objectRootKeys } from './tracking';
 
 /** Array-method overrides keyed by name/symbol. */
 export const methodIntercepts: Record<string | symbol, AnyFn> = {};

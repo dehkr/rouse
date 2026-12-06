@@ -12,9 +12,6 @@ export type ReactiveOptions = PersistOptions;
 const proxyCache = new WeakMap();
 const rawCache = new WeakMap();
 
-export const dirtyTrackers = new WeakMap<object, (rootKey: string) => void>();
-export const objectRootKeys = new WeakMap<object, string>();
-
 /**
  * Creates a reactive proxy for the target object.
  *
@@ -91,16 +88,6 @@ export function proxiable(target: unknown): target is object {
 export function getRaw<T>(target: T): T {
   const raw = rawCache.get(target as object);
   return raw ? (getRaw(raw) as T) : target;
-}
-
-/**
- * Registers a callback to track mutations back to their root property.
- */
-export function trackDirty<T extends object>(
-  target: T,
-  callback: (rootKey: string) => void,
-) {
-  dirtyTrackers.set(getRaw(target), callback);
 }
 
 /**

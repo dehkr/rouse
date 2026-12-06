@@ -1,11 +1,7 @@
 import { effect } from 'alien-signals';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import {
-  getRaw,
-  reactive,
-  trackDirty,
-  untracked,
-} from '../../../src/reactivity/reactive';
+import { getRaw, reactive, untracked } from '../../../src/reactivity/reactive';
+import { trackDirty } from '../../../src/reactivity/tracking';
 
 const stops: Array<() => void> = [];
 
