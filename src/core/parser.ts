@@ -215,26 +215,32 @@ function normalizeModifiers(tokens: string[], trigger: string): TriggerModifiers
  * // ]
  */
 export function parseTriggers(value: string | null | undefined): TriggerDef[] {
-  let raw = value?.trim();
+  const raw = value?.trim();
   if (!raw) {
     return [];
   }
-
-  raw = stripQuotes(raw);
 
   if (__DEV__) {
     warnUnbalanced(raw);
   }
 
   // A comma inside a bracketed argument is data, not a separator: `key-[,]`
-  if (split(raw, charIs(',')).length > 1) {
+  let hasComma = false;
+  const triggers = split(raw, (text, i) => {
+    if (text[i] === ',') {
+      hasComma = true;
+      return true;
+    }
+    return isSpaceAt(text, i);
+  });
+
+  if (hasComma) {
     if (__DEV__) {
       warn(`Separate multi-trigger values by spaces, not commas: '${raw}'.`);
     }
     return [];
   }
 
-  const triggers = split(raw, isSpaceAt);
   const parsed: TriggerDef[] = [];
 
   // A single '|' separates the event from its modifiers, which are then dot-separated.

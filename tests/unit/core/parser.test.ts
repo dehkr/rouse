@@ -60,6 +60,17 @@ describe('parseDirectiveValue', () => {
     ]);
   });
 
+  it('keeps separators inside a quoted key and strips its quotes', () => {
+    expect(
+      parseDirectiveValue(
+        `'color: red; font-weight: bold': hasError, background: @theme.color`,
+      ),
+    ).toEqual([
+      ['color: red; font-weight: bold', 'hasError'],
+      ['background', '@theme.color'],
+    ]);
+  });
+
   it('ignores separators inside brackets, braces, and parens', () => {
     expect(
       parseDirectiveValue('headers: {"a": 1, "b": 2}, key-[x, y]: v, fn(a, b): w'),
@@ -169,10 +180,6 @@ describe('parseTriggers', () => {
 
   it('keeps a hyphenated event name whole', () => {
     expect(parseTriggers('my-custom-event')[0]?.event).toBe('my-custom-event');
-  });
-
-  it('strips outer quotes from the whole value', () => {
-    expect(parseTriggers("'click'")[0]?.event).toBe('click');
   });
 
   it('warns once on an unclosed argument bracket', () => {
