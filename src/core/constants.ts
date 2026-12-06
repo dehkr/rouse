@@ -93,11 +93,15 @@ export interface PlaceOperation {
 /** Default position for DOM placement when an explicit value isn't provided. */
 export const DEFAULT_PLACE_POSITION: PlacePosition = 'innerHTML';
 
-/** Type guard to check if a given string is a valid PlacePosition. */
-export function isPlacePosition(key: string): key is PlacePosition {
-  // Exact match, deliberately: the members are native DOM spellings in mixed case
-  // (`innerHTML`, `beforeend`), so no one case transform canonicalizes them
-  return PLACE_POSITIONS.includes(key as PlacePosition);
+/**
+ * Returns the canonical spelling of a placement position, or `null` for an unknown one.
+ * Matches case-insensitively, as `insertAdjacentHTML` does, so `afterBegin` resolves.
+ * The members mix cases (`innerHTML`, `beforeend`), so compare in lowercase and return
+ * the member rather than transforming the input.
+ */
+export function toPlacePosition(value: string): PlacePosition | null {
+  const lower = value.toLowerCase();
+  return PLACE_POSITIONS.find((position) => position.toLowerCase() === lower) ?? null;
 }
 
 /** Web Storage areas the `persist` option accepts: `localStorage` and `sessionStorage`. */

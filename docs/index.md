@@ -1098,7 +1098,7 @@ Methods and properties on the app that `rouse()` returns.
 
 - `app.fetch` options: `method`, `body`, `headers`, `params`, `timeout`, `abortKey`, `signal`, `indicator`, `triggerEl`, `skipInterceptors`, and any other `RequestInit` field. Without `triggerEl` it reads nothing from the DOM and routes nothing (unless the server sends `Rouse-Place` / `Rouse-Deposit`).
 - `app.on` target defaults to `app.root`. The event is one name or a one-key trigger-source descriptor; modifiers go in options, never in the name. `media-[(min-width: 640px)]|once` is `app.on({ media: '(min-width: 640px)' }, fn, { once: true })`; `edit-[@cart.items]` is `{ edit: 'cart.items' }` (no `@`).
-- `app.place` target is an element or a selector within the app root (every match). Positions, case-sensitive: `innerHTML` (default), `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, `delete`.
+- `app.place` target is an element or a selector within the app root (every match). Positions: `innerHTML` (default), `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, `delete`. Positions match case-insensitively, as in `insertAdjacentHTML` (`afterBegin` works), in `app.place`, `rz-place`, and `Rouse-Place`. An unknown position warns and places nothing; `app.place` returns `false`.
 - `app.sse` options: `triggerEl`, `withCredentials`, `signal`.
 
 ### Package exports

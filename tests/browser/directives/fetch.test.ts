@@ -27,6 +27,36 @@ describe('rz-fetch', () => {
     expect($('#log').lastElementChild?.textContent).toBe('entry');
   });
 
+  it('matches rz-place positions case-insensitively', async () => {
+    worker.use(http.post('/api/log', () => html('<li>entry</li>')));
+    const { $ } = await mount(`
+      <button data-rz-fetch="click: POST /api/log" data-rz-place="afterBegin: #log">Add</button>
+      <ul id="log"><li>first</li></ul>
+    `);
+    $('button').click();
+    await expect.poll(() => $('#log').children.length).toBe(2);
+    expect($('#log').firstElementChild?.textContent).toBe('entry');
+  });
+
+  it('skips a placement with an unknown position and runs the others', async () => {
+    worker.use(http.post('/api/log', () => html('<li>entry</li>')));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { $ } = await mount(`
+      <button data-rz-fetch="click: POST /api/log"
+        data-rz-place="afterbgin: #log, beforeend: #other">Add</button>
+      <ul id="log"><li>first</li></ul>
+      <ul id="other"></ul>
+    `);
+    $('button').click();
+    await expect.poll(() => $('#other').children.length).toBe(1);
+    expect($('#log').innerHTML).toBe('<li>first</li>');
+    expect(
+      warn.mock.calls.some(([msg]) =>
+        String(msg).includes("unknown position 'afterbgin'"),
+      ),
+    ).toBe(true);
+  });
+
   it('lets a Rouse-Place response header override rz-place', async () => {
     worker.use(
       http.get('/api/x', () => html('<i>from header</i>', { 'Rouse-Place': '#other' })),

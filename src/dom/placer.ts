@@ -1,11 +1,11 @@
 import type { RouseApp } from '../app';
 import {
   DEFAULT_PLACE_POSITION,
-  isPlacePosition,
   PLACE_POSITIONS,
   type PlacePosition,
   type PlaceOperation,
   STORE_PREFIX,
+  toPlacePosition,
 } from '../core/constants';
 import { warn } from '../core/diagnostics';
 import { dispatchFrom } from '../core/dispatch';
@@ -15,7 +15,7 @@ import { parseDirectiveValue } from '../core/parser';
 
 /**
  * Places `content` into `target`, backing `app.place()`. A selector resolves the way
- * `rz-place` resolves it; an unknown position warns and falls back to `innerHTML`.
+ * `rz-place` resolves it. An unknown position warns and places nothing.
  * Never resolve against `document`: on a page with nested apps, the same selector would
  * match different elements here and in `rz-place`.
  *
@@ -28,12 +28,16 @@ export function placeContent(
   options: PlaceOptions = {},
 ): boolean {
   const requested = options.position ?? DEFAULT_PLACE_POSITION;
-  const position = isPlacePosition(requested) ? requested : DEFAULT_PLACE_POSITION;
+  const position = toPlacePosition(requested);
 
-  if (__DEV__ && position !== requested) {
-    warn(
-      `Unknown position '${requested}' in app.place(). Using '${DEFAULT_PLACE_POSITION}'. Positions are case-sensitive: ${PLACE_POSITIONS.join(', ')}.`,
-    );
+  // Skipped rather than guessed: `innerHTML` would replace the target's content
+  if (!position) {
+    if (__DEV__) {
+      warn(
+        `Unknown position '${requested}' in app.place(). Skipping. Positions: ${PLACE_POSITIONS.join(', ')}.`,
+      );
+    }
+    return false;
   }
 
   let targets: Element[] = [];
@@ -178,20 +182,25 @@ function resolvePlacements(
       continue;
     }
 
+    const position = toPlacePosition(key);
+
     if (val) {
-      const position = isPlacePosition(key) ? key : DEFAULT_PLACE_POSITION;
-      if (__DEV__ && position !== key) {
-        warn(
-          `${placeLabel(fromOverride)}: unknown position '${key}'. Using '${DEFAULT_PLACE_POSITION}'. Positions are case-sensitive: ${PLACE_POSITIONS.join(', ')}.`,
-          hostEl,
-        );
+      // Skipped rather than guessed: `innerHTML` would replace the target's content
+      if (!position) {
+        if (__DEV__) {
+          warn(
+            `${placeLabel(fromOverride)}: unknown position '${key}'. Skipping. Positions: ${PLACE_POSITIONS.join(', ')}.`,
+            hostEl,
+          );
+        }
+        continue;
       }
       placements.push({
         position,
         targets: queryPlaceTargets(appRoot, val, hostEl, fromOverride),
       });
-    } else if (isPlacePosition(key)) {
-      placements.push({ targets: [hostEl], position: key });
+    } else if (position) {
+      placements.push({ targets: [hostEl], position });
     } else {
       placements.push({
         targets: queryPlaceTargets(appRoot, key, hostEl, fromOverride),
