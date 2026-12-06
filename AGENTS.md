@@ -96,7 +96,9 @@ The header of `src/core/diagnostics.ts` has the bare `err` sites and the message
 
 ### Changelog
 
-- **Top-level entries start with an imperative verb** ("Add…", "Stop…", "Wait for…"), including after the **Breaking:** label. Sub-bullets carry details and migration code.
+- **Section order and grouping.** Order sections `Added`, `Changed`, `Removed`, `Fixed`. Put `**Breaking:**` entries at the top of `Changed` and `Removed`, before non-breaking entries.
+- **Top-level entries start with an imperative verb** ("Add…", "Stop…", "Fix…", "Remove…"), including after `**Breaking:**`.
+- **Keep entries to one or two crisp sentences.** State what changed and the user-visible effect or replacement (`Use … instead`), without restating implementation details or stacking parentheticals.
 - **Skip diagnostic-only changes** (error wording, suppressed cascading warnings). List behavior and API changes only.
 
 ### Naming and layout

@@ -9,35 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Support `rz-render` on a `<defs>` inside `<svg>`, rendering instances as SVG elements after the `<defs>`, painted in document order.
-- Add `page-visible` and `page-hidden` trigger sources, which fire each time the page is shown or hidden (tab switch, minimize).
-- Add `resend()` and `signal` to `error` interceptors, allowing app-wide interceptor to retry a failed fetch, push, or pull.
+- Support `rz-render` on `<defs>` inside `<svg>`, rendering instances as SVG elements after `<defs>` in document order.
+- Add `page-visible` and `page-hidden` trigger sources that fire when the page becomes visible or hidden.
+- Add `resend()` and `signal` to `error` interceptors for retrying a failed fetch, push, or pull.
 - Support `rz-request` on store scripts, applying its options to every push and pull of the store.
 
 ### Changed
 
-- **Breaking:** Ignore `Rouse-*` response headers from a cross-origin response; only the app's own server can direct Rouse.
-- Fall back to `HTTP <status>` for an HTTP error's `message` when the response has no status text, as on HTTP/2 and HTTP/3, instead of `Request failed`.
-- Match placement positions case-insensitively in `rz-place`, `Rouse-Place`, and `app.place()`, as `insertAdjacentHTML` does, and skip an unknown position with a development warning instead of replacing the target's `innerHTML`.
-- **Breaking:** Clear the `rz-request` options a re-declared store script omits, including values set through `app.stores.config()`, consistent with the endpoint and headers options behavior.
-- Apply `abortKey` to a request that fails before sending (a request interceptor throws, or `INVALID_REQUEST`), so it replaces an older request with the same key (same as a request that fails after sending does).
+- **Breaking:** Ignore `Rouse-*` response headers on cross-origin responses; only the app's own server can direct Rouse.
+- **Breaking:** Clear `rz-request` options omitted by a re-declared store script (including values set via `app.stores.config()`), matching endpoint and header behavior.
+- Fall back to `HTTP <status>` instead of `Request failed` for HTTP error messages when the response has no status text (such as HTTP/2 and HTTP/3).
+- Match placement positions case-insensitively in `rz-place`, `Rouse-Place`, and `app.place()`, and skip unknown positions with a development warning instead of replacing `innerHTML`.
+- Apply `abortKey` to requests that fail before sending (such as `INVALID_REQUEST` or a throwing `request` interceptor), replacing any older request with the same key.
 - Fail a request as `INTERNAL_ERROR` when a `response` or `error` interceptor throws, skipping the `error` phase so it can't rerun the chain or retry a successful response.
-- Prevent a pull from overwriting unsaved edits. If a top-level key has unsaved edits, the store keeps the local value and reads dirty. The baseline still takes the server's value, so the next push sends the local value and `revert()` restores the server's.
+- Keep unsaved top-level edits when a pull arrives. The store keeps the local value and stays dirty while updating its baseline to the server's value, so the next push sends the local edit and `revert()` restores the server's.
 
 ### Removed
 
-- **Breaking:** Remove `app.stores.has()`. Replace `app.stores.has(name)` with `app.stores.get(name) !== undefined`.
+- **Breaking:** Remove `app.stores.has()`. Use `app.stores.get(name) !== undefined` instead.
+- **Breaking:** Remove `createKey()`. Use `crypto.randomUUID()` to key client-created items.
 - Remove the `none` trigger source.
-- **Breaking:** Remove `createKey()`. Replace `createKey()` with `crypto.randomUUID()` to key client-created items.
 
 ### Fixed
 
-- Refuse a `Rouse-Redirect` URL that isn't `http:` or `https:`, preventing a `javascript:` URL from running script in the page.
-- Report a cancel, timeout, or dropped connection during the response body download as `CANCELED`, `TIMEOUT`, or `NETWORK_ERROR` instead of `PARSE_ERROR`, so a replaced request fires `:abort`.
+- Refuse `Rouse-Redirect` URLs that aren't `http:` or `https:`, preventing `javascript:` URLs from executing.
+- Report a cancellation, timeout, or dropped connection during response body download as `CANCELED`, `TIMEOUT`, or `NETWORK_ERROR` instead of `PARSE_ERROR`, so replaced requests fire `:abort`.
 - Use the default wait when a `debounce` or `throttle` wait can't be read, instead of turning the strategy off.
 - Keep the app `timeout` when an `rz-request` `timeout` can't be read, instead of disabling the timeout for that fetch or store.
 - Scope `abortKey` to the app, so a request doesn't cancel or block a request with the same key in another app on the page.
-- Ensure `rz-push` on an `edit` trigger sends an edit made during an in-flight push that returns the store to its pre-push data, preventing a lost update.
+- Fix `rz-push` on an `edit` trigger dropping an edit made during an in-flight push when the edit returns the store to its pre-push data.
 
 ## [0.18.0] - 2026-11-26
 
