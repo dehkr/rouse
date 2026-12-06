@@ -66,11 +66,17 @@ export interface RouseConfig {
    * plugins.
    */
   baseUrl?: string;
-  /** Default headers applied to every request. Merged with per-request and directive-level headers; a `null` value removes the header. */
+  /**
+   * Default headers applied to every request. Merged with per-request and
+   * directive-level headers; a `null` value removes the header.
+   */
   headers?: Record<string, string | null>;
   /** Credentials mode for every request. Defaults to `'same-origin'`. */
   credentials?: RequestCredentials;
-  /** Abort every request after this many milliseconds. A per-request `timeout` overrides it; `0` (the default) means no deadline. */
+  /**
+   * Abort every request after this many milliseconds. A per-request `timeout` overrides
+   * it; `0` (the default) means no deadline.
+   */
   timeout?: number;
   /** Default scope activation strategy. Overridden by `rz-wake`. */
   wake?: string;

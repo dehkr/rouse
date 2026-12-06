@@ -16,7 +16,10 @@ export interface AppEventDetail {
 
 /** Detail for `rz:scope:connect` and `rz:scope:disconnect`. */
 export interface ScopeLifecycleDetail {
-  /** The scope's host element. Identifies the scope when the event fires from the app root. */
+  /**
+   * The scope's host element. Identifies the scope when the event fires from the app
+   * root.
+   */
   host: HTMLElement;
   /**
    * Object returned by the scope setup function. On `rz:scope:disconnect`, use it for
@@ -37,7 +40,10 @@ export interface FetchConfigDetail {
 
 /** Detail for `rz:fetch:start`, `rz:fetch:abort`, and `rz:fetch:end`. */
 export interface FetchRequestDetail {
-  /** Read-only request config. Mutate requests in `rz:fetch:config` or a request interceptor instead. */
+  /**
+   * Read-only request config. Mutate requests in `rz:fetch:config` or a request
+   * interceptor instead.
+   */
   config: ReadonlyRequest;
 }
 
@@ -62,7 +68,10 @@ export interface PushPullConfigDetail {
 export interface PushPullRequestDetail {
   /** Name of the store being synced. */
   storeName: string;
-  /** Read-only request config. Mutate requests in `:config` or a request interceptor instead. */
+  /**
+   * Read-only request config. Mutate requests in `:config` or a request interceptor
+   * instead.
+   */
   config: ReadonlyRequest;
 }
 
@@ -126,7 +135,10 @@ export interface SseErrorDetail extends SseConnectionDetail {
   attempt: number;
 }
 
-/** Detail for `rz:push`/`rz:pull` `:success` and `:error`: the full response, plus the store name. */
+/**
+ * Detail for `rz:push`/`rz:pull` `:success` and `:error`: the full response, plus the
+ * store name.
+ */
 export interface PushPullResultDetail {
   /** Name of the store being synced. */
   storeName: string;
@@ -178,7 +190,10 @@ export interface DomPlaceDetail {
   position: PlacePosition;
   /** The HTML string to insert. Mutable by `rz:dom:place:before` listeners. */
   payload: string;
-  /** What produced the placement: a fetch response, a stream message, or a programmatic `place()` call. */
+  /**
+   * What produced the placement: a fetch response, a stream message, or a programmatic
+   * `place()` call.
+   */
   source: 'fetch' | 'sse' | 'programmatic';
 }
 
@@ -202,7 +217,10 @@ export interface LifecycleEventMap {
   'rz:scope:disconnect': ScopeLifecycleDetail;
   /** Fires before the request is sent; cancelable. Listeners can mutate `config`. */
   'rz:fetch:config': FetchConfigDetail;
-  /** Fires once indicators are applied, before request interceptors run and the request is sent. */
+  /**
+   * Fires once indicators are applied, before request interceptors run and the request
+   * is sent.
+   */
   'rz:fetch:start': FetchRequestDetail;
   /** Fires if the fetch is aborted. */
   'rz:fetch:abort': FetchRequestDetail;
@@ -214,7 +232,10 @@ export interface LifecycleEventMap {
   'rz:fetch:error': FetchErrorDetail;
   /** Fires before a push is sent; cancelable. Listeners can mutate `config`. */
   'rz:push:config': PushPullConfigDetail;
-  /** Fires once indicators are applied, before request interceptors run and the push is sent. */
+  /**
+   * Fires once indicators are applied, before request interceptors run and the push is
+   * sent.
+   */
   'rz:push:start': PushPullRequestDetail;
   /** Fires if the push is canceled through the `signal` option. */
   'rz:push:abort': PushPullRequestDetail;
@@ -226,9 +247,15 @@ export interface LifecycleEventMap {
   'rz:push:end': PushPullRequestDetail;
   /** Fires before a pull is sent; cancelable. Listeners can mutate `config`. */
   'rz:pull:config': PushPullConfigDetail;
-  /** Fires once indicators are applied, before request interceptors run and the pull is sent. */
+  /**
+   * Fires once indicators are applied, before request interceptors run and the pull is
+   * sent.
+   */
   'rz:pull:start': PushPullRequestDetail;
-  /** Fires if the pull is aborted (e.g., via `signal` or an overlapping pull sharing an `abortKey`). */
+  /**
+   * Fires if the pull is aborted (e.g., via `signal` or an overlapping pull sharing an
+   * `abortKey`).
+   */
   'rz:pull:abort': PushPullRequestDetail;
   /** Fires when the pull completes with an OK status. */
   'rz:pull:success': PushPullResultDetail;
@@ -236,21 +263,33 @@ export interface LifecycleEventMap {
   'rz:pull:error': PushPullResultDetail;
   /** Fires when the pull settles, after success/error/abort. */
   'rz:pull:end': PushPullRequestDetail;
-  /** Fires once before the initial connection attempt; cancelable. Listeners can mutate `config`. */
+  /**
+   * Fires once before the initial connection attempt; cancelable. Listeners can mutate
+   * `config`.
+   */
   'rz:sse:config': SseConfigDetail;
   /** Fires when the stream connects, and again after every successful reconnect. */
   'rz:sse:open': SseConnectionDetail;
   /** Fires for every message the server sends, named or unnamed. */
   'rz:sse:message': SseMessageDetail;
-  /** Fires when the connection drops; cancelable. Preventing it suppresses the reconnect. */
+  /**
+   * Fires when the connection drops; cancelable. Preventing it suppresses the
+   * reconnect.
+   */
   'rz:sse:error': SseErrorDetail;
   /** Fires when the stream has ended and will not reopen on its own. */
   'rz:sse:close': SseCloseDetail;
-  /** Fires before patching the store (cancelable; `payload` is mutable). Check `detail.operation` for the source. */
+  /**
+   * Fires before patching the store (cancelable; `payload` is mutable). Check
+   * `detail.operation` for the source.
+   */
   'rz:store:patch:before': StorePatchBeforeDetail;
   /** Fires after patching the store. Check `detail.operation` for the source. */
   'rz:store:patch': StorePatchDetail;
-  /** Fires on push/pull when server data arrives after mid-flight local edits, so the local edits are kept and server data is skipped. */
+  /**
+   * Fires on push/pull when server data arrives after mid-flight local edits, so the
+   * local edits are kept and server data is skipped.
+   */
   'rz:store:patch:skipped': StorePatchSkippedDetail;
   /** Fires before the content is placed; cancelable. Listeners can mutate `payload`. */
   'rz:dom:place:before': DomPlaceDetail;
@@ -264,7 +303,10 @@ export type LifecycleEvent = keyof LifecycleEventMap;
 /** The `rz:store:patch*` subset, fired from a store's element. */
 export type StorePatchEvent = Extract<LifecycleEvent, `rz:store:patch${string}`>;
 
-/** Any value that a reactive directive can bind to. Objects are used for conditional class/style maps; primitives for direct output. */
+/**
+ * Any value that a reactive directive can bind to. Objects are used for conditional
+ * class/style maps; primitives for direct output.
+ */
 export type BindableValue =
   | string
   | string[]
@@ -284,7 +326,10 @@ export type VoidFn = () => void;
 /** An event handler that optionally receives the triggering `Event`. */
 export type ActionFn = (e?: Event) => void;
 
-/** The object returned by a setup function. Includes standard lifecycle hooks and custom state/methods. */
+/**
+ * The object returned by a setup function. Includes standard lifecycle hooks and custom
+ * state/methods.
+ */
 export type Scope = Record<string, any> & {
   /** Lifecycle hook, run when the scope connects (bindings attached). */
   connect?: () => void;
@@ -327,7 +372,10 @@ export interface TriggerModifiers {
   /** Attach as a passive listener. */
   passive?: boolean;
 
-  /** Attach the listener elsewhere. Filters and trigger sources still act on the element. */
+  /**
+   * Attach the listener elsewhere. Filters and trigger sources still act on the
+   * element.
+   */
   listenOn?: ListenTarget;
   /** Fire only for events originating outside the element. Listens on `document`. */
   outside?: boolean;
@@ -410,7 +458,10 @@ export type TriggerDef = {
   options: TriggerModifiers;
 };
 
-/** A trigger paired with its subject. `subject` is `null` when the directive resolves the URL/target from the element itself. */
+/**
+ * A trigger paired with its subject. `subject` is `null` when the directive resolves the
+ * URL/target from the element itself.
+ */
 export type TriggerSubjectPair = {
   /** The parsed trigger event and its modifiers. */
   trigger: TriggerDef;
@@ -430,7 +481,9 @@ export type TriggerEvent<S extends string> = S extends keyof LifecycleEventMap
       ? WindowEventMap[S]
       : CustomEvent<any>;
 
-/** A listener callback, or an object with `handleEvent`, as `addEventListener` accepts. */
+/**
+ * A listener callback, or an object with `handleEvent`, as `addEventListener` accepts.
+ */
 export type EventCallback<E> = ((ev: E) => void) | { handleEvent(ev: E): void };
 
 /** Bound to its scope's state, once per `key: value` segment. */
@@ -490,17 +543,32 @@ export type CustomErrorCode =
 /** An HTTP status code, or a custom error code. */
 export type ErrorCode = CustomErrorCode | number;
 
-/** Normalized error object. Can include a parsed response body for non-OK HTTP responses (JSON object/array or text/HTML string). */
+/**
+ * Normalized error object. Can include a parsed response body for non-OK HTTP
+ * responses (JSON object/array or text/HTML string).
+ */
 export interface RequestError {
   /** Human-readable description of the failure. */
   message: string;
-  /** The HTTP status code, or a custom code for failures an HTTP status doesn't describe. */
+  /**
+   * The HTTP status code, or a custom code for failures an HTTP status doesn't
+   * describe.
+   */
   code: ErrorCode;
-  /** The underlying thrown value (native `Error`, `DOMException`, etc.) for non-HTTP failures. */
+  /**
+   * The underlying thrown value (native `Error`, `DOMException`, etc.) for non-HTTP
+   * failures.
+   */
   original?: any;
-  /** Parsed error-response body, for inspection. Aliases `result.data`. Mutating it affects what gets routed/rendered. */
+  /**
+   * Parsed error-response body, for inspection. Aliases `result.data`. Mutating it
+   * affects what gets routed/rendered.
+   */
   body?: unknown;
-  /** Present with a PARSE_ERROR code; describes why the response body couldn't be parsed. */
+  /**
+   * Present with a PARSE_ERROR code; describes why the response body couldn't be
+   * parsed.
+   */
   parseError?: string;
 }
 
@@ -525,7 +593,10 @@ export interface BaseRequestConfig {
   triggerEl?: Element;
   /** Request headers. A `null` value removes the header. Empty strings are sent as-is. */
   headers?: Record<string, string | null>;
-  /** Added to the URL's query string. Each key replaces any value the URL already has for it. */
+  /**
+   * Added to the URL's query string. Each key replaces any value the URL already has
+   * for it.
+   */
   params?: Record<
     string,
     string | number | boolean | null | undefined | Array<string | number | boolean>
@@ -544,7 +615,10 @@ export interface BaseRequestConfig {
 
 /** Options for a fetch. */
 export interface FetchConfig extends BaseRequestConfig {
-  /** Request body. Plain objects/arrays are JSON-serialized; a `BodyInit` is sent as-is. */
+  /**
+   * Request body. Plain objects/arrays are JSON-serialized; a `BodyInit` is sent
+   * as-is.
+   */
   body?: BodyInit | Record<string, any> | any[] | null | undefined;
   /**
    * Submit button for a form `triggerEl`. Honors `formaction`, `formmethod`, and
@@ -624,9 +698,15 @@ export interface RouseResponse<T = any> {
    * returned without sending, such as a guard drop.
    */
   config: FetchRequest;
-  /** The server's replacement for the `rz-place` value (`Rouse-Place` header), if it sent one. */
+  /**
+   * The server's replacement for the `rz-place` value (`Rouse-Place` header), if it
+   * sent one.
+   */
   placeOverride?: string | null;
-  /** The server's replacement for the `rz-deposit` value (`Rouse-Deposit` header), if it sent one. */
+  /**
+   * The server's replacement for the `rz-deposit` value (`Rouse-Deposit` header), if
+   * it sent one.
+   */
   depositOverride?: string | null;
 }
 
@@ -656,7 +736,10 @@ export type RequestInterceptor = (
   config: ResolvedRequest,
 ) => FetchRequest | void | Promise<FetchRequest | void>;
 
-/** Runs after a successful response is received. Return a modified value to override response data. */
+/**
+ * Runs after a successful response is received. Return a modified value to override
+ * response data.
+ */
 export type ResponseInterceptor = (
   data: any,
   response: Response,
@@ -689,7 +772,10 @@ export type InterceptorPhase = 'request' | 'response' | 'error';
 
 /** Options for `app.interceptor`. */
 export interface InterceptorOptions {
-  /** Removes the interceptor when aborted. Pass a scope's `term` to remove it with the scope. */
+  /**
+   * Removes the interceptor when aborted. Pass a scope's `term` to remove it with the
+   * scope.
+   */
   signal?: AbortSignal;
 }
 
@@ -707,7 +793,9 @@ export type ListenerOptions = TriggerModifiers & {
   signal?: AbortSignal;
 };
 
-/** An event name `app.on` accepts as a string, excluding sources that need an argument. */
+/**
+ * An event name `app.on` accepts as a string, excluding sources that need an argument.
+ */
 export type ListenerEventName<N extends string> = N extends RequiredArgSource ? never : N;
 
 /**
@@ -772,9 +860,15 @@ export type ScopeCtx<E extends Element = HTMLElement> = {
 export type HandlerCtx<E extends Element = HTMLElement> = {
   /** The element the directive is bound to. */
   el: E;
-  /** The triggering DOM event, or a synthetic `CustomEvent` when the handler runs without one (e.g. a function used to compute a one-way binding value). */
+  /**
+   * The triggering DOM event, or a synthetic `CustomEvent` when the handler runs
+   * without one (e.g. a function used to compute a one-way binding value).
+   */
   e: Event;
-  /** Current `rz-render` loop context. Both fields are `null` outside a render instance. */
+  /**
+   * Current `rz-render` loop context. Both fields are `null` outside a render
+   * instance.
+   */
   render: { item: unknown; index: number | null };
 };
 
