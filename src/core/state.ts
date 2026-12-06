@@ -2,10 +2,9 @@ import { warn } from './diagnostics';
 import { isOwnDataProp, isPlainObject, toJSONValue } from './serializable';
 
 /**
- * Deep-clones `input` as JSON serialization encodes it. Honors `toJSON()` and strips
- * functions, `undefined`, and accessors. Any other non-plain object becomes `{}`, with
- * a dev warning. Produces snapshots safe to JSON-serialize, diff, or use as restore
- * targets.
+ * Deep-clones `input` with JSON serialization semantics (honoring `toJSON()` and
+ * stripping functions, `undefined`, and accessors). Non-plain objects become `{}` with
+ * a dev warning.
  */
 export function clone<T>(input: T, seen = new WeakMap(), path = 'root'): T {
   const obj = toJSONValue(input) as T;
@@ -17,8 +16,7 @@ export function clone<T>(input: T, seen = new WeakMap(), path = 'root'): T {
     return seen.get(obj as any);
   }
 
-  // Arrays: JSON converts functions/undefined to null to preserve indexes.
-  // This also normalizes sparse arrays (holes become null).
+  // Convert functions/undefined/holes to null to match JSON array serialization
   if (Array.isArray(obj)) {
     const arr = [] as any[];
     seen.set(obj as any, arr);
@@ -32,7 +30,6 @@ export function clone<T>(input: T, seen = new WeakMap(), path = 'root'): T {
     return arr as unknown as T;
   }
 
-  // Catch complex objects before network sync
   if (!isPlainObject(obj)) {
     if (__DEV__) {
       warn(
@@ -42,7 +39,6 @@ export function clone<T>(input: T, seen = new WeakMap(), path = 'root'): T {
     return {} as T;
   }
 
-  // Objects: JSON completely strips properties that are functions or undefined.
   const result = {} as Record<string, any>;
   seen.set(obj as any, result);
 
@@ -59,21 +55,17 @@ export function clone<T>(input: T, seen = new WeakMap(), path = 'root'): T {
   return result as T;
 }
 
-/**
- * Returns `true` when `obj` has `key` as an accessor or method rather than plain data.
- */
+/** Checks whether `obj` defines `key` as an accessor or method rather than plain data. */
 export function hasAccessor(obj: object, key: string): boolean {
   return !isOwnDataProp(obj, key) && !!Object.getOwnPropertyDescriptor(obj, key);
 }
 
 /**
- * Writes `source` into `target`. `replace` deletes keys absent from the source;
- * `merge` applies JSON Merge Patch (RFC 7396) semantics, where absent keys are
- * left alone and a `null` removes the key it names.
+ * Patches `target` from `source`. `'replace'` removes absent keys; `'merge'` applies
+ * JSON Merge Patch (RFC 7396) semantics where absent keys stay and `null` deletes.
  *
- * `shape`, for a merge only, is a live object that `target` mirrors. A key that's
- * an accessor there is skipped here too, so a plain copy of a store, such as its
- * baseline, takes a patch exactly as the store does.
+ * When merging, `shape` mirrors a live store so derived accessors on the live store are
+ * skipped on plain copies (such as baselines) too.
  */
 export function patchState(
   target: Record<string, any>,
@@ -81,7 +73,6 @@ export function patchState(
   action: 'replace' | 'merge' = 'replace',
   shape?: Record<string, any>,
 ) {
-  // Replace
   if (action === 'replace') {
     for (const key of Object.keys(target)) {
       if (!isOwnDataProp(target, key)) {
@@ -91,9 +82,7 @@ export function patchState(
         delete target[key];
       }
     }
-    // Write source values into target, skipping keys where target has an accessor.
-    // Writing through a getter-only accessor would throw, and even when a setter
-    // exists, this loop is for data-property merge.
+    // Skip accessors so getter-only derived properties don't throw on write
     for (const key of Object.keys(source)) {
       if (hasAccessor(target, key)) {
         continue;
@@ -103,7 +92,6 @@ export function patchState(
     return;
   }
 
-  // Merge
   for (const sourceKey of Object.keys(source)) {
     if (!isOwnDataProp(source, sourceKey)) {
       continue;
@@ -114,7 +102,7 @@ export function patchState(
       continue;
     }
 
-    // Skip derived state, on the target or on the live object it mirrors
+    // Skip derived state on target or on the live store it mirrors
     if (
       hasAccessor(target, sourceKey) ||
       (isPlainObject(shape) && hasAccessor(shape, sourceKey))
@@ -122,7 +110,6 @@ export function patchState(
       continue;
     }
 
-    // RFC 7396: null values indicate removal
     if (sourceVal === null) {
       delete target[sourceKey];
       continue;
@@ -131,9 +118,8 @@ export function patchState(
     const targetVal = target[sourceKey];
     const nestedShape = isPlainObject(shape) ? shape[sourceKey] : undefined;
 
-    // An object patched over a non-object target seeds `{}` and merges into it
-    // rather than being assigned wholesale, which is what drops the nulls nested
-    // inside it. Re-read after seeding: the proxy wraps what was just written.
+    // Seed `{}` and recurse rather than assigning `sourceVal` directly so nested `null`
+    // deletions still run; re-read `target[sourceKey]` to traverse through any proxy.
     if (isPlainObject(sourceVal)) {
       if (isPlainObject(targetVal)) {
         patchState(targetVal, sourceVal, 'merge', nestedShape);

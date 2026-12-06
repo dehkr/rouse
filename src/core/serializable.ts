@@ -9,8 +9,8 @@
  */
 
 /**
- * Returns true if `obj[key]` is a serializable own data property. Excludes
- * accessors (get/set) and function-valued properties.
+ * Checks whether `obj[key]` is a serializable own data property (excludes accessors
+ * and functions).
  */
 export function isOwnDataProp(obj: object, key: string): boolean {
   const desc = Object.getOwnPropertyDescriptor(obj, key);
@@ -27,8 +27,8 @@ export function isOwnDataProp(obj: object, key: string): boolean {
 }
 
 /**
- * Checks that a value is a plain JavaScript object (POJO).
- * Excludes Arrays, Dates, Maps, and custom class instances.
+ * Checks whether `val` is a plain object (excludes arrays, Dates, Maps, and class
+ * instances).
  */
 export function isPlainObject(val: unknown): val is Record<string, any> {
   if (typeof val !== 'object' || val === null || Array.isArray(val)) {
@@ -36,17 +36,13 @@ export function isPlainObject(val: unknown): val is Record<string, any> {
   }
   const proto = Object.getPrototypeOf(val);
 
-  // Matches {} (Object.prototype) and Object.create(null)
   return proto === null || proto === Object.prototype;
 }
 
 /**
- * Returns what JSON serialization encodes for `val`: the result of its `toJSON()`, so
- * a `Date` becomes its ISO string, or `val` itself.
- *
- * Plain objects and arrays are returned as they are. They're copied field by field,
- * which strips methods, `toJSON` included, and reading `toJSON` through a reactive
- * proxy would track a key that never changes.
+ * Returns the JSON-serializable representation of `val` (calling `toJSON()` on objects
+ * like `Date`). Plain objects and arrays are returned as-is because callers copy them
+ * field-by-field, and reading `toJSON` on a reactive proxy would track an unused key.
  */
 export function toJSONValue(val: unknown): unknown {
   if (

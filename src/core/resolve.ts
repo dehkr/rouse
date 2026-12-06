@@ -6,17 +6,15 @@ import { getNestedVal, getPathParts, setNestedVal } from './path';
 import { renderFrame, renderItem, renderParent } from './render-context';
 import type { StoreManager } from '../store';
 
-// Compared by identity, and not frozen: `writeState` refuses a bare local write against
-// it, which freezing would turn into a throw
+// Compared by identity and left unfrozen so bare writes fail gracefully in `writeState`
 export const EMPTY_SCOPE = {} as Scope;
 const warnedWrites = new Set<string>();
-// Latched per app: a missing namespace would otherwise warn on every effect run
+// Latched per app so missing namespaces don't warn on every effect run
 const warnedNamespaces = new WeakSet<StoreManager>();
 
 /**
- * Resolves a path against a global store, a local scope, or a render item. Never
- * warns on a miss: it runs inside effects, where a warning would repeat on every
- * evaluation.
+ * Resolves a path against a store, local scope, or render item. Never warns on a miss
+ * because it runs inside effects.
  */
 export function resolveState<T = unknown>(
   path: string,
@@ -25,7 +23,6 @@ export function resolveState<T = unknown>(
 ): T | undefined {
   const isItem = path.startsWith(ITEM_PREFIX);
 
-  // Fallback to local scope state
   if (!isItem && !path.startsWith(STORE_PREFIX)) {
     return getNestedVal<T>(scope, path);
   }
@@ -49,8 +46,7 @@ export function resolveState<T = unknown>(
 }
 
 /**
- * Resolves the `::` namespace of a render item reference. `index` is the
- * instance's zero-based position, `position` starts at one.
+ * Resolves a render item's `::` namespace (`index` is zero-based, `position` is one-based).
  */
 function resolveItemNamespace(namespace: string, scope: Scope) {
   const frame = renderFrame(scope);
@@ -62,8 +58,7 @@ function resolveItemNamespace(namespace: string, scope: Scope) {
 }
 
 /**
- * Resolves the `::` namespace of a store reference through the app's table. An
- * unknown namespace resolves to `undefined`.
+ * Resolves a store's `::` namespace through the app's table, returning `undefined` if unknown.
  */
 function resolveStoreNamespace(
   storeName: string,
@@ -84,10 +79,8 @@ function resolveStoreNamespace(
 }
 
 /**
- * Writes a value to a global store, a local scope, or a render item.
- *
- * **Note:** Currently this is used exclusively as the write path for `rz-model`.
- * The warnings reflect that. They should be updated if another caller is added.
+ * Writes a value to a store, local scope, or render item (used by `rz-model`, whose
+ * labels appear in the warnings).
  */
 export function writeState(
   path: string,
@@ -97,7 +90,6 @@ export function writeState(
 ): void {
   const isItem = path.startsWith(ITEM_PREFIX);
 
-  // Render item or global store
   if (isItem || path.startsWith(STORE_PREFIX)) {
     const { source, namespace, nestedPath } = parseDataSourcePath(path);
     if (isItem && source !== ITEM_NAME) {
@@ -126,7 +118,6 @@ export function writeState(
 
     const target = isItem ? renderItem(scope) : storeManager.get(source);
 
-    // Warns if the item field, the store, or the store key doesn't exist
     if (!hasNestedKey(target, nestedPath)) {
       if (__DEV__) {
         warnWriteOnce(
@@ -143,7 +134,6 @@ export function writeState(
     return;
   }
 
-  // Fallback to local scope state
   if (renderParent(scope) === EMPTY_SCOPE) {
     if (__DEV__) {
       warnWriteOnce(
@@ -165,9 +155,8 @@ export function writeState(
 }
 
 /**
- * Checks if `path` resolves to an existing key on `obj`. Guards `writeState` against
- * `rz-model` writes to non-existent fields. `setNestedVal` would otherwise create
- * them. Server-driven creates bypass `writeState`, so they're unaffected.
+ * Checks whether `path` resolves to an existing key on `obj`, preventing `rz-model`
+ * from creating missing fields via `setNestedVal`.
  */
 function hasNestedKey(obj: unknown, path: string): boolean {
   const parts = getPathParts(path);
@@ -187,9 +176,7 @@ function hasNestedKey(obj: unknown, path: string): boolean {
   );
 }
 
-/**
- * Dedupes per-keystroke `rz-model` repeat warnings.
- */
+/** Deduplicates per-keystroke `rz-model` repeat warnings. */
 function warnWriteOnce(path: string, message: string): void {
   if (warnedWrites.has(path)) {
     return;
@@ -245,9 +232,8 @@ export function parseDataSourcePath(value: string): {
 }
 
 /**
- * Parses a store reference at a site where only store data is valid. Warns and
- * returns `null` when the reference names a namespace (`@cart::status`). The
- * rejection runs in every build, so never gate a call site with `__DEV__`.
+ * Parses a store reference where only store data is valid, warning and returning `null`
+ * for namespaces (`@cart::status`). Runs in every build; never gate calls with `__DEV__`.
  */
 export function parseStoreRef(
   ref: string,
@@ -268,12 +254,8 @@ export function parseStoreRef(
 }
 
 /**
- * Resolves a reference to a whole store (`@cart`) into the store's name. Warns and
- * returns `null` when `ref` isn't a store reference, names a namespace, or names a
- * path. A server changes one field by nesting it in its payload, so a whole store is
- * always enough. Don't accept a path.
- *
- * @param label - Leads the warnings in place of `rz-<slug>`, for a response header.
+ * Resolves a whole-store reference (`@cart`) into its name, warning and returning `null`
+ * for non-store refs, namespaces, or nested paths.
  */
 export function parseStoreName(
   ref: string,
@@ -282,7 +264,7 @@ export function parseStoreName(
   label?: string,
 ): string | null {
   const parsed = ref.startsWith(STORE_PREFIX) ? parseStoreRef(ref, slug) : undefined;
-  // A namespace, which `parseStoreRef` already warned about
+  // Namespace references are already warned by `parseStoreRef`
   if (parsed === null) {
     return null;
   }

@@ -47,21 +47,12 @@ const commaSpace: Delimiter = (text, i) =>
 const colonSpace: Delimiter = (text, i) => text[i] === ':' && isSpaceAt(text, i + 1);
 
 /**
- * Splits a directive value into `[key, value]` pairs. Pairs are separated by ', '
- * (comma + whitespace); within a pair, the first ': ' separates key from value.
- * A bare key parses with a `null` value; a trailing colon warns and skips the
- * segment. Quotes and bracket boundaries are respected throughout.
- *
- * When a pair has a `null` value, the consumer decides how to read the bare key.
- * It could be treated as a flag, or as the meaningful value itself (as in the
- * `rz-place` selector example here).
+ * Splits a directive value into `[key, value]` pairs on `', '` and `': '`, respecting
+ * quotes and brackets. Bare keys pair with `null`; trailing colons warn and are skipped.
  *
  * @example
  * parseDirectiveValue('beforeend: #item-list, #log > div.output');
- * // [
- * //   ['beforeend', '#item-list'],
- * //   ['#log > div.output', null],
- * // ]
+ * // [['beforeend', '#item-list'], ['#log > div.output', null]]
  */
 export function parseDirectiveValue(
   value: string | null | undefined,
@@ -79,14 +70,13 @@ export function parseDirectiveValue(
 }
 
 /**
- * Parses one segment into a `[key, value]` pair, splitting on the first colon +
- * whitespace. A bare key pairs with `null`. A trailing colon warns and yields nothing.
+ * Parses one segment into `[key, value]`, splitting on the first `': '`. Returns
+ * `[[key, null]]` for bare keys, or `[]` with a warning on a trailing colon.
  */
 function parsePair(segment: string): ParsedDirectiveValue {
   const trimmed = segment.trim();
   const [rawKey = '', rawValue] = split(trimmed, colonSpace, 1);
 
-  // A trailing ':' most likely means a value was inadvertently left out
   if (rawValue === undefined && trimmed.endsWith(':')) {
     if (__DEV__) {
       warn(`Ignoring '${trimmed}': trailing colon has no value.`);
@@ -127,8 +117,7 @@ export function parseTriggerSubjectPairs(
 }
 
 /**
- * Splits a `name-[argument]` token into its name and trimmed argument, or
- * `null` when the token carries no argument.
+ * Splits `name-[argument]` into `[name, arg]`, or `null` if the token has no argument.
  */
 function parseArgToken(token: string): [name: string, arg: string] | null {
   if (!token.endsWith(']')) {
@@ -293,8 +282,7 @@ export function parseFetchSubject(subject: string): {
   const ws = subject.search(/\s/);
   const head = ws === -1 ? subject : subject.slice(0, ws);
 
-  // A leading HTTP method is split off. The rest is the URL. If a leading
-  // HTTP method isn't detected, treat the entire string as the URL.
+  // Leading HTTP method splits off; otherwise the whole string is the URL
   if (isHttpMethod(head)) {
     return {
       method: head.toUpperCase() as HttpMethod,
@@ -388,7 +376,9 @@ function split(text: string, isDelimiter: Delimiter, limit = Infinity): string[]
   return parts;
 }
 
-/** Warns when `text` has an unclosed quote, an unclosed bracket, or a mismatched closer. */
+/**
+ * Warns when `text` has an unclosed quote, an unclosed bracket, or a mismatched closer.
+ */
 function warnUnbalanced(text: string): void {
   if (!isBalanced(text)) {
     warn(`Unbalanced quotes or brackets in '${text}'.`);
@@ -417,7 +407,8 @@ function isBalanced(text: string): boolean {
 }
 
 /**
- * Parse JSON with recursive check that blocks prototype pollution keys.
+ * Parses JSON while dropping prototype-pollution keys (`__proto__`, `constructor`,
+ * `prototype`).
  */
 export function safeJSONParse(text: string): unknown {
   return JSON.parse(text, (key, value) => {
@@ -431,9 +422,7 @@ export function safeJSONParse(text: string): unknown {
   });
 }
 
-/**
- * Checks if a string is enclosed in matching quotation marks.
- */
+/** Checks whether `val` is wrapped in matching outer quotes. */
 function isInQuotes(val: string) {
   if (val.length < 2) {
     return false;
@@ -444,9 +433,7 @@ function isInQuotes(val: string) {
   return (first === '"' || first === "'") && first === last;
 }
 
-/**
- * Strips matching outer quotes from a string and trims the result.
- */
+/** Strips matching outer quotes from `val` and trims the result. */
 export function stripQuotes(val: string) {
   if (isInQuotes(val)) {
     return val.slice(1, -1).trim();

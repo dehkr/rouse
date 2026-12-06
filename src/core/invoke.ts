@@ -5,10 +5,8 @@ import { resolveState } from './resolve';
 import type { StoreManager } from '../store';
 
 /**
- * Invokes a resolved handler with a `HandlerCtx` built from the triggering
- * event and the binding scope's render context. Returns the handler's result,
- * or `undefined` if it throws. An async handler is treated the same way: a
- * rejection is reported, and the returned promise resolves to `undefined`.
+ * Invokes a resolved handler with a `HandlerCtx`, returning its result or `undefined`
+ * on error/rejection (which is logged).
  */
 export function invokeHandler(
   method: AnyFn,
@@ -41,13 +39,8 @@ export function invokeHandler(
 }
 
 /**
- * Resolves a one-way binding value that may target a static property or a
- * function. If the target is a function, it is invoked on its holder (`holderOf`)
- * with a `HandlerCtx` whose `e` is a synthetic CustomEvent typed `rz:${slug}`.
- *
- * Returns `undefined` when the key resolves to nothing. An absent path is a
- * valid empty state, not an error, so callers render it as empty rather than
- * preserving stale content.
+ * Resolves a one-way binding path, invoking functions on their holder with a synthetic
+ * `rz:${slug}` event. Absent paths return `undefined` so callers clear stale content.
  */
 export function resolveBoundValue(
   raw: string,
@@ -74,8 +67,8 @@ export function resolveBoundValue(
 }
 
 /**
- * Returns the object holding the value at `path`, which a function there runs on, as
- * `a.b.fn()` runs `fn` on `a.b`. A path with one part is held by the scope.
+ * Returns the receiver object for `path` (e.g., `a.b` for `a.b.fn`), defaulting to
+ * `scope` for top-level names.
  */
 export function holderOf(
   path: string,

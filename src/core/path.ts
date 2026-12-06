@@ -4,9 +4,7 @@ import { warn } from './diagnostics';
 const MAX_CACHE_SIZE = 500;
 const pathCache = new Map<string, string[]>();
 
-/**
- * Resolves a dot-notation path to a value.
- */
+/** Resolves a dot-notation path to a value. */
 export function getNestedVal<T = unknown>(
   obj: any,
   path: string | undefined,
@@ -28,9 +26,7 @@ export function getNestedVal<T = unknown>(
   return current as T;
 }
 
-/**
- * Sets a value at a dot-notation path.
- */
+/** Sets a value at a dot-notation path, creating intermediate objects as needed. */
 export function setNestedVal(obj: any, path: string | undefined, value: any): void {
   if (!obj || typeof obj !== 'object' || !path) {
     return;
@@ -39,7 +35,6 @@ export function setNestedVal(obj: any, path: string | undefined, value: any): vo
   const parts = getPathParts(path);
   const lastKey = parts[parts.length - 1];
 
-  // Early exit if last key is on block list
   if (lastKey === undefined || KEY_BLOCKLIST.includes(lastKey)) {
     return;
   }
@@ -53,7 +48,6 @@ export function setNestedVal(obj: any, path: string | undefined, value: any): vo
     }
 
     if (!(part in current) || current[part] == null) {
-      // Convert to empty object to enable traversal
       current[part] = {};
     } else if (typeof current[part] !== 'object') {
       if (__DEV__) {
@@ -78,9 +72,8 @@ export function getPathRoot(path: string | undefined): string | undefined {
 }
 
 /**
- * Splits a path string into individual parts and returns an array of the parts. Also
- * manages the path cache, deleting the oldest entries when cache is full (FIFO).
- * Splits on `.` only; there's no bracket form, so `list[0]` is one part.
+ * Splits `path` on `.` with a FIFO cache (bracket syntax is not parsed, so `list[0]`
+ * is treated as a single segment).
  */
 export function getPathParts(path: string): string[] {
   let parts = pathCache.get(path);

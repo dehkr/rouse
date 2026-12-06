@@ -8,30 +8,17 @@
 import type { AnyFn, TriggerModifiers, VoidFn } from '../types';
 import { warn } from './diagnostics';
 
-/**
- * Configuration options for timed functions.
- */
+/** Resolved timing options for debounce and throttle wrappers. */
 interface TimingConfig {
-  /** Delay in milliseconds. */
   wait: number;
-  /** Executes at the start of the event sequence. */
   leading: boolean;
-  /** Executes at the end of the event sequence. */
   trailing: boolean;
-  /**
-   * `debounce` clumps a burst of events into a single execution.
-   * `throttle` guarantees execution at a regulated, steady rate.
-   */
   strategy: 'debounce' | 'throttle';
 }
 
-/**
- * Callable function augmented with a method to cancel a pending execution.
- */
+/** Callable function augmented with a `cancel` method for pending timers. */
 interface TimedFn<T extends AnyFn> {
-  /** Invokes the function, scheduling it per the configured debounce/throttle strategy. */
   (...args: Parameters<T>): void;
-  /** Cancels a pending execution and discards its stored arguments. */
   cancel: VoidFn;
 }
 
@@ -61,13 +48,11 @@ function getTimingConfig(options: TriggerModifiers): TimingConfig | null {
   const value = debounceOpt ?? throttleOpt;
   const explicitWait = value === undefined || value === true ? null : parseTime(value);
 
-  // Explicit wait > strategy default. An unreadable wait gets the default, as a bare
-  // modifier does, rather than `0`, which would turn the strategy off.
+  // Unreadable waits fall back to the strategy default instead of 0 (which disables timing)
   const wait =
     explicitWait ?? (strategy === 'throttle' ? DEFAULT_THROTTLE_MS : DEFAULT_DEBOUNCE_MS);
 
-  // Naming at least one edge opts out of the strategy defaults:
-  // debounce fires on the trailing edge, throttle on both
+  // Naming either edge opts out of strategy defaults (debounce: trailing; throttle: both)
   const named = options.leading !== undefined || options.trailing !== undefined;
 
   return {
@@ -78,10 +63,7 @@ function getTimingConfig(options: TriggerModifiers): TimingConfig | null {
   };
 }
 
-/**
- * Creates a debounced function that delays execution until `wait` ms have
- * elapsed since the last call. Fires on the leading and/or trailing edge.
- */
+/** Wraps `fn` in a debounced function per `config`. */
 function debounce<T extends AnyFn>(
   fn: T,
   { wait, leading, trailing }: TimingConfig,
@@ -92,7 +74,6 @@ function debounce<T extends AnyFn>(
   const debounced = (...args: Parameters<T>) => {
     lastArgs = args;
     if (timer === undefined) {
-      // Leading edge: first call of a new burst
       if (leading) {
         fn(...args);
         lastArgs = undefined;
@@ -102,7 +83,6 @@ function debounce<T extends AnyFn>(
     }
     timer = setTimeout(() => {
       timer = undefined;
-      // Trailing edge: only fires if a call landed since the last execution
       if (trailing && lastArgs) {
         fn(...lastArgs);
         lastArgs = undefined;
@@ -118,10 +98,7 @@ function debounce<T extends AnyFn>(
   return debounced as TimedFn<T>;
 }
 
-/**
- * Creates a throttled function that runs at most once per `wait` ms.
- * Fires on the leading and/or trailing edge.
- */
+/** Wraps `fn` in a throttled function per `config`. */
 function throttle<T extends AnyFn>(
   fn: T,
   { wait, leading, trailing }: TimingConfig,
@@ -133,7 +110,6 @@ function throttle<T extends AnyFn>(
   const run = (args: Parameters<T>) => {
     fn(...args);
     lastRun = Date.now();
-    // Clear any pending trailing call
     clearTimeout(timer);
     timer = lastArgs = undefined;
   };
@@ -178,9 +154,8 @@ export function applyTiming<T extends AnyFn>(
 }
 
 /**
- * Converts a string with time suffixes (ms, s, m) or a raw number into milliseconds.
- * Defaults to milliseconds if no suffix is provided. Warns and returns `null` for a
- * value it can't read, so each caller picks its own fallback.
+ * Parses a duration string (`ms`, `s`, `m`) or number into milliseconds, defaulting to
+ * `ms`. Warns and returns `null` if unreadable so callers can pick their own fallback.
  *
  * @example
  * parseTime(500);     // 500
@@ -192,7 +167,6 @@ export function applyTiming<T extends AnyFn>(
  * parseTime('5 sec'); // null
  */
 export function parseTime(val?: string | number): number | null {
-  // Treat empty or falsy values as valid zero states
   if (!val) {
     return 0;
   }

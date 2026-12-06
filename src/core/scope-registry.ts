@@ -4,10 +4,7 @@ import { warn } from './diagnostics';
 /** Scope names already warned as duplicates. Dev-only. */
 const warnedDuplicates = new Set<string>();
 
-/**
- * Warns once per name when a scope name is registered again.
- * Call inside `if (__DEV__)`.
- */
+/** Warns once per name when a scope is re-registered. Gate calls with `__DEV__`. */
 function warnDuplicateOnce(name: string): void {
   if (warnedDuplicates.has(name)) {
     return;
@@ -19,8 +16,8 @@ function warnDuplicateOnce(name: string): void {
   );
 }
 
-// `app.scope()` is the only way in and holds the setup check. The duplicate warning
-// is also the only check on `app.scope()` called inside a setup.
+// `app.scope()` validates the setup function; duplicate warnings are checked here
+// because `app.scope()` can also be called from inside a setup.
 export class ScopeRegistry {
   private scopes = new Map<string, ScopeSetup<any>>();
 

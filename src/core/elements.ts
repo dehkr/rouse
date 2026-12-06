@@ -3,9 +3,7 @@ import { isDirectiveSlug } from './constants';
 
 const PREFIX = 'data-rz-';
 
-/**
- * Generates a CSS selector matching a directive, optionally qualified by `tag`.
- */
+/** Generates a CSS selector matching a directive, optionally qualified by `tag`. */
 export function directiveSelector(slug: DirectiveSlug, tag = ''): string {
   return `${tag}[${PREFIX}${slug}]`;
 }
@@ -13,17 +11,12 @@ export function directiveSelector(slug: DirectiveSlug, tag = ''): string {
 /** Matches a scope element. */
 export const SCOPE_SELECTOR = directiveSelector('scope');
 
-/**
- * Gets the directive value associated with a specific element. Returns `null` if
- * the directive isn't present.
- */
+/** Returns the directive attribute value on `el`, or `null` if absent. */
 export function getDirectiveValue(el: Element, slug: DirectiveSlug): string | null {
   return el.getAttribute(`${PREFIX}${slug}`);
 }
 
-/**
- * Checks if the element has a specific directive.
- */
+/** Checks whether `el` has the given directive attribute. */
 export function hasDirective(el: Element, slug: DirectiveSlug): boolean {
   return el.hasAttribute(`${PREFIX}${slug}`);
 }
@@ -43,8 +36,8 @@ export function unknownDirectiveNames(el: Element): string[] {
 }
 
 /**
- * Queries within the element boundary, including the element itself. Returns an
- * empty array for an invalid selector rather than throwing.
+ * Queries within `el` (including `el` itself), returning `[]` for invalid selectors
+ * instead of throwing.
  */
 export function queryTargets<T extends Element = Element>(
   el: Element,

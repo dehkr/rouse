@@ -1,6 +1,6 @@
 /**
- * Every `rz-*` directive name, plugins' included, without the prefix. Grouped by kind,
- * each with where its definition lives.
+ * Every `rz-*` directive name (including plugins) without the prefix, grouped by kind
+ * with where each definition lives.
  */
 export const DIRECTIVE_SLUGS = [
   // Bound: `directives/`
@@ -34,10 +34,10 @@ export const DIRECTIVE_SLUGS = [
   'wake',
 ] as const;
 
-/** Represents a directive name without the `data-rz-` prefix. */
+/** Directive name without the `data-rz-` prefix. */
 export type DirectiveSlug = (typeof DIRECTIVE_SLUGS)[number];
 
-/** Type guard to check if a given string is a valid DirectiveSlug. */
+/** Checks whether `key` is a valid `DirectiveSlug`. */
 export function isDirectiveSlug(key: string): key is DirectiveSlug {
   return DIRECTIVE_SLUGS.includes(key as DirectiveSlug);
 }
@@ -57,10 +57,10 @@ export const ITEM_NAME = 'item';
  */
 export const ITEM_NAMESPACES = ['index', 'position'] as const;
 
-/** A render metadata namespace on the item reference. */
+/** Render metadata namespace on the item reference. */
 export type ItemNamespace = (typeof ITEM_NAMESPACES)[number];
 
-/** Type guard to check if a given string is a valid ItemNamespace. */
+/** Checks whether `key` is a valid `ItemNamespace`. */
 export function isItemNamespace(key: string): key is ItemNamespace {
   return ITEM_NAMESPACES.includes(key as ItemNamespace);
 }
@@ -70,7 +70,7 @@ export const KEY_BLOCKLIST = ['__proto__', 'constructor', 'prototype'];
 /** Carries the `RenderFrame` of an `rz-render` instance context. */
 export const RENDER_FRAME: unique symbol = Symbol(__DEV__ ? 'rz.renderFrame' : '');
 
-/** List of valid DOM placement positions. */
+/** Valid DOM placement positions. */
 export const PLACE_POSITIONS = [
   'innerHTML',
   'outerHTML',
@@ -81,41 +81,39 @@ export const PLACE_POSITIONS = [
   'delete',
 ] as const;
 
-/** Represents a valid DOM placement position. */
+/** Valid DOM placement position. */
 export type PlacePosition = (typeof PLACE_POSITIONS)[number];
 
-/** Represents the parameters required to place content into the DOM. */
+/** Parameters for placing content into the DOM. */
 export interface PlaceOperation {
   targets: Element[];
   position: PlacePosition;
 }
 
-/** Default position for DOM placement when an explicit value isn't provided. */
+/** Default DOM placement position when none is specified. */
 export const DEFAULT_PLACE_POSITION: PlacePosition = 'innerHTML';
 
 /**
- * Returns the canonical spelling of a placement position, or `null` for an unknown one.
- * Matches case-insensitively, as `insertAdjacentHTML` does, so `afterBegin` resolves.
- * The members mix cases (`innerHTML`, `beforeend`), so compare in lowercase and return
- * the member rather than transforming the input.
+ * Returns the canonical `PlacePosition` (matched case-insensitively like
+ * `insertAdjacentHTML`), or `null` if unknown.
  */
 export function toPlacePosition(value: string): PlacePosition | null {
   const lower = value.toLowerCase();
   return PLACE_POSITIONS.find((position) => position.toLowerCase() === lower) ?? null;
 }
 
-/** Web Storage areas the `persist` option accepts: `localStorage` and `sessionStorage`. */
+/** Web Storage targets accepted by `persist`. */
 export const PERSIST_STORAGES = ['local', 'session'] as const;
 
-/** Represents a `persist` option token. */
+/** Valid `persist` storage target. */
 export type PersistStorage = (typeof PERSIST_STORAGES)[number];
 
-/** Type guard to check if a value is a valid PersistStorage. */
+/** Checks whether `val` is a valid `PersistStorage`. */
 export function isPersistStorage(val: unknown): val is PersistStorage {
   return PERSIST_STORAGES.includes(val as PersistStorage);
 }
 
-/** List of valid standard HTTP methods. */
+/** Supported HTTP methods. */
 export const HTTP_METHODS = [
   'GET',
   'POST',
@@ -127,17 +125,17 @@ export const HTTP_METHODS = [
   'QUERY',
 ] as const;
 
-/** Represents a valid HTTP method string. */
+/** Supported HTTP method string. */
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
-/** Type guard to check if a given string is a valid HttpMethod. */
+/** Checks whether `key` is a supported `HttpMethod`. */
 export function isHttpMethod(key: string | undefined): key is HttpMethod {
   return HTTP_METHODS.includes(key?.toUpperCase() as HttpMethod);
 }
 
 /**
- * Methods RFC 9110 defines as safe, plus `QUERY` (RFC 10008). A safe request is a
- * read, so sending it twice can't cause a second side effect.
+ * Safe HTTP methods per RFC 9110 plus `QUERY` (RFC 10008). Safe requests are reads and
+ * can be retried without causing side effects.
  */
 export const SAFE_METHODS = [
   'GET',
@@ -146,10 +144,10 @@ export const SAFE_METHODS = [
   'QUERY',
 ] as const satisfies readonly HttpMethod[];
 
-/** Represents a safe HTTP method string. */
+/** Safe HTTP method string. */
 export type SafeMethod = (typeof SAFE_METHODS)[number];
 
-/** Type guard to check if a given string is a safe HTTP method. */
+/** Checks whether `key` is a safe HTTP method. */
 export function isSafeMethod(key: string | undefined): key is SafeMethod {
   return SAFE_METHODS.includes(key?.toUpperCase() as SafeMethod);
 }

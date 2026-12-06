@@ -12,9 +12,7 @@
 import type { LifecycleEventMap } from '../types';
 
 /**
- * Dispatches a custom event from an element.
- *
- * @param options - Allows overriding cancelable/bubbles
+ * Dispatches a custom event from `el` (bubbles by default; configurable via `options`).
  */
 export function dispatch<N extends string>(
   el: EventTarget,
