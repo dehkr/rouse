@@ -59,15 +59,15 @@ export interface CoreApi {
   setNestedVal: typeof setNestedVal;
 }
 
-/** What core passes to `install`: the app being created, and core's shared functions. */
+/** Arguments passed to a plugin's `install()` hook. */
 export interface PluginApi {
   app: RouseApp;
   core: CoreApi;
 }
 
 /**
- * An optional feature, installed into one app through the `plugins` option of
- * `rouse()`. Load each plugin from the same release as the core library.
+ * Optional plugin installed into an app via `rouse({ plugins })`. Must match the core
+ * library version.
  */
 export interface RousePlugin {
   readonly name: PluginName;
@@ -102,8 +102,8 @@ const core: CoreApi = {
 };
 
 /**
- * Validates the `plugins` option and drops repeated names. Throws on a version
- * mismatch, before anything is installed or the root is claimed.
+ * Validates `plugins` and deduplicates by name. Throws on version mismatch before
+ * installation or claiming the root.
  */
 export function resolvePlugins(plugins: readonly RousePlugin[] = []): RousePlugin[] {
   const byName = new Map<PluginName, RousePlugin>();
@@ -123,8 +123,8 @@ export function resolvePlugins(plugins: readonly RousePlugin[] = []): RousePlugi
 }
 
 /**
- * Installs each plugin into `app`. In the dev build, a method a missing plugin would
- * add throws an install hint instead of a bare "is not a function".
+ * Installs plugins into `app`. In development, stubs missing plugin methods so calling
+ * them throws an install hint.
  */
 export function installPlugins(app: RouseApp, plugins: readonly RousePlugin[]): void {
   if (__DEV__ && !hasPlugin(app, 'sse')) {

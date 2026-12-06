@@ -62,22 +62,21 @@ export interface RouseConfig {
   /** Element or selector where the app mounts. Defaults to `document.documentElement`. */
   root?: string | HTMLElement;
   /**
-   * Prepended to relative URLs in `rz-fetch` and `app.fetch()`, and in the requests and
-   * streams of the `sync` and `sse` plugins.
+   * Prepended to relative URLs in `rz-fetch`, `app.fetch()`, and the `sync` and `sse`
+   * plugins.
    */
   baseUrl?: string;
   /** Default headers applied to every request. Merged with per-request and directive-level headers; a `null` value removes the header. */
   headers?: Record<string, string | null>;
-  /** The fetch `credentials` value for every request. Defaults to the browser's `'same-origin'`. */
+  /** Credentials mode for every request. Defaults to `'same-origin'`. */
   credentials?: RequestCredentials;
   /** Abort every request after this many milliseconds. A per-request `timeout` overrides it; `0` (the default) means no deadline. */
   timeout?: number;
   /** Default scope activation strategy. Overridden by `rz-wake`. */
   wake?: string;
   /**
-   * Optional features to install in this app, such as `sync` from `rousejs/sync`.
-   * Each is installed once, while the app is created. Throws if a plugin comes from a
-   * different release than the core library.
+   * Optional plugins to install when the app is created (such as `sync` from `rousejs/sync`).
+   * Throws if a plugin's version doesn't match core.
    */
   plugins?: readonly RousePlugin[];
 }
@@ -92,7 +91,7 @@ interface ResolvedConfig {
   root: HTMLElement;
   baseUrl: string;
   headers: Record<string, string | null>;
-  // Left unset rather than defaulted, so fetch applies its own
+  // Left unset so fetch() applies its own default
   credentials?: RequestCredentials;
   timeout: number;
   wake: string;
@@ -170,16 +169,16 @@ export class RouseApp {
   public on: BoundOn;
 
   /**
-   * The standalone directives this app mounts, by slug, in mount order. Core's are
-   * added at creation, and a plugin adds its own at install.
+   * Standalone directives mounted by this app, keyed by slug in mount order. Core
+   * registers its own at creation; plugins add theirs at install.
    *
    * @internal
    */
   public _standaloneDirectives = new Map<DirectiveSlug, StandaloneDirective>();
 
   /**
-   * The trigger sources this app recognizes, by name. Core's are added at creation,
-   * and a plugin adds its own at install.
+   * Trigger sources recognized by this app, keyed by name. Core registers its own at
+   * creation; plugins add theirs at install.
    *
    * @internal
    */
@@ -207,7 +206,7 @@ export class RouseApp {
       logBuildBanner();
     }
 
-    // Before the root is claimed, so a mismatched plugin leaves it free for a retry
+    // Resolve before claiming root so a mismatched plugin leaves it free to retry
     const plugins = resolvePlugins(config.plugins);
 
     const rootEl =
@@ -235,7 +234,7 @@ export class RouseApp {
       plugins,
     };
 
-    // A malformed `wake` warns here, once, and falls back to `ready`
+    // Malformed `wake` warns once here and falls back to `'ready'`
     const wake = parseTriggers(this.config.wake);
     this._wakeTriggers = wake.length ? wake : [{ event: 'ready', options: {} }];
 
@@ -250,10 +249,8 @@ export class RouseApp {
     STANDALONE_DIRECTIVES.forEach((directive) => this._addStandaloneDirective(directive));
     this.isReady = false;
 
-    // An enclosing app that already scanned this markup still owns its bindings, so it
-    // needs to release them first to prevent both apps writing the same elements. It
-    // must happen before the root is marked: the release finds the parent's bindings
-    // through `getApp`, which stops resolving them to the parent once it is.
+    // Release any enclosing app's bindings before marking root, while `getApp` still
+    // resolves these elements to the parent.
     const parentRoot = rootEl.parentElement?.closest<HTMLElement>(APP_ROOT_SELECTOR);
     const parent = parentRoot ? appAt(parentRoot) : undefined;
     if (parent && parent.#hasStarted) {
@@ -261,31 +258,24 @@ export class RouseApp {
       releaseSubtree(rootEl, parent);
     }
 
-    // Mark root so children can find parent app
     attachApp(this.root, this);
 
-    // Bound so `app.fetch(url)` resolves to this instance
     this.fetch = this.#fetch.bind(this);
 
-    // App-lifetime signal, created here instead of in `start` so `app.on` can bind
-    // before `app.start()` is called. Is aborted in `destroy`.
+    // Created before start() so app.on() can bind early; aborted in destroy().
     this.#abortController = new AbortController();
 
-    // A lifecycle-safe listener bound to the app-lifetime signal, auto-removed on `destroy`
     this.on = (...args: any[]): VoidFn => {
-      // A string or trigger descriptor as the first argument means the target was
-      // omitted. Testing for a plain object rather than "not an EventTarget" keeps a
-      // missed `querySelector`'s `null` reaching the TypeError below. One event per
-      // call: a shared options bag can't serve several triggers' arguments.
+      // When target is omitted, `args[0]` is a string or plain-object trigger descriptor.
+      // Checking `isPlainObject` keeps a missed `querySelector` null hitting the TypeError below.
       const implied = typeof args[0] === 'string' || isPlainObject(args[0]);
       const target = implied ? this.root : args[0];
       const event = implied ? args[0] : args[1];
       const callback = implied ? args[1] : args[2];
       const options: ListenerOptions = (implied ? args[2] : args[3]) ?? {};
 
-      // A querySelector returns `null` if there's no match, and passing that through
-      // throws a TypeError from inside Rouse that doesn't point back to this call.
-      // Duck-typed, since `instanceof EventTarget` rejects another realm's `window`.
+      // Duck-typed because `instanceof EventTarget` rejects cross-realm windows, and
+      // checking early avoids an internal TypeError on `querySelector` null.
       if (typeof target?.addEventListener !== 'function') {
         fail('app.on: target must be an EventTarget.', TypeError);
       }
@@ -300,16 +290,15 @@ export class RouseApp {
   }
 
   /**
-   * Registers a scope setup function by name. `data-rz-scope="counter"` resolves
-   * against the names registered here.
+   * Registers a scope setup function by name for `data-rz-scope`.
    *
-   * Elements are wired as they are scanned, and a name that is not registered before
-   * `start()` is skipped with a warning rather than picked up once it arrives.
+   * Elements are wired as scanned, so names not registered before `start()` are
+   * skipped with a warning rather than picked up later.
    *
-   * @param name - Unique name. Referenced by `rz-scope`.
+   * @param name - Unique name, referenced by `rz-scope`.
    * @param setup - The setup function.
-   * @returns The app, so calls can be chained.
-   * @throws If the setup is not a function.
+   * @returns The app instance for chaining.
+   * @throws If `setup` is not a function.
    *
    * @example
    * app.scope('counter', ({ host, app }) => { ... });
@@ -377,17 +366,14 @@ export class RouseApp {
   }
 
   /**
-   * Places an HTML string into the page, the programmatic counterpart to `rz-place`.
-   * A selector is matched within the app root, including the root itself, and every
-   * match receives the content.
+   * Places an HTML string into the page (programmatic counterpart to `rz-place`).
+   * Selectors match within `app.root`, including the root itself, and update every match.
    *
-   * The position defaults to `innerHTML`. `outerHTML` replaces the target, `delete`
-   * removes it (pass `''` as the content), and positions such as `beforeend` insert
-   * next to or inside it. Each placement fires `rz:dom:place:before`, which can
-   * cancel it or change the content, and then `rz:dom:place`. Those events reach
-   * `app.on` listeners only when the target is inside the app root.
+   * Position defaults to `'innerHTML'`. `'outerHTML'` replaces the target, `'delete'`
+   * removes it (pass `''` as content), and positions like `'beforeend'` insert relative
+   * to it. Each placement fires `rz:dom:place:before` (cancelable, mutable) and `rz:dom:place`.
    *
-   * @returns `true` if the content was placed into at least one element, `false` if nothing matched or every placement was canceled.
+   * @returns `true` if at least one element was updated, `false` if nothing matched or every placement was canceled.
    *
    * @example
    * app.place('#feed', html, { position: 'beforeend' });
@@ -399,18 +385,14 @@ export class RouseApp {
   }
 
   /**
-   * Registers a network interceptor. Interceptors run in FIFO order and are
-   * `await`ed sequentially, so async interceptors block subsequent ones in
-   * the same phase. Inside a scope, pass `signal: term` to remove it when the
-   * scope is destroyed.
+   * Registers a network interceptor. Interceptors run in FIFO order and are `await`ed
+   * sequentially. Pass `signal: term` inside a scope to remove it on teardown.
    *
-   * A request interceptor can change the config in place or return the fields to
-   * change, including `url` to send the request somewhere else. Leaving a field out
-   * of the returned object doesn't remove it: set it to `undefined` instead.
+   * Request interceptors can mutate `config` in place or return fields to merge
+   * (omitted fields are kept; set a field to `undefined` to remove it).
    *
-   * An error interceptor can retry the request: returning the result of `resend()`,
-   * from its third argument, ends the request with that response. The argument's
-   * `signal` aborts when the request is canceled, so a backoff delay can stop early.
+   * Error interceptors can retry by returning `request.resend()` from the third argument;
+   * `request.signal` aborts if the request is canceled so backoff delays can stop early.
    *
    * @returns A teardown closure that unregisters the interceptor.
    *
@@ -457,9 +439,8 @@ export class RouseApp {
       return () => {};
     }
 
-    // Interceptors are stored in a Set, so two scopes registering the same function
-    // would share one entry, and the first teardown would remove it for both. A
-    // wrapper per call gives each registration its own entry.
+    // Wrap per call so two registrations of the same function get distinct Set entries
+    // and tear down independently.
     const entry = (...args: any[]) => fn(...args);
     const remove = () => set.delete(entry);
     set.add(entry);
@@ -472,21 +453,19 @@ export class RouseApp {
   }
 
   /**
-   * Triggers a Rouse network request. `options.triggerEl` marks an originating
-   * element; without one nothing is read from the DOM and the `rz:fetch:*`
-   * events fire from the app root.
+   * Runs a fetch request. Without `options.triggerEl`, nothing is read from the DOM and
+   * `rz:fetch:*` events fire from `app.root`.
    */
   async #fetch(url: string, options: FetchRequest = {}) {
     return runFetch(this, { ...options, url });
   }
 
   /**
-   * Brings the app to life: reads the markup under `root`, creates stores, mounts
-   * scopes, binds directives, and starts watching for elements added later.
+   * Scans markup under `root`, creates stores, mounts scopes, binds directives, and
+   * starts observing DOM mutations.
    *
-   * Fires `rz:app:start` before reading anything, and `rz:app:ready` on the next
-   * animation frame, once the initial bindings have run and `isReady` is true.
-   * Calling it a second time, or after `destroy()`, warns and does nothing.
+   * Fires `rz:app:start` before scanning, and `rz:app:ready` on the next animation frame
+   * once `isReady` is true. Subsequent calls or calls after `destroy()` warn and do nothing.
    *
    * @example
    * document.addEventListener('DOMContentLoaded', () => app.start());
@@ -511,7 +490,7 @@ export class RouseApp {
 
     dispatchFrom(this.root, this.root, 'rz:app:start', { app: this });
 
-    // Observing first means DOM that a scope adds while mounting is still scanned
+    // Observe before mounting so DOM added by scope setups is still scanned
     observeApp(this);
 
     mountSubtree(this.root, this);
@@ -526,8 +505,7 @@ export class RouseApp {
   }
 
   /**
-   * Adds a standalone directive for this app to mount, and its slug to the selector
-   * removed subtrees tear down through.
+   * Registers a standalone directive on this app and adds its slug to the teardown selector.
    *
    * @internal
    */
@@ -537,7 +515,7 @@ export class RouseApp {
   }
 
   /**
-   * Returns a signal that aborts with the app, or with the caller's own signal if given.
+   * Combines the app's abort signal with an optional caller signal.
    *
    * @internal
    */
@@ -547,12 +525,11 @@ export class RouseApp {
   }
 
   /**
-   * Shuts the app down: stops watching the DOM, unmounts every scope, unbinds
-   * every directive, then fires `rz:app:destroy` and aborts the app's signal.
+   * Stops DOM observation, unmounts scopes, unbinds directives, fires `rz:app:destroy`,
+   * and aborts the app's signal.
    *
-   * This is final. Aborting drops `app.on` listeners and any request still in
-   * flight, and `start()` will not run again. Does nothing if the app never
-   * started or is already gone.
+   * Final and irreversible: aborts `app.on` listeners and in-flight requests, and
+   * `start()` cannot run again. No-ops if never started or already destroyed.
    */
   destroy() {
     if (!this.#hasStarted || this.#destroyed) {
@@ -576,8 +553,7 @@ export class RouseApp {
 }
 
 /**
- * Creates a Rouse app instance. The standard entry point; equivalent
- * to `new RouseApp(config)`.
+ * Creates a Rouse app instance (equivalent to `new RouseApp(config)`).
  *
  * @param config - App-wide configuration, fixed once the app exists.
  * @returns A new app, ready for stores and scopes and waiting on `start()`.

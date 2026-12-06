@@ -19,8 +19,8 @@ export interface ScopeLifecycleDetail {
   /** The scope's host element. Identifies the scope when the event fires from the app root. */
   host: HTMLElement;
   /**
-   * The scope object its setup function returned. On `rz:scope:disconnect` it is
-   * being torn down, so use it to recognize the scope rather than to call it.
+   * Object returned by the scope setup function. On `rz:scope:disconnect`, use it for
+   * identification only since the scope is tearing down.
    */
   instance: Scope;
 }
@@ -28,19 +28,16 @@ export interface ScopeLifecycleDetail {
 /** Detail for `rz:fetch:config`. */
 export interface FetchConfigDetail {
   /**
-   * The request config, the same object the interceptors receive and the response
-   * carries. A `rz:fetch:config` listener can change it in place, including `url` and
-   * `method`. Replacing the object has no effect on the request.
+   * Request config shared with interceptors and the response. Listeners on
+   * `rz:fetch:config` can mutate fields (including `url` and `method`) in place;
+   * reassigning `config` has no effect.
    */
   config: ResolvedRequest;
 }
 
 /** Detail for `rz:fetch:start`, `rz:fetch:abort`, and `rz:fetch:end`. */
 export interface FetchRequestDetail {
-  /**
-   * The request config, the same object `rz:fetch:config` carries. Read-only here:
-   * change a request in a `rz:fetch:config` listener or a request interceptor.
-   */
+  /** Read-only request config. Mutate requests in `rz:fetch:config` or a request interceptor instead. */
   config: ReadonlyRequest;
 }
 
@@ -55,9 +52,8 @@ export interface PushPullConfigDetail {
   /** Name of the store being synced. */
   storeName: string;
   /**
-   * The request config, the same object the interceptors receive and the response
-   * carries. A `:config` listener can change it in place, including `url`. Replacing
-   * the object has no effect on the request.
+   * Request config shared with interceptors and the response. Listeners on `:config`
+   * can mutate fields (including `url`) in place; reassigning `config` has no effect.
    */
   config: ResolvedRequest;
 }
@@ -66,10 +62,7 @@ export interface PushPullConfigDetail {
 export interface PushPullRequestDetail {
   /** Name of the store being synced. */
   storeName: string;
-  /**
-   * The request config, the same object `:config` carries. Read-only here: change a
-   * request in a `:config` listener or a request interceptor.
-   */
+  /** Read-only request config. Mutate requests in `:config` or a request interceptor instead. */
   config: ReadonlyRequest;
 }
 
@@ -107,8 +100,8 @@ export interface SseCloseDetail extends SseConnectionDetail {
 }
 
 /**
- * Detail for `rz:sse:config`; cancelable, fires once before the initial attempt.
- * Listeners can mutate `config` in place; replacing the object has no effect.
+ * Detail for `rz:sse:config` (cancelable; fires once before the first attempt).
+ * Listeners can mutate `config` in place; reassigning it has no effect.
  */
 export interface SseConfigDetail extends SseConnectionDetail {}
 
@@ -125,8 +118,8 @@ export interface SseMessageDetail<T = unknown> extends SseConnectionDetail {
 }
 
 /**
- * Detail for `rz:sse:error`; cancelable. The connection dropped, and the default
- * action is the platform's automatic reconnect. `preventDefault()` closes instead.
+ * Detail for `rz:sse:error` (cancelable). Calling `preventDefault()` stops the browser
+ * from reconnecting and closes the stream.
  */
 export interface SseErrorDetail extends SseConnectionDetail {
   /** Consecutive failed attempts, reset to zero on every successful `rz:sse:open`. */
@@ -209,7 +202,7 @@ export interface LifecycleEventMap {
   'rz:scope:disconnect': ScopeLifecycleDetail;
   /** Fires before the request is sent; cancelable. Listeners can mutate `config`. */
   'rz:fetch:config': FetchConfigDetail;
-  /** Fires once indicators apply. Request interceptors run and the request is sent after it. */
+  /** Fires once indicators are applied, before request interceptors run and the request is sent. */
   'rz:fetch:start': FetchRequestDetail;
   /** Fires if the fetch is aborted. */
   'rz:fetch:abort': FetchRequestDetail;
@@ -221,7 +214,7 @@ export interface LifecycleEventMap {
   'rz:fetch:error': FetchErrorDetail;
   /** Fires before a push is sent; cancelable. Listeners can mutate `config`. */
   'rz:push:config': PushPullConfigDetail;
-  /** Fires once indicators apply. Request interceptors run and the push is sent after it. */
+  /** Fires once indicators are applied, before request interceptors run and the push is sent. */
   'rz:push:start': PushPullRequestDetail;
   /** Fires if the push is canceled through the `signal` option. */
   'rz:push:abort': PushPullRequestDetail;
@@ -233,9 +226,9 @@ export interface LifecycleEventMap {
   'rz:push:end': PushPullRequestDetail;
   /** Fires before a pull is sent; cancelable. Listeners can mutate `config`. */
   'rz:pull:config': PushPullConfigDetail;
-  /** Fires once indicators apply. Request interceptors run and the pull is sent after it. */
+  /** Fires once indicators are applied, before request interceptors run and the pull is sent. */
   'rz:pull:start': PushPullRequestDetail;
-  /** Fires if the pull is aborted (overlapping programmatic pulls sharing an abortKey). */
+  /** Fires if the pull is aborted (e.g., via `signal` or an overlapping pull sharing an `abortKey`). */
   'rz:pull:abort': PushPullRequestDetail;
   /** Fires when the pull completes with an OK status. */
   'rz:pull:success': PushPullResultDetail;
@@ -253,11 +246,11 @@ export interface LifecycleEventMap {
   'rz:sse:error': SseErrorDetail;
   /** Fires when the stream has ended and will not reopen on its own. */
   'rz:sse:close': SseCloseDetail;
-  /** Fires before a payload is applied to the local store; cancelable, and `payload` is mutable. Check `detail.operation` for what produced it. */
+  /** Fires before patching the store (cancelable; `payload` is mutable). Check `detail.operation` for the source. */
   'rz:store:patch:before': StorePatchBeforeDetail;
-  /** Fires after a payload has been applied to the local store. Check `detail.operation` for what produced it. */
+  /** Fires after patching the store. Check `detail.operation` for the source. */
   'rz:store:patch': StorePatchDetail;
-  /** Fires when the response carries server data but the store was edited while the request was in flight, so the server data is not applied and the local edit is kept. Push and pull only. */
+  /** Fires on push/pull when server data arrives after mid-flight local edits, so the local edits are kept and server data is skipped. */
   'rz:store:patch:skipped': StorePatchSkippedDetail;
   /** Fires before the content is placed; cancelable. Listeners can mutate `payload`. */
   'rz:dom:place:before': DomPlaceDetail;
@@ -313,10 +306,8 @@ export interface RenderFrame {
 }
 
 /**
- * The per-instance binding context an `rz-render` template instance is bound with.
- *
- * Structurally it's a `Scope` (so it threads through `bindDirectives` and the resolution chain unchanged) plus one
- * reserved symbol slot holding the instance's `RenderFrame`. Not a real `rz-scope`: no lifecycle, no `ScopeCtx`.
+ * Per-instance binding context for `rz-render` templates. Extends `Scope` structurally
+ * with a reserved symbol for `RenderFrame`, without lifecycle hooks or `ScopeCtx`.
  */
 export type RenderContext = Scope & {
   [RENDER_FRAME]?: RenderFrame;
@@ -527,11 +518,9 @@ export interface BaseRequestConfig {
    */
   indicator?: string | Element | null;
   /**
-   * The element that initiated the request. Set by the declarative path. Programmatic
-   * requests leave it unset unless the caller supplies one. On a fetch, supplying one
-   * adopts the element's declarative setup and behavior, including accepting HTML responses
-   * as its content (unless configured otherwise by `rz-place`). Leave it unset to handle
-   * responses manually.
+   * Element that initiated the request. Set automatically for declarative requests;
+   * passing one to `app.fetch()` adopts that element's directive config and default
+   * HTML placement.
    */
   triggerEl?: Element;
   /** Request headers. A `null` value removes the header. Empty strings are sent as-is. */
@@ -558,9 +547,8 @@ export interface FetchConfig extends BaseRequestConfig {
   /** Request body. Plain objects/arrays are JSON-serialized; a `BodyInit` is sent as-is. */
   body?: BodyInit | Record<string, any> | any[] | null | undefined;
   /**
-   * The button that submitted the form, when `triggerEl` is a form. Its `formaction`,
-   * `formmethod`, and `formenctype` override the form's own, and its name and value
-   * are sent with the form's fields, as in a native submission.
+   * Submit button for a form `triggerEl`. Honors `formaction`, `formmethod`, and
+   * `formenctype`, and includes the button's name/value in the payload.
    */
   submitter?: HTMLElement | null;
 }
@@ -577,9 +565,8 @@ export type ResolvedRequest = FetchRequest &
   Required<Pick<FetchRequest, 'url' | 'method' | 'headers'>>;
 
 /**
- * A request config as the events after `:config` see it: the same object, typed
- * read-only. `headers`, `params`, and `body` are read-only too, since a nested edit
- * would still reach the request.
+ * Read-only view of `ResolvedRequest` for events after `:config`, with `headers`,
+ * `params`, and `body` also marked read-only.
  */
 export type ReadonlyRequest = Readonly<
   Omit<ResolvedRequest, 'headers' | 'params' | 'body'>
@@ -601,10 +588,8 @@ export type RouseFetch = (
 /** Options for `app.sse`. */
 export interface SseOptions {
   /**
-   * The element the connection binds to and dispatches from. Defaults to the app root.
-   * Naming one adopts its declarative setup and behavior, including accepting HTML messages
-   * as its content (unless configured otherwise by `rz-place`). Leave it unset to handle
-   * messages manually.
+   * Element the stream binds to and dispatches from (defaults to `app.root`). Passing
+   * one adopts its directive config and default HTML placement.
    */
   triggerEl?: Element;
   /** Sends credentials on cross-origin connections. */
@@ -646,9 +631,8 @@ export interface RouseResponse<T = any> {
 }
 
 /**
- * The minimum a payload needs to be routed by `rz-place` or `rz-deposit`. `RouseResponse`
- * satisfies it structurally, so both the fetch and stream paths reach the same router
- * without either one adopting the other's detail type.
+ * Minimal payload shape accepted by the `rz-place` and `rz-deposit` router, satisfied
+ * structurally by both fetch responses and SSE messages.
  */
 export interface RoutablePayload {
   /** The payload to place. */
@@ -727,11 +711,9 @@ export type ListenerOptions = TriggerModifiers & {
 export type ListenerEventName<N extends string> = N extends RequiredArgSource ? never : N;
 
 /**
- * The overload shape of `app.on`. Listens on the app root unless an `EventTarget`
- * is passed first. The event is a name, or a trigger source with its argument
- * (`{ interval: '10s' }`). Modifiers, filters, and timing are passed as options,
- * along with an optional `AbortSignal` combined with the app's lifetime signal.
- * Returns a teardown function.
+ * Callable signature for `app.on()`. Listens on `app.root` unless an `EventTarget` is
+ * passed first, accepting an event name or trigger descriptor plus modifier/signal
+ * options, and returns a teardown function.
  */
 export type BoundOn = {
   <N extends string>(
@@ -777,7 +759,7 @@ export type ScopeCtx<E extends Element = HTMLElement> = {
    * `app.sse`, or `app.interceptor` to end what they start along with the scope.
    */
   term: AbortSignal;
-  /** Scan a newly added DOM subtree for directives and initialize them. */
+  /** Scans a newly added DOM subtree for directives and initializes them. */
   scan: (newNode: Element) => void;
 };
 
