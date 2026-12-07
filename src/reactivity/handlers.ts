@@ -19,8 +19,6 @@ export const handlers: ProxyHandler<object> = {
       return Reflect.get(methodIntercepts, key, receiver);
     }
 
-    // Accessor: wrap getters in `computed` so reads track deps and
-    // re-evaluate when those deps change.
     const desc = Object.getOwnPropertyDescriptor(target, key);
     if (desc?.get) {
       const comp = getComputed(target, key, desc.get, receiver)();
@@ -37,7 +35,6 @@ export const handlers: ProxyHandler<object> = {
       value = getSignal(target, key)();
     }
 
-    // Lazy deep reactivity
     if (proxiable(value)) {
       propagateTracker(target, key, value, desc);
       return reactive(value);
@@ -51,10 +48,7 @@ export const handlers: ProxyHandler<object> = {
     value: unknown,
     receiver: object,
   ): boolean {
-    // Accessor: delegate to the setter if defined. Otherwise `Reflect.set`
-    // returns `false` which would cause the write to throw in JS strict mode.
-    // The data path below must not run for an accessor: reading `target[key]`
-    // would call the getter on every write, with `target` as `this`, untracked.
+    // Delegate accessors via `Reflect.set`; falling through would read `target[key]` untracked
     const desc = Object.getOwnPropertyDescriptor(target, key);
     if (desc?.get || desc?.set) {
       return Reflect.set(target, key, value, receiver);
@@ -70,9 +64,8 @@ export const handlers: ProxyHandler<object> = {
     if (value !== oldValue) {
       const sig = getSignal(target, key);
 
-      // If the value actually changed (reference change), set it. If it's the same
-      // object (mutation), use trigger. Reading untracked keeps a writing effect from
-      // subscribing to the key it writes, which would wake it on unrelated writes.
+      // Update signal on reference change or trigger on same-object mutation; read
+      // untracked so a writing effect doesn't subscribe to the key it writes.
       if (value !== untracked(sig)) {
         sig(value);
       } else {
@@ -81,7 +74,6 @@ export const handlers: ProxyHandler<object> = {
 
       reportEdit(target, key, value, desc);
 
-      // Trigger the iteration on structural changes (new keys or any array mutation)
       if (!hadKey || Array.isArray(target)) {
         trigger(getSignal(target, ITERATION_KEY));
       }
@@ -98,7 +90,6 @@ export const handlers: ProxyHandler<object> = {
     const hadKey = Object.hasOwn(target, key);
     const result = Reflect.deleteProperty(target, key);
 
-    // Trigger if the key actually existed and was deleted
     if (result && hadKey) {
       getSignal(target, key)(undefined);
       trigger(getSignal(target, ITERATION_KEY));
@@ -109,22 +100,18 @@ export const handlers: ProxyHandler<object> = {
   },
 
   has(target, key) {
-    // Register dependency. Even if the key doesn't exist, we track
-    // the signal so we get notified when added later.
+    // Track missing keys too so effects re-run if they are added later
     getSignal(target, Array.isArray(target) && isIndex(key) ? ITERATION_KEY : key)();
     return Reflect.has(target, key);
   },
 };
 
-/** Returns whether `key` is a canonical array index (`'0'` to `'4294967294'`). */
+/** Checks whether `key` is a canonical array index (`'0'` to `'4294967294'`). */
 function isIndex(key: string | symbol): boolean {
   return typeof key === 'string' && key !== '4294967295' && String(+key >>> 0) === key;
 }
 
-/**
- * Returns the signal associated with a specific property on a target object.
- * If the signal doesn't exist in the cache, it's created lazily.
- */
+/** Returns the signal for `key` on `target`, creating it lazily. */
 export function getSignal(target: object, key: string | symbol) {
   const props = propsOf(signalCache, target);
   let sig = props.get(key);
@@ -136,9 +123,8 @@ export function getSignal(target: object, key: string | symbol) {
 }
 
 /**
- * Returns the computed associated with an accessor property on `target`.
- * Created lazily and bound to `receiver` so `this` inside the getter
- * resolves to the proxy and reads track through it.
+ * Returns the computed for an accessor on `target`, bound to `receiver` so `this`
+ * tracks through the proxy.
  */
 function getComputed(
   target: object,

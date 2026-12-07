@@ -75,25 +75,22 @@ export function reactive<T extends object>(target: T, options?: ReactiveOptions)
 }
 
 /**
- * Accepts arrays and plain objects only. Proxying a class instance breaks its private
- * fields.
+ * Checks for arrays and plain objects (proxying class instances breaks `#private`
+ * fields).
  */
 export function proxiable(target: unknown): target is object {
   return Array.isArray(target) || isPlainObject(target);
 }
 
-/**
- * Returns the original raw object of a proxy.
- */
+/** Returns the underlying raw object for a proxy, or `target` itself. */
 export function getRaw<T>(target: T): T {
   const raw = rawCache.get(target as object);
   return raw ? (getRaw(raw) as T) : target;
 }
 
 /**
- * Runs `fn` without linking the reads or any effects created inside it to the
- * current tracking context. Used by `rz-render` so per-instance directive
- * effects survive the parent render effect re-running (and don't leak into it).
+ * Runs `fn` without linking reads or created effects to the active subscriber (used by
+ * `rz-render` so instance effects don't leak into the parent render effect).
  */
 export function untracked<T>(fn: () => T): T {
   const prev = setActiveSub(undefined);

@@ -14,8 +14,7 @@
 import { getRaw, proxiable } from './reactive';
 
 /**
- * A store's edit callback, with the root key for objects below the store's top level.
- * Every object under one root key shares one record.
+ * Stores the edit callback and top-level store key shared by objects under one root.
  */
 interface Tracker {
   report: (rootKey: string) => void;
@@ -62,9 +61,8 @@ export function reportEdit(
 }
 
 /**
- * Reports an array mutator call, and hands the tracker to `args` that are objects.
- * Inserted items bypass the set trap. A mutator's other arguments are indices,
- * counts, or a comparator.
+ * Reports an array mutator call and attaches the tracker to inserted objects (which
+ * bypass the `set` trap).
  */
 export function reportArrayEdit(raw: unknown[], args: unknown[]) {
   const tracker = trackers.get(raw);

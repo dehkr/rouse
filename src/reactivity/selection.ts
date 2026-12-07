@@ -19,7 +19,7 @@ import { effect } from './effect';
 
 /** Options for `selection()`. */
 export interface SelectionOptions {
-  /** Allow more than one selected item. By default, selecting an item deselects the rest. */
+  /** Allows multiple selected items instead of deselecting others on select. */
   multiple?: boolean;
   /**
    * Field path that identifies an item, such as `'id'`. Without it, items are identified
@@ -37,9 +37,9 @@ export interface SelectionOptions {
  * `this`.
  */
 export interface Selection<Key = unknown> {
-  /** Returns whether the item is selected. Re-runs a binding only when the result changes. */
+  /** Checks if the item is selected, re-running bindings only when the result flips. */
   isSelected(ctx: HandlerCtx<Element>): boolean;
-  /** Selects the item, or deselects it if selected. Returns whether it is now selected. */
+  /** Toggles the item's selection and returns its new selected state. */
   toggle(ctx: HandlerCtx<Element>): boolean;
   /** Selects the item. Without `multiple`, deselects the rest. */
   select(ctx: HandlerCtx<Element>): void;
@@ -53,8 +53,7 @@ export interface Selection<Key = unknown> {
   readonly keys: readonly Key[];
 }
 
-// A class instance, unlike a plain object, is left unwrapped by `reactive()`. The
-// signal is a private field: as a property, a binding path could reach and write it.
+// Class instances stay unproxied; `#selected` keeps bindings from mutating the signal
 class SelectionModel<Key> {
   readonly #selected: () => readonly Key[];
 
@@ -107,7 +106,7 @@ export function selection<Key = unknown>(options: SelectionOptions = {}): Select
     return key;
   };
 
-  // `on` forces the state; without it, the item toggles
+  // When `on` is omitted, toggle the current state
   const update = (ctx: HandlerCtx<Element>, on?: boolean): boolean => {
     const key = keyOf(ctx);
     if (key === undefined) {

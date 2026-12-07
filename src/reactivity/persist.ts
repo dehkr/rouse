@@ -39,13 +39,16 @@ export type PersistOptions =
       persistKey?: undefined;
     }
   | {
-      /** Where to save: `'local'` for `localStorage`, `'session'` for `sessionStorage`. */
+      /** Storage area: `'local'` (`localStorage`) or `'session'` (`sessionStorage`). */
       persist: PersistStorage;
-      /** The storage key, used verbatim. Must be stable across page loads and unique on the page. */
+      /**
+       * Storage key, used verbatim. Must be stable across page loads and unique on the
+       * page.
+       */
       persistKey: string;
     };
 
-/** A validated storage area and key. */
+/** Validated storage area and key. */
 export interface PersistTarget {
   storage: PersistStorage;
   key: string;
@@ -55,9 +58,7 @@ const reported = new Set<string>();
 const claims = __DEV__ ? new Map<string, number>() : undefined;
 const warnedClaims = __DEV__ ? new Set<string>() : undefined;
 
-/**
- * Validates the options and returns the target, or `undefined` when nothing persists.
- */
+/** Validates `options` and returns the target, or `undefined` when not persisting. */
 export function resolvePersist(
   options: PersistOptions | undefined,
 ): PersistTarget | undefined {
@@ -78,8 +79,8 @@ export function resolvePersist(
 }
 
 /**
- * Merges the saved value into the raw `target`. Keeps the initial value when nothing
- * is saved, or when the saved value is unreadable or a different type.
+ * Merges saved storage into raw `target`, keeping initial values when missing,
+ * unreadable, or mismatched in type.
  */
 export function restore(target: object, persisted: PersistTarget) {
   let saved: unknown;
@@ -113,11 +114,11 @@ export function restore(target: object, persisted: PersistTarget) {
 }
 
 /**
- * Saves `proxy`'s data fields once per task after a change, at any depth. Returns the
- * stop function. Stopping writes a queued save immediately.
+ * Saves `proxy`'s data fields once per microtask on change, flushing any queued save
+ * on stop.
  */
 export function startSaving(proxy: object, persisted: PersistTarget): () => void {
-  // The latest clone, or `undefined` when no save is queued
+  // Latest snapshot waiting for the microtask flush
   let pending: unknown;
 
   const write = () => {
@@ -134,8 +135,7 @@ export function startSaving(proxy: object, persisted: PersistTarget): () => void
   };
 
   const track = () => {
-    // `clone()` reads every data field through the proxy and skips accessors
-    // without invoking them, so getters neither save nor trigger a save
+    // `clone()` reads data fields through the proxy while skipping getters
     const snapshot = clone(proxy);
     if (pending === undefined) {
       queueMicrotask(write);
@@ -153,7 +153,7 @@ export function startSaving(proxy: object, persisted: PersistTarget): () => void
   });
 }
 
-/** Throws on access when storage is blocked; callers catch it. */
+/** Returns the Web Storage object; throws if storage is blocked. */
 function area({ storage }: PersistTarget): Storage {
   return (globalThis as any)[`${storage}Storage`];
 }
@@ -172,7 +172,7 @@ function report(
   err(`Could not ${phase} '${key}' in ${storage}Storage.`, detail);
 }
 
-/** Registers a live owner of the key. Dev-only; returns the release. */
+/** Registers a live owner for `key` in dev and returns its release callback. */
 function claim({ storage, key }: PersistTarget): () => void {
   const id = `${storage}:${key}`;
   claims!.set(id, (claims!.get(id) ?? 0) + 1);

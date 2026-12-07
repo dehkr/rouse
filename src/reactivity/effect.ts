@@ -44,8 +44,8 @@ function asCleanup(value: unknown): Cleanup | undefined {
 }
 
 /**
- * Runs `fn` untracked in its own effect scope. Returns a cleanup that stops the
- * scope, then runs the cleanup `fn` returned. Stops the scope and rethrows if `fn` throws.
+ * Runs `fn` untracked in its own effect scope, returning a cleanup that stops the
+ * scope and runs `fn`'s cleanup (stopping the scope if `fn` throws).
  */
 function runOwned(fn: () => unknown): Cleanup {
   let result: unknown;
