@@ -22,25 +22,23 @@ declare module 'rousejs' {
      */
     baseline<T = any>(storeName: string | null | undefined): T | undefined;
     /**
-     * Returns the status object for a store, or `undefined`. Available store
-     * status properties are `syncing`, `error`, `lastSync`, `dirty`, and `dirtyRoots`.
+     * Returns the store's reactive sync status (`syncing`, `error`, `lastSync`,
+     * `dirty`, `dirtyRoots`), or `undefined` for an unknown store.
      *
      * Requires the `sync` plugin.
      */
     status(storeName: string | null | undefined): StoreStatus | undefined;
     /**
-     * Returns `true` when the store has unsaved changes. Pass a root key to ask
-     * about that key alone, the same question `@name::status.dirtyRoots.key` answers
-     * in HTML.
-     *
-     * The answer comes from the store's status, which updates a microtask after an
-     * edit.
+     * Checks whether the store has unsaved changes. Pass a root key to check that key
+     * alone, as `@name::status.dirtyRoots.key` does in HTML. Reads the store's status,
+     * which updates a microtask after an edit.
      *
      * Requires the `sync` plugin.
      */
     isDirty(storeName: string | null | undefined, root?: string): boolean;
     /**
-     * Patches `SyncPolicy` for a store. Warns if the store is missing.
+     * Updates the store's sync options (`url`, headers, request options). Warns if the
+     * store is missing.
      *
      * Requires the `sync` plugin.
      */
@@ -48,15 +46,15 @@ declare module 'rousejs' {
     /**
      * Sends the store's data to the server.
      *
-     * If the store already has a request in flight, the push waits for it, and once that
-     * request succeeds, it's sent if the data still differs from what the server holds.
-     * The promise resolves when the push's request finishes or, if it had to wait, once
-     * the store has nothing in flight and nothing left to send. It never rejects: read
+     * If a request is already in flight, the push waits for it. Once that request
+     * succeeds, the push is sent if the data still differs from what the server holds.
+     * The promise resolves when the push's request finishes, or, if it waited, once the
+     * store has nothing in flight and nothing left to send. It never rejects: read
      * `status(name).error` to see whether a push failed.
      *
-     * Options apply to this push only and take precedence over the store's own config,
-     * for example `push('user', { indicator: '#save', timeout: 5000 })`. A push is
-     * always a `PATCH` carrying the whole store, so there is no `method` or `body`.
+     * Options apply to this push only and override the store's config, for example
+     * `push('user', { indicator: '#save', timeout: 5000 })`. A push is always a `PATCH`
+     * carrying the whole store, so there is no `method` or `body` option.
      *
      * Requires the `sync` plugin.
      */
@@ -64,7 +62,7 @@ declare module 'rousejs' {
     /**
      * Pulls fresh store data from the server, unless a push is currently in flight.
      *
-     * Options apply to this pull only and take precedence over the store's own config.
+     * Options apply to this pull only and override the store's config.
      * Pass `url` to pull from somewhere other than the store's endpoint:
      * `pull('user', { url: '/api/user?fields=name' })`.
      *

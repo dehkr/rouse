@@ -13,7 +13,6 @@ export function deepEqual(a: any, b: any, seen = new WeakMap<object, any>()): bo
     return true;
   }
 
-  // Handle NaN !== NaN
   if (
     typeof a === 'number' &&
     typeof b === 'number' &&
@@ -37,7 +36,7 @@ export function deepEqual(a: any, b: any, seen = new WeakMap<object, any>()): bo
     return false;
   }
 
-  // Arrays: match JSON behavior by converting functions/undefined to null
+  // Match JSON, which writes a function or `undefined` array element as `null`
   if (Array.isArray(a)) {
     if (a.length !== b.length) {
       return false;
@@ -52,7 +51,6 @@ export function deepEqual(a: any, b: any, seen = new WeakMap<object, any>()): bo
     return true;
   }
 
-  // Objects
   let validKeysA = 0;
   for (const key in a) {
     if (!isOwnDataProp(a, key)) {
@@ -70,7 +68,7 @@ export function deepEqual(a: any, b: any, seen = new WeakMap<object, any>()): bo
     }
   }
 
-  // Count valid keys in B to ensure no extra serializable keys exist
+  // Every key of `a` matched, so equal counts mean `b` has no extra keys
   let validKeysB = 0;
   for (const key in b) {
     if (!isOwnDataProp(b, key)) {

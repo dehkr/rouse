@@ -1,9 +1,9 @@
 import type { BaseRequestConfig, RequestError } from '../../types';
 
 /**
- * The authoring surface for a store push or pull. A push body is the store's own data
- * and a pull carries none, so `body` is absent by design. `method` is absent too: a
- * push is always `PATCH` (RFC 7396 merge patch), and a pull always `GET`.
+ * Options for one store push or pull. There is no `body` or `method`: a push always
+ * sends the store's data as a `PATCH` (RFC 7396 merge patch), and a pull is always a
+ * `GET` with no body.
  */
 export type SyncRequest = Omit<RequestInit, 'body' | 'headers' | 'method'> &
   BaseRequestConfig;
@@ -32,9 +32,9 @@ export interface StoreStatus {
  * it when it declares the store. A re-declared script replaces `url`, `headers`, and
  * every option `rz-request` sets.
  *
- * `indicator` is deliberately absent: it belongs to the trigger, not the store. A
- * store has many triggers, and `resolveIndicators` takes a single value, so a
- * policy-level indicator would silently override every trigger's `rz-indicator`.
+ * There is no `indicator`: it belongs to the trigger, not the store. A store has many
+ * triggers, and a store-level indicator would silently override each one's
+ * `rz-indicator`.
  */
 export interface SyncPolicy extends Omit<SyncRequest, 'url' | 'indicator'> {
   /** Endpoint for push and pull. */

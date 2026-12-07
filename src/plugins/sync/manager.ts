@@ -51,14 +51,15 @@ interface InFlight {
   snapshot: any;
 }
 
-/**
- * Returns the nested slice at `path`, or the whole object when no path is given.
- */
+/** Returns the nested slice at `path`, or the whole object when no path is given. */
 function sliceAt(obj: any, path?: string) {
   return path ? core.getNestedVal(obj, path) : obj;
 }
 
-/** Copies the fields a store's status exposes from a request error. Replaced whole, never mutated. */
+/**
+ * Copies the fields a store's status exposes from a request error. The status replaces
+ * it whole, never mutates it.
+ */
 function storeError(error: RequestError | null): StoreStatus['error'] {
   return error && { code: error.code, message: error.message };
 }
@@ -71,12 +72,12 @@ function patchedRoots(received: object, applied: object): Set<string> {
   return new Set([...Object.keys(received), ...Object.keys(applied)]);
 }
 
-/** Returns `true` for a payload that can patch a store: any non-null object. */
+/** Checks whether a payload can patch a store: any non-null object. */
 function isPatch(value: unknown): value is object {
   return typeof value === 'object' && value !== null;
 }
 
-/** The one root a path-level write can change, or `undefined` for the whole store. */
+/** Returns the root a path-level write can change, or `undefined` for the whole store. */
 function rootsFor(path?: string): string[] | undefined {
   return path ? [core.getPathRoot(path) as string] : undefined;
 }
@@ -105,18 +106,24 @@ export interface SyncEntry extends StoreEntry {
   inFlight?: InFlight;
   /** The push held while a request was in flight. A later one replaces it. */
   pendingPush?: VoidFn;
-  /** Settles held `push()` calls once the store has nothing in flight and nothing left to send. */
+  /**
+   * Settles held `push()` calls once the store has nothing in flight and nothing left
+   * to send.
+   */
   idle?: PromiseWithResolvers<void>;
 }
 
 const syncs = new WeakMap<StoreManager, StoreSync>();
 
-/** Returns the store sync installed in `app`. Only called from code the plugin mounted. */
+/** Returns the store sync installed in `app`. Only code the plugin mounted calls it. */
 export function syncFor(app: RouseApp): StoreSync {
   return syncs.get(app.stores)!;
 }
 
-/** One app's store sync: the hooks that track sync state, and the methods on `app.stores`. */
+/**
+ * One app's store sync: the hooks that track sync state, and the methods on
+ * `app.stores`.
+ */
 export class StoreSync {
   #app: RouseApp;
   #stores: StoreManager;
@@ -135,7 +142,7 @@ export class StoreSync {
     return this.#stores._getStore(storeName, action) as SyncEntry | undefined;
   }
 
-  /** The store hooks that keep sync state current. */
+  /** Returns the store hooks that keep sync state current. */
   hooks(): StoreHooks {
     return {
       created: (stored, policy, persisted) => {
@@ -190,9 +197,7 @@ export class StoreSync {
     };
   }
 
-  /**
-   * Internal unified request handler for push and pull operations.
-   */
+  /** Sends a push or pull and applies its outcome to the store. */
   async #request(
     storeName: string | null | undefined,
     operation: 'push' | 'pull',
@@ -237,8 +242,8 @@ export class StoreSync {
     const protocolHeaders: Record<string, string> =
       operation === 'push' ? { 'Content-Type': 'application/merge-patch+json' } : {};
 
-    // Layers, later wins: protocol defaults, app config, store policy, per-call
-    // options. Headers merge per key so one layer never drops another's keys.
+    // Precedence (later wins): protocol defaults -> app config -> store policy ->
+    // per-call options. Headers merge per key so one layer never drops another's keys.
     const requestOptions: ResolvedRequest = {
       credentials: this.#app.config.credentials,
       timeout: this.#app.config.timeout,
@@ -270,15 +275,15 @@ export class StoreSync {
       requestOptions.body = JSON.stringify(snapshot);
     }
 
-    // Request-axis events prefer the trigger element, falling back to the store's
-    // own element like the destination axis does. The fallback is deliberate: a
-    // store has a home element, unlike a bare fetch, which fires from app.root.
+    // Request-axis events fire from: trigger element -> store element -> `app.root`.
+    // The store fallback matches the destination axis and is deliberate: unlike a bare
+    // fetch, a store has a home element.
     const storeEl = elementOf(entry);
     const firingEl = options.triggerEl ?? storeEl ?? this.#app.root;
 
-    // A store created in JS, or one whose <script> element was removed, doesn't have an
-    // element on the page, so a programmatic sync fires its events from the app root. If left
-    // unset, the in-flight indicator would default to it as well, marking the whole app busy.
+    // Without a trigger or a store element on the page (a JS store, or a removed
+    // `<script>`), events fire from the app root. An unset indicator would default to
+    // it as well and mark the whole app busy.
     if (!options.triggerEl && !storeEl && requestOptions.indicator === undefined) {
       requestOptions.indicator = null;
     }
@@ -322,12 +327,12 @@ export class StoreSync {
   }
 
   /**
-   * Sends the request and applies the outcome to the store: records a failure in
-   * `status.error`, leaving the data alone, or reconciles the response.
+   * Sends the request and applies the outcome: a failure goes to `status.error` and
+   * leaves the data alone, and a success reconciles the response. `snapshot` is the
+   * data the request carries, and what the baseline advances to on success.
    *
-   * `snapshot` is the data the request carries, and what the baseline advances to if it
-   * succeeds. Tracks the request so a superseded one leaves `syncing` alone when it settles.
-   * Hands back the push held while it was in flight when it owned the store and succeeded.
+   * A superseded request leaves `syncing` to the newer one. The outcome carries the push
+   * held during the request when this request owned the store and succeeded.
    */
   async #sendAndApply(
     entry: SyncEntry,
@@ -486,32 +491,20 @@ export class StoreSync {
     });
   }
 
-  /**
-   * Returns a copy of the last synced state: what a push or pull last confirmed,
-   * or what `commit()`, `update()`, or `deposit()` last asserted. This is the
-   * reference point for unsaved changes and what `revert()` restores. Non-reactive,
-   * like `snapshot()`.
-   */
+  /** Returns a non-reactive copy of `lastGood`. */
   baseline<T = any>(storeName: string | null | undefined): T | undefined {
     const lastGood = this.#find(storeName)?.lastGood;
     return lastGood ? core.clone(lastGood) : undefined;
   }
 
-  /**
-   * Returns the status object for a store, or `undefined`. Available store
-   * status properties are `syncing`, `error`, `lastSync`, `dirty`, and `dirtyRoots`.
-   */
+  /** Returns the store's reactive status, or `undefined`. */
   status(storeName: string | null | undefined): StoreStatus | undefined {
     return this.#find(storeName)?.status;
   }
 
   /**
-   * Returns `true` when the store has unsaved changes. Pass a root key to ask
-   * about that key alone, the same question `@name::status.dirtyRoots.key` answers
-   * in HTML.
-   *
-   * The answer comes from the store's status, which updates a microtask after an
-   * edit.
+   * Checks whether the store, or one root key, has unsaved changes. Reads the status,
+   * which lags an edit by a microtask, so JS and HTML always agree.
    */
   isDirty(storeName: string | null | undefined, root?: string): boolean {
     const entry = this.#getStore(storeName);
@@ -534,9 +527,7 @@ export class StoreSync {
     return entry.status.dirtyRoots[key] === true;
   }
 
-  /**
-   * Patches `SyncPolicy` for a store. Warns if the store is missing.
-   */
+  /** Patches the store's `SyncPolicy`. Warns if the store is missing. */
   config(storeName: string | null | undefined, config: Partial<SyncPolicy>) {
     const entry = this.#getStore(storeName, 'configure');
     if (!entry) {
@@ -550,17 +541,8 @@ export class StoreSync {
   }
 
   /**
-   * Sends the store's data to the server.
-   *
-   * If the store already has a request in flight, the push waits for it, and once that
-   * request succeeds, it's sent if the data still differs from what the server holds.
-   * The promise resolves when the push's request finishes or, if it had to wait, once
-   * the store has nothing in flight and nothing left to send. It never rejects: read
-   * `status(name).error` to see whether a push failed.
-   *
-   * Options apply to this push only and take precedence over the store's own config,
-   * for example `push('user', { indicator: '#save', timeout: 5000 })`. A push is
-   * always a `PATCH` carrying the whole store, so there is no `method` or `body`.
+   * Sends the store's data, waiting for a request already in flight. Never rejects; a
+   * failure lands in `status.error`.
    */
   async push(storeName: string | null | undefined, options?: SyncRequest): Promise<void> {
     if (__DEV__ && options?.abortKey) {
@@ -572,7 +554,10 @@ export class StoreSync {
     return this.#push(storeName, options);
   }
 
-  /** `push()` without the call-site warning, so a held push's follow-up doesn't repeat it. */
+  /**
+   * Runs `push()` without the call-site warning, so a held push's follow-up doesn't
+   * repeat it.
+   */
   #push(storeName: string | null | undefined, options?: SyncRequest): Promise<void> {
     const entry = this.#find(storeName);
 
@@ -603,13 +588,7 @@ export class StoreSync {
     entry.pendingPush = send;
   }
 
-  /**
-   * Pulls fresh store data from the server, unless a push is currently in flight.
-   *
-   * Options apply to this pull only and take precedence over the store's own config.
-   * Pass `url` to pull from somewhere other than the store's endpoint:
-   * `pull('user', { url: '/api/user?fields=name' })`.
-   */
+  /** Pulls the store's data from the server, unless a push is in flight. */
   async pull(storeName: string | null | undefined, options?: SyncRequest): Promise<void> {
     if (this.status(storeName)?.syncing === 'push') {
       return;
@@ -618,9 +597,8 @@ export class StoreSync {
   }
 
   /**
-   * Discards unsaved changes, restoring the store to the last synced state, which
-   * `baseline()` returns. Pass a dot path to revert a single field or branch
-   * instead of the whole store. Returns `true` if anything changed.
+   * Restores the store, or the slice at `path`, to `lastGood`. Returns `true` if
+   * anything changed.
    */
   revert(storeName: string | null | undefined, path?: string): boolean {
     const entry = this.#getStore(storeName, 'revert');
@@ -646,12 +624,7 @@ export class StoreSync {
     return true;
   }
 
-  /**
-   * Marks the store's current data as the new baseline, so nothing reads as dirty.
-   * Does not send anything to the server. Use it when state reached the server by
-   * some means Rouse did not perform, such as a native form submit or a socket
-   * acknowledgement.
-   */
+  /** Sets `lastGood` to the current data without a request, so nothing reads dirty. */
   commit(storeName: string | null | undefined) {
     const entry = this.#getStore(storeName, 'commit');
     if (!entry) {
@@ -662,7 +635,10 @@ export class StoreSync {
   }
 }
 
-/** Replaces the policy object. Nothing in it is reactive, so there's no `@name::config`. */
+/**
+ * Replaces the policy object. Nothing in it is reactive, so there's no
+ * `@name::config`.
+ */
 function setConfig(entry: SyncEntry, partial?: Partial<SyncPolicy>) {
   entry.config = { url: '', ...entry.config, ...partial };
 }
@@ -675,10 +651,7 @@ function elementOf(entry: SyncEntry): Element | undefined {
   return entry.el?.isConnected ? entry.el : undefined;
 }
 
-/**
- * Advances the `lastGood` baseline to `source` and reconciles the dirty flags
- * that move with it.
- */
+/** Advances `lastGood` to a copy of `source` and reconciles the dirty status. */
 function updateLastGood(entry: SyncEntry, source: any) {
   entry.lastGood = core.clone(source);
   reconcileDirty(entry);
@@ -699,10 +672,10 @@ function patchBaseline(entry: SyncEntry, payload: object) {
 }
 
 /**
- * Recomputes the dirty status against `lastGood`. The only writer of
- * `status.dirtyRoots` and `status.dirty`. Without `roots`, walks every root in
- * the data, the baseline, or the current dirty set. A root deleted locally still
- * reads dirty, and a root the server deleted from both sides is cleared.
+ * Recomputes the dirty status against `lastGood`, as the only writer of
+ * `status.dirtyRoots` and `status.dirty`. Without `roots`, walks every root in the
+ * data, the baseline, or the current dirty set. A root deleted locally still reads
+ * dirty, and a root the server deleted from both sides is cleared.
  */
 function reconcileDirty(entry: SyncEntry, roots?: Iterable<string>) {
   const { data, status } = entry;
@@ -735,7 +708,7 @@ function reconcileDirty(entry: SyncEntry, roots?: Iterable<string>) {
   });
 }
 
-/** Returns `true` when the data at `path`, or the whole store, differs from `lastGood`. */
+/** Checks whether the data at `path`, or the whole store, differs from `lastGood`. */
 function isSliceDirty(entry: SyncEntry, path?: string): boolean {
   return !deepEqual(sliceAt(entry.data, path), sliceAt(entry.lastGood, path));
 }
@@ -754,7 +727,10 @@ function withoutUnsaved(entry: SyncEntry, operation: 'push' | 'pull', payload: o
   );
 }
 
-/** Returns a promise that settles once the store has nothing in flight and nothing left to send. */
+/**
+ * Returns a promise that settles once the store has nothing in flight and nothing left
+ * to send.
+ */
 function whenIdle(entry: SyncEntry): Promise<void> {
   entry.idle ??= Promise.withResolvers<void>();
   return entry.idle.promise;

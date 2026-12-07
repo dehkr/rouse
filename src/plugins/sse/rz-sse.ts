@@ -38,8 +38,8 @@ function bindSsePairs(el: Element, app: RouseApp, pairs: TriggerSubjectPair[]): 
     return [];
   }
 
-  // One stream per element: rz-close and rz-place each have one home here, and
-  // rz:sse:open fires from one node. A second stream is a second element.
+  // One stream per element: `rz-close` and `rz-place` each have one home here, and
+  // `rz:sse:open` fires from one node. A second stream is a second element.
   const shared = pairs.filter((pair) => pair.subject === url);
 
   if (__DEV__ && shared.length !== pairs.length) {
@@ -54,7 +54,8 @@ function bindSsePairs(el: Element, app: RouseApp, pairs: TriggerSubjectPair[]): 
     if (release) {
       return;
     }
-    // A stream that closes for good frees the element, so its next open trigger reconnects
+    // A stream that closes for good frees the element, so its next open trigger
+    // reconnects
     release =
       openStream(app, url, { triggerEl: el }, () => {
         release = undefined;

@@ -1,7 +1,7 @@
 import { fail } from '../core/diagnostics';
 import type { CoreApi } from '../plugin-api';
 
-/** Core's shared functions, set at the first install. Every app passes the same object. */
+/** Core's shared functions, set by the first install; every app passes the same one. */
 export let core: CoreApi;
 
 /**

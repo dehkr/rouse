@@ -68,7 +68,7 @@ function streamKey(url: string, withCredentials: boolean) {
  * first; a listener that cancels it gets an inert release and no connection.
  *
  * @param onEnd - Called if the connection closes for good while this holder has it.
- * @returns A release for this holder's reference, idempotent after the first call.
+ * @returns An idempotent release for this holder's reference, or `null` if canceled.
  */
 export function openStream(
   app: RouseApp,
@@ -127,9 +127,8 @@ export function openStream(
 }
 
 /**
- * Opens a stream whose lifetime is bound to `signal`. Aborting releases the
- * reference, which is how `app.sse` cleans up without the caller holding on
- * to the closer.
+ * Opens a stream whose lifetime is bound to `signal`, so `app.sse` cleans up without
+ * the caller holding on to the closer.
  */
 export function openBoundStream(
   app: RouseApp,
@@ -207,7 +206,8 @@ function attachNamed(entry: StreamEntry, name: string) {
   }
 
   entry.attached.add(name);
-  // `sse-[open]` and `sse-[error]` also hear the connection's own events, which carry no data
+  // `sse-[open]` and `sse-[error]` also hear the connection's own events, which carry
+  // no data
   source.addEventListener(name, (e) => {
     if (e instanceof MessageEvent) {
       onMessage(entry, name, e);
@@ -219,14 +219,13 @@ function onMessage(entry: StreamEntry, event: string, e: MessageEvent) {
   const raw: string = e.data;
   const data = parseMessageData(raw);
 
-  // Only unnamed messages should route to `rz-place` or `rz-deposit`. Named
-  // messages are events and can be handled using `sse-[name]` triggers.
+  // Named messages are events for `sse-[name]` triggers, never payloads
   const routable = event === DEFAULT_EVENT;
   // A body that didn't parse to an object or array routes as HTML, as sent
   const payload = Array.isArray(data) || core.isPlainObject(data) ? data : raw;
 
   for (const ref of entry.refs) {
-    // Routing before the dispatch, so a message listener observes the DOM already placed
+    // Route before dispatch, so a message listener sees the DOM already placed
     if (routable) {
       core.routePayload(ref.app, { config: ref.config, data: payload }, 'sse');
     }
@@ -242,8 +241,8 @@ function onMessage(entry: StreamEntry, event: string, e: MessageEvent) {
 }
 
 /**
- * The browser schedules its own retry before this runs, and exposes no hook to
- * intercept it — so a prevented event closes the connection instead.
+ * Reports a connection error. The browser schedules its own retry before this runs
+ * and exposes no hook to stop it, so a prevented `rz:sse:error` closes the connection.
  */
 function onError(entry: StreamEntry) {
   const { source } = entry;

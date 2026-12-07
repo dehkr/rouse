@@ -13,11 +13,9 @@ import { core } from '../core';
 import { subscribeNamed } from './engine';
 
 /**
- * Fires on a stream message with the named event: `sse-[cart-updated]`.
- * Listens on the element, which hears its own stream and its descendants'.
- * `|root` widens it to every stream in the app.
- *
- * Subscribing is what makes the name observable.
+ * Fires on a stream message with the named event: `sse-[cart-updated]`. Listens on
+ * the element, which hears its own stream and its descendants'. `|root` widens it to
+ * every stream in the app. Subscribing is what makes the name observable.
  */
 export const sseSource: TriggerSource = {
   attach: ({ el, app, arg: name, options, action }) => {

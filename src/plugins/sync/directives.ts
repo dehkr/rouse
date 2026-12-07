@@ -18,9 +18,8 @@ export const rzPull = {
 } as const satisfies StandaloneDirective;
 
 /**
- * Binds each `[trigger]: @store` pair to a push or pull. The push `edit`
- * trigger fires on store mutation via the `edit` trigger source; every other
- * trigger routes through `dispatchTrigger`. Returns the cleanups.
+ * Binds each `[trigger]: @store` pair to a push or pull and returns the cleanups. An
+ * `edit` trigger re-checks whether there's anything to send when it fires.
  */
 function bindStorePairs(
   op: SyncOp,
@@ -77,9 +76,7 @@ function bindStorePairs(
   });
 }
 
-/**
- * Resolves a push/pull subject into a store name. Every subject names its store.
- */
+/** Resolves a push or pull subject into a store name. The subject is required. */
 function resolveTarget(el: Element, op: SyncOp, subject: string | null): string | null {
   if (!subject) {
     if (__DEV__) {
@@ -95,10 +92,9 @@ function resolveTarget(el: Element, op: SyncOp, subject: string | null): string 
 }
 
 /**
- * Dispatches a push or pull through the store manager. Bails when the trigger is
- * gone or disabled, when the target store isn't registered, or when the store
- * already has a request in flight, in which case a push may be sent once that request
- * succeeds. Request config comes from the store, not here.
+ * Dispatches a push or pull through `app.stores`, with request config from the store.
+ * Skips a trigger that's gone or disabled and a store that isn't registered. While a
+ * request is in flight, a pull is dropped and a push is held.
  */
 function triggerStoreSync(
   op: SyncOp,
