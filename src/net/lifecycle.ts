@@ -41,10 +41,7 @@ const REQUEST_CLASS = 'rouse-request';
 /** In-flight request count per indicator element. */
 const inFlight = new WeakMap<Element, number>();
 
-/**
- * Tracks request counts for elements disabled by Rouse. If an element is `disabled`
- * but not in this map, it was disabled externally.
- */
+/** Tracks Rouse-held disable counts; externally disabled elements are absent. */
 const heldDisabled = new WeakMap<Element, number>();
 
 export interface LifecycleHandle {
@@ -117,18 +114,9 @@ export async function runRequestLifecycle(
   let settled = false;
 
   /**
-   * Classifies the settled response into exactly one terminal request-axis event:
-   *
-   * - `:abort` when the request was canceled
-   * - `:error` for any other failure
-   * - `:success` otherwise
-   *
-   * Then honors a `Rouse-Trigger` header by dispatching the named event with the
-   * raw response as its detail. Idempotent. Affordances clear and `:end` fires even
-   * when `run` never settles.
-   *
-   * Disabled elements are released first, so a terminal listener can focus them and a
-   * `Rouse-Trigger` event can start a request from them.
+   * Classifies the settled response into `:abort`, `:error`, or `:success`, then
+   * dispatches any `Rouse-Trigger` header. Idempotent. Releases disabled elements
+   * first so listeners can focus them or start follow-up requests.
    */
   const settle = (result: RouseResponse) => {
     if (settled) {
@@ -174,10 +162,8 @@ export async function runRequestLifecycle(
 }
 
 /**
- * Determines which elements receive the `rouse-request` indicator class.
- *
- * Precedence: explicit `indicator` option -> `rz-indicator` attribute -> firing element (`el`).
- * If resolved to `null`, no indicators are returned.
+ * Resolves elements that receive `rouse-request` (explicit option -> `rz-indicator` ->
+ * `el`; `null` disables).
  */
 function resolveIndicators(
   el: Element,
@@ -220,9 +206,8 @@ function resolveIndicators(
 }
 
 /**
- * Resolves the target elements to disable for an `rz-disable` directive on a host
- * element. Returns `[]` if the directive is missing, `[host]` for empty values, or all
- * matching elements that can be disabled for CSS selectors.
+ * Resolves elements to disable via `rz-disable` (empty targets `host`; skips
+ * non-disableable elements).
  */
 function resolveDisabled(host: Element | null, root: Element): Element[] {
   if (!host) {
@@ -255,10 +240,7 @@ function resolveDisabled(host: Element | null, root: Element): Element[] {
   });
 }
 
-/**
- * Disables target elements and tracks their in-flight request count. Preserves pre-existing
- * author-disabled states by skipping elements that were disabled prior to tracking.
- */
+/** Disables `els` and increments hold counts, skipping externally disabled elements. */
 function holdDisabled(els: Element[]): Element[] {
   const held = els.filter((el) => heldDisabled.has(el) || !el.hasAttribute('disabled'));
   held.forEach((el) => {
@@ -269,10 +251,7 @@ function holdDisabled(els: Element[]): Element[] {
   return held;
 }
 
-/**
- * Releases in-flight disabled holds on target elements. Re-enables an element only when
- * its active request count reaches zero.
- */
+/** Decrements hold counts and re-enables elements whose count reaches zero. */
 function releaseDisabled(els: Element[]) {
   for (const el of els) {
     if (bump(heldDisabled, el, -1) === 0) {
@@ -301,13 +280,8 @@ function bump(counts: WeakMap<Element, number>, el: Element, delta: 1 | -1): num
 }
 
 /**
- * A CSS selector for the elements that receive the `rouse-request` class while a
- * request from the host element is in flight. Without it, the host element receives
- * the class itself. Commas belong to the selector, so `#spinner, .label` marks both.
- * Write `null` to apply it to nothing.
- *
- * @example
- * <button data-rz-fetch="click: /save" data-rz-indicator="#spinner">Save</button>
+ * Reads `rz-indicator` from `el` as one selector list, commas included. `null`
+ * suppresses indicators; `undefined` (absent) defaults to `el`.
  */
 function readIndicator(el: Element): string | null | undefined {
   const value = getDirectiveValue(el, 'indicator')?.trim();
@@ -323,19 +297,7 @@ function readIndicator(el: Element): string | null | undefined {
   return stripQuotes(value) || undefined;
 }
 
-/**
- * Resolves the `rz-disable` directive target for an element.
- *
- * Configures which elements to disable while a request from the host element is in flight.
- * Accepts a CSS selector (e.g., `#name, #email`), or an empty string/attribute to target
- * the host element itself.
- *
- * - Elements already disabled before the request will remain disabled after it completes.
- * - `<form>` elements cannot be disabled natively; target a `<fieldset>` inside the form instead.
- *
- * @example
- * <button data-rz-fetch="click: POST /save" data-rz-disable>Save</button>
- */
+/** Reads `rz-disable` from `el` as one selector list (`''` targets `el`). */
 function readDisable(el: Element): string | undefined {
   const value = getDirectiveValue(el, 'disable');
   if (value === null) {

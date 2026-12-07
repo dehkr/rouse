@@ -27,22 +27,16 @@ const abortKeys = new WeakMap<Element, symbol>();
 const writesInFlight = new WeakMap<RouseApp, Set<string | symbol>>();
 
 /**
- * Runs a fetch. Resolves the URL and merged request config, drives the `rz:fetch:*`
- * lifecycle, and routes the response payload. A failure comes back as a `RouseResponse`
- * carrying an error.
+ * Runs a fetch request, drives `rz:fetch:*` lifecycle events, and routes the response.
+ * A failure returns as a `RouseResponse` carrying an error.
  *
- * `options.triggerEl` is the element the request originates from, set by the declarative
- * path. It gates everything element-derived: config attributes, field extraction, the
- * disabled guard, and the abort key. It's the node the lifecycle events fire from. A
- * programmatic fetch doesn't have a triggerEl, but it can be set manually via config.
- *
- * A request never aborts a write. While a write is in flight under an abort key, new
- * requests under that key are dropped. The key is the element's own unless one is set
- * explicitly, so elements sharing a key share the guard.
- *
- * `options.submitter` is the button that submitted a form trigger. Its `formaction`,
- * `formmethod`, and `formenctype` override the form's, and its value joins the form's
- * fields. It's ignored on any other trigger.
+ * **Options:**
+ * - `triggerEl`: the element the request originates from and the lifecycle events
+ *   fire from. It enables element config, field collection, the disabled guard, and
+ *   abort keying. A programmatic fetch has none unless the caller passes one.
+ * - `submitter`: the button that submitted a form trigger. Its `formaction`,
+ *   `formmethod`, and `formenctype` override the form's, and its value joins the
+ *   form's fields. Ignored on any other trigger.
  */
 export async function runFetch(
   app: RouseApp,
@@ -134,7 +128,6 @@ export async function runFetch(
       warn('rz-send: ignored because a body was passed to app.fetch().', triggerEl);
     }
 
-    // Final unified config object
     const finalOptions: ResolvedRequest = {
       ...finalRequestInit,
       ...options,
@@ -199,9 +192,8 @@ export async function runFetch(
 }
 
 /**
- * Sends the request and routes what comes back: server-directed redirects and
- * URL changes first, then the payload to its destination. A throw settles as
- * `INTERNAL_ERROR` in `runRequestLifecycle`.
+ * Sends the request, acts on server-directed redirects/URL updates, and routes the
+ * payload. Throws settle as `INTERNAL_ERROR` in `runRequestLifecycle`.
  */
 async function sendAndRoute(
   options: ResolvedRequest,
@@ -243,9 +235,9 @@ type Encoding = 'json' | 'urlencoded' | 'multipart';
 type FormPair = [string, string | File];
 
 /**
- * Builds the element's payload: its own field or form values, plus its `rz-send`
- * sources, which win on a shared key. GET and HEAD carry the payload as query
- * parameters. Other methods carry it as a body, encoded as declared.
+ * Builds the element's payload: its own values plus its `rz-send` sources, which win
+ * on a shared key. GET and HEAD send it as query params, other methods as an encoded
+ * body.
  */
 function resolvePayload(
   el: Element,
@@ -283,10 +275,9 @@ function resolvePayload(
 }
 
 /**
- * Resolves the body encoding from its declaration: a Content-Type header, then the
- * submitter's `formenctype` and the form's `enctype`, then the native default. The
- * submitter travels in the config rather than as a header, so `formenctype` stays
- * below `rz-headers`.
+ * Resolves body encoding. Precedence: `Content-Type` header -> submitter `formenctype`
+ * -> form `enctype` -> `application/x-www-form-urlencoded`. The submitter travels in
+ * the config, not as a header, so `formenctype` stays below `rz-headers`.
  */
 function resolveEncoding(
   el: Element,
@@ -351,10 +342,9 @@ function withoutContentType(headers: RequestHeaders): RequestHeaders {
 }
 
 /**
- * Flattens a payload into form pairs. A list becomes repeated keys, and numbers and
- * booleans become strings. A nested object can't be expressed and is dropped. A file
- * survives only when `keepFiles` is set; otherwise it contributes its name, as a
- * native form without a multipart encoding does.
+ * Flattens a payload into form pairs: lists become repeated keys, and primitives
+ * become strings. Nested objects are dropped. A `File` survives only with `keepFiles`;
+ * otherwise it sends its name, as a native form without multipart encoding does.
  */
 function toFormPairs(
   payload: Record<string, unknown>,
@@ -400,9 +390,8 @@ function toParams(pairs: FormPair[]): QueryParams {
 }
 
 /**
- * Removes files from a JSON payload, since JSON can't carry one. A removed file warns,
- * since its contents are lost. An empty unnamed file drops silently: it's what a file
- * input with nothing selected submits.
+ * Strips `File` values from a JSON payload, warning for non-empty files (empty unnamed
+ * files represent unselected file inputs and drop silently).
  */
 function dropFiles(
   payload: Record<string, unknown>,
@@ -441,11 +430,8 @@ function getAbortKey(el: Element): symbol {
 }
 
 /**
- * Extracts the server-driven flow-control headers the fetch engine acts on, from
- * `ownOriginHeaders`.
- *
- * `Rouse-Trigger` is deliberately absent: it is consumed by `runRequestLifecycle`
- * for all three request families (fetch, push, pull), not just fetch.
+ * Extracts fetch-specific `Rouse-*` headers (`Rouse-Trigger` is handled centrally in
+ * `runRequestLifecycle` for all request families).
  */
 function extractRouseHeaders(headers: Record<string, string> | null) {
   return {
@@ -457,10 +443,9 @@ function extractRouseHeaders(headers: Record<string, string> | null) {
 }
 
 /**
- * Returns `url` resolved against the page when it's an `http:` or `https:` URL, else
- * `null`. Any other scheme is refused: navigating to `javascript:` runs script in the
- * page, and a server can echo user input into `Rouse-Redirect`. Cross-origin is allowed,
- * as for an OAuth sign-in.
+ * Resolves `url` if its scheme is `http:` or `https:`, else warns and returns `null`.
+ * A server can echo user input into `Rouse-Redirect`, and navigating to `javascript:`
+ * runs it in the page. Cross-origin is allowed, as for an OAuth sign-in.
  */
 function navigableUrl(url: string | null): string | null {
   if (url === null) {

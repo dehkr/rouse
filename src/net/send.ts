@@ -19,24 +19,8 @@ import type { Scope } from '../types';
 type Payload = Record<string, unknown>;
 
 /**
- * Values to send with the element's fetch, gathered from a comma-separated list of
- * sources. When two sources share a key, the later one wins. If the element is a
- * field or a form, its own values come first, including the value of the button
- * that submitted the form.
- *
- * - `query`: a scope value, sent under its last path segment
- * - `@user`: a store's data. `@user.email` sends one field, as `email`
- * - `~item`: the render item's data. `~item.id` sends one field, as `id`
- * - `{"page": 2}`: an inline JSON object
- * - `selector: <css>`: the fields a CSS selector matches. A form or fieldset sends
- *   its fields. Quote a selector list: `selector: '.a, .b'`
- *
- * GET and HEAD requests send the values as query parameters. Other methods send
- * them as the request body, encoded as the request's `Content-Type` or the form's
- * `enctype` declares, or as form data when neither does.
- *
- * @example
- * <button data-rz-fetch="click: /search" data-rz-send='query, selector: [name=tags], {"page": 2}'>
+ * Collects values from `el` (field/form/submitter) and its `rz-send` sources; later
+ * sources win on shared keys.
  */
 export function readSend(
   el: Element,
@@ -61,10 +45,7 @@ export function readSend(
   return payload;
 }
 
-/**
- * Reads one bare source. Its first character decides its type, so no entry can be
- * read two ways.
- */
+/** Reads a bare `rz-send` entry, using its leading character to determine source type. */
 function readSource(
   entry: string,
   el: Element,
@@ -119,7 +100,7 @@ function readJson(entry: string, el: Element): Payload | null {
 }
 
 /**
- * Reads a state path. A bare store or render item sends its fields. Any other path
+ * Reads a state path. A bare store or render item sends its fields; any other path
  * sends its value under the path's last segment. An unset path sends nothing.
  */
 function readState(
@@ -153,9 +134,8 @@ function readState(
 }
 
 /**
- * Reads the fields a selector matches within the app root. An invalid selector
- * matches nothing, so it reports as no match. A state reference or JSON literal
- * can't be a selector, so it gets a warning that names the bare form instead.
+ * Collects fields matching `selector` within `app.root`. Warns for a state reference
+ * or JSON literal, which can't be a selector.
  */
 function readSelector(selector: string, el: Element, app: RouseApp): Payload | null {
   if (/^[@~{]/.test(selector)) {
@@ -182,10 +162,7 @@ function readSelector(selector: string, el: Element, app: RouseApp): Payload | n
   return collectFields(matches);
 }
 
-/**
- * Warns for each match that can't contribute: a field with no name to send under,
- * or an element that is neither a field nor a form or fieldset.
- */
+/** Warns for matched elements that aren't named fields, forms, or fieldsets. */
 function warnUnreadable(selector: string, matches: Element[]): void {
   for (const match of matches) {
     if (isField(match) ? !match.name : !isFieldContainer(match)) {

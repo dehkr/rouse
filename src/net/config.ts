@@ -11,18 +11,10 @@ import { parseDirectiveValue, safeJSONParse } from '../core/parser';
 import { parseTime } from '../core/timing';
 
 /**
- * Resolves the final network configuration for a fetch by merging app-level
- * defaults with directive-driven config layers in priority order (later wins):
- *
- *   1. global defaults (`app.config.*`)
- *   2. `rz-request` and `rz-headers` on the triggering element
- *
- * Headers follow the same chain, merged separately so per-key overrides win
- * without losing unrelated header keys from earlier layers.
- *
- * A `null` `triggerEl` is a programmatic request with no originating element:
- * only the global layer applies. Push and pull do not come through here — their
- * config lives on the store.
+ * Resolves fetch request config by merging `app.config` defaults with `rz-request` and
+ * `rz-headers` on `triggerEl` (later wins). Headers merge per key, so an override keeps
+ * unrelated headers from earlier layers. A `null` `triggerEl` gets the defaults only.
+ * Store sync reads its own config separately.
  */
 export function resolveRequestConfig(
   triggerEl: Element | null,
@@ -43,16 +35,8 @@ export function resolveRequestConfig(
 }
 
 /**
- * Request headers for an element. Read by the network directives. Written as key-value
- * pairs, or as an inline JSON object. A `null` value removes the header from the
- * request; an empty string is sent as is. Values that contain a comma should be
- * wrapped in quotes.
- *
- * - `data-rz-headers="Tenant: 123"`
- * - `data-rz-headers="Rouse-Request: null"`
- * - `data-rz-headers="X-Blank: ''"`
- * - `data-rz-headers="Accept: 'text/html, application/json'"`
- * - `data-rz-headers='{ "Tenant": 123 }'`
+ * Reads `rz-headers` from `el` (key-value pairs or inline JSON). `null` removes a
+ * header, and an empty string is sent as is.
  */
 export function readHeaders(el: Element): Record<string, string | null> {
   const value = getDirectiveValue(el, 'headers');
@@ -62,7 +46,6 @@ export function readHeaders(el: Element): Record<string, string | null> {
 
   const headers: Record<string, string | null> = {};
 
-  // Inline JSON
   if (value.startsWith('{')) {
     try {
       for (const [k, v] of Object.entries(safeJSONParse(value) as object)) {
@@ -76,7 +59,6 @@ export function readHeaders(el: Element): Record<string, string | null> {
     return headers;
   }
 
-  // Static key-value pairs
   for (const [key, val] of parseDirectiveValue(value)) {
     if (val === null) {
       if (__DEV__) {
@@ -122,14 +104,7 @@ const KEYS = {
  */
 export const REQUEST_KEYS = Object.keys(KEYS).map(kebabToCamel);
 
-/**
- * Request options written as `key: value` pairs. On a fetch trigger they configure the
- * element's `rz-fetch`. On a `<script data-rz-store>` they configure every push and
- * pull of the store.
- *
- * @example
- * <button data-rz-fetch="click: POST /save" data-rz-request="timeout: 5s, keepalive">
- */
+/** Reads `rz-request` options from `el` (for fetches or store scripts). */
 export function readRequest(el: Element): Partial<FetchRequest> {
   const value = getDirectiveValue(el, 'request');
   if (!value) {

@@ -14,10 +14,8 @@ type PreparedInit = RequestInit & {
 };
 
 /**
- * Resolves a request URL against `baseUrl`, falling back to the document base.
- * A relative `baseUrl` is resolved against the document base. An absolute URL is
- * returned unchanged. Returns `null` for a URL that doesn't parse, or that uses the
- * `blob:` or `data:` scheme.
+ * Resolves `url` against `baseUrl`, falling back to the document base, which also
+ * resolves a relative `baseUrl`. Returns `null` for invalid or `blob:`/`data:` URLs.
  */
 export function parseRequestUrl(url: string, baseUrl: string): URL | null {
   if (/^(blob|data):/.test(url)) {
@@ -117,19 +115,17 @@ export function preparePayload(
   }
   reqHeaders.set('Accept', 'application/json, text/html, image/svg+xml, */*;q=0.8');
 
-  // To omit a header (e.g., suppressing a framework default like Rouse-Request on a
-  // same-origin request), set its value to null or undefined. An empty string is sent
-  // as an empty header value. All other values, including false and 0, are sent literally.
+  // `null`/`undefined` deletes a header (including defaults like `Rouse-Request`);
+  // empty strings and other primitives are sent literally.
   for (const [key, val] of Object.entries(headers)) {
     if (val == null) {
       reqHeaders.delete(key);
     } else {
-      // Merge user-provided headers
       reqHeaders.set(key, String(val));
     }
   }
 
-  // Prepare request body. Its type is a default, so a declared `Content-Type` wins.
+  // Body type sets default Content-Type unless headers already declare one
   let finalBody: BodyInit | null = null;
   let contentType: string | null = null;
 
@@ -159,9 +155,7 @@ export function preparePayload(
   };
 }
 
-/**
- * Type guard to check for native binary/stream browser BodyInit types.
- */
+/** Checks whether `body` is a native binary or stream `BodyInit` type. */
 function isNativeBinaryBody(body: unknown): body is BodyInit {
   return (
     body instanceof FormData ||

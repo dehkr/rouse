@@ -47,8 +47,8 @@ export async function readBody(response: Response): Promise<string | Blob | null
 }
 
 /**
- * Builds a `RouseResponse` from a response and the body `readBody` read: parses JSON
- * and flags HTTP errors. Never throws; a body that can't be parsed is a `PARSE_ERROR`.
+ * Builds a `RouseResponse` from `response` and its read body, parsing JSON and
+ * mapping HTTP or parse errors without throwing.
  */
 export function normalizeResponse(
   response: Response,
@@ -118,8 +118,8 @@ export function mapCatchError(
 }
 
 /**
- * Builds a response that carries only `error`, for a request that doesn't receive
- * an HTTP response.
+ * Builds an error `RouseResponse` for requests that fail before receiving an HTTP
+ * response.
  */
 export function errorResponse(config: FetchRequest, error: RequestError): RouseResponse {
   return {
@@ -133,9 +133,9 @@ export function errorResponse(config: FetchRequest, error: RequestError): RouseR
 }
 
 /**
- * Returns the response headers when the app's own origin sent them, else `null`. Only
- * that server can direct Rouse with `Rouse-*` headers, as only it is sent
- * `Rouse-Request`. Compares the final URL, after any redirect.
+ * Returns `result.headers` when the final URL (after redirects) is same-origin, else
+ * `null`. Only the app's own server is sent `Rouse-Request`, so only it may direct
+ * Rouse with `Rouse-*` headers.
  */
 export function ownOriginHeaders(result: RouseResponse): Record<string, string> | null {
   const { response, headers } = result;

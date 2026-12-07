@@ -29,7 +29,10 @@ import { warn } from '../core/diagnostics';
 // Per app: an `abortKey` string written in one app must not cancel another app's requests
 const abortRegistries = new WeakMap<RouseApp, Map<string | symbol, AbortController>>();
 
-/** Responses `resend()` produced. An error interceptor that returns one ends the request. */
+/**
+ * Responses produced by `resend()`. Returning one from an error interceptor ends the
+ * request.
+ */
 const resent = new WeakSet<object>();
 
 /** What one request keeps across its attempts. */
@@ -43,16 +46,13 @@ interface Flight {
 }
 
 /**
- * Issues a network request and normalizes the outcome.
+ * Issues a network request and normalizes the outcome. Every request Rouse makes goes
+ * through here (fetch and store sync), so interceptors, serialization, `abortKey`
+ * concurrency, and timeouts apply uniformly.
  *
- * The single path every request Rouse makes goes through: the fetch engine and
- * `StoreSync#request` both route through it, which is what makes interceptors
- * apply uniformly (`skipInterceptors` is the per-call opt-out). Handles payload
- * serialization, `abortKey` concurrency, timeouts, and response normalization.
- *
+ * `config` is the caller's object, mutated in place and carried on `response.config`.
  * The URL is read from `config.url` after the request interceptors run, so a `:config`
- * listener or an interceptor can retarget the request. `config` is the caller's object,
- * mutated in place and carried on `response.config`.
+ * listener or an interceptor can retarget the request.
  */
 export async function request<T = any>(
   config: ResolvedRequest,
@@ -73,10 +73,10 @@ export async function request<T = any>(
 }
 
 /**
- * Runs one attempt of a request, from the request interceptors on. Every failure reaches
- * the error chain here, once. A throw from the response or error chain rejects, as a
- * throw from any other callback does, so it can't rerun the chain or turn a success
- * into an error.
+ * Runs one request attempt from the request interceptors onward. Every failure reaches
+ * the error chain here, once. A throw from the response or error chain rejects and
+ * settles as `INTERNAL_ERROR`, so it can't rerun the chain or turn a success into an
+ * error.
  */
 async function attempt<T>(
   config: ResolvedRequest,
@@ -165,8 +165,8 @@ async function send<T>(
 }
 
 /**
- * Runs the error interceptors in order, each receiving the previous one's result. Stops
- * at a `resend()` result and returns it, since the resent attempt ran the chain itself.
+ * Runs error interceptors in order, each receiving the previous one's result. Stops at
+ * a `resend()` response, since the resent attempt already ran the chain.
  */
 async function runErrorInterceptors(
   error: RequestError,
