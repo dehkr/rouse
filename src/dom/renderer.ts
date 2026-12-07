@@ -54,7 +54,9 @@ interface InstanceRecord {
   teardown: VoidFn;
 }
 
-/** An element `rz-render` renders from: an HTML `<template>`, or a `<defs>` inside `<svg>`. */
+/**
+ * Element `rz-render` renders from: an HTML `<template>`, or a `<defs>` inside `<svg>`.
+ */
 export type RenderSource = HTMLTemplateElement | SVGDefsElement;
 
 export function isRenderSource(el: Element): el is RenderSource {
@@ -67,10 +69,10 @@ const RENDER_DEFS_SELECTOR = directiveSelector('render', 'defs');
 const defsContent = new WeakMap<SVGDefsElement, DocumentFragment>();
 
 /**
- * Moves the children of each `rz-render` `<defs>` in `root`, root included, into a
- * fragment. Skips a `<defs>` that an outer one's capture took out of `root`: it's part
- * of that prototype, and each instance captures its own clone. Captures exactly what
- * `isRenderSource` accepts, so a `<defs>` that `rz-render` rejects keeps its children.
+ * Moves the children of each `rz-render` `<defs>` in `root` (root included) into a
+ * fragment. Skips a `<defs>` an outer capture already took, since each instance
+ * captures its own clone. Accepts exactly what `isRenderSource` accepts, so a rejected
+ * `<defs>` keeps its children.
  */
 export function captureRenderDefs(root: Element | DocumentFragment): void {
   const found = root.querySelectorAll<SVGDefsElement>(RENDER_DEFS_SELECTOR);
@@ -142,14 +144,12 @@ function normalize(value: unknown): NormalizedValue {
     return { mode: 'object', items: [value] };
   }
 
-  // `boolean` and anything else: truthy renders once, falsy renders nothing
   return { mode: 'boolean', items: value ? [value] : [] };
 }
 
 /**
- * Resolves the reconciliation key. Positional by default. An explicit `rz-key`
- * path keys by a stable field. A missing/null explicit key warns and falls back
- * to position.
+ * Resolves an instance's reconciliation key: positional, or the item's `keyPath` value.
+ * A missing or null explicit key warns and falls back to position.
  */
 function keyFor(
   item: unknown,
@@ -175,12 +175,10 @@ function keyFor(
 type MoveBefore = (node: ChildNode, child: ChildNode | null) => void;
 
 /**
- * Positions an instance's root nodes immediately after `prev`, moving only
- * what's out of place. Returns the new trailing node.
- *
- * Moves a placed node with `moveBefore()` where supported, which keeps focus and
- * running transitions. It throws for a node outside `parent`'s connected tree, so a
- * new instance, still in its fragment, is inserted.
+ * Positions an instance's root nodes after `prev`, moving only what's out of place,
+ * and returns the new trailing node. Placed nodes move with `moveBefore()` where
+ * supported, keeping focus and transitions. It throws outside the connected tree, so
+ * new instances are inserted instead.
  */
 function placeAfter(parent: ParentNode, roots: ChildNode[], prev: ChildNode): ChildNode {
   const moveBefore =
@@ -200,10 +198,8 @@ function placeAfter(parent: ParentNode, roots: ChildNode[], prev: ChildNode): Ch
 }
 
 /**
- * Renders a `<template>`'s or `<defs>`'s contents from a reactive value and keeps them
- * reconciled. Resolves the value via `source` inside a tracked effect. On every
- * change it diffs by key and creates, reuses, moves, or removes instances.
- * Returns a teardown that stops tracking and tears every instance down.
+ * Renders a `<template>` or `<defs>` reactively from `source`, reconciling keyed
+ * instances on change and returning a teardown function.
  */
 export function renderTemplate(
   template: RenderSource,
@@ -222,8 +218,7 @@ export function renderTemplate(
   let nestedDefs: boolean | undefined;
 
   /**
-   * Creates one rendered instance. Clones the template contents, layers the item
-   * and index onto a render context, and binds the cloned directives against it.
+   * Clones prototype markup, builds a render context, and binds directives untracked.
    */
   function buildInstance(item: unknown, index: number): InstanceRecord {
     const prototype = contentOf(template);
@@ -290,10 +285,7 @@ export function renderTemplate(
     records.clear();
   }
 
-  /**
-   * Diffs the incoming items against the live instances by key, then creates,
-   * reuses, repositions, or removes instances so the DOM matches the new list.
-   */
+  /** Diffs incoming items by key and creates, reuses, moves, or removes instances. */
   function reconcile(normalized: NormalizedValue) {
     const { mode, items } = normalized;
     if (mode !== currentMode) {

@@ -11,11 +11,10 @@ const prevStyles = new WeakMap<Element, string[]>();
 /** Properties already reported, so each `rz-prop` failure warns once. */
 const warnedProps = new WeakMap<Element, Set<string>>();
 
-/** Converts a camelCase style key to CSS version. Custom properties pass through. */
+/** Converts camelCase style keys to kebab-case, passing CSS custom properties through. */
 const toKebab = (k: string) =>
   k.startsWith('--') ? k : k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
-/** White space regex. */
 const WS = /\s+/;
 
 /**
@@ -93,9 +92,8 @@ export function setModelableValue(el: Element, value: BindableValue) {
 }
 
 /**
- * Reads the current value out of a form control or contenteditable. Checkboxes yield
- * a boolean; number and range inputs a number, or `undefined` when empty; multi-selects
- * an array.
+ * Reads the current value from a form control or contenteditable (booleans for
+ * checkboxes, numbers/`undefined` for number/range, arrays for multi-select).
  */
 export function getModelableValue(el: Element): BindableValue {
   if (!(el instanceof HTMLElement)) {
@@ -125,9 +123,8 @@ export function getModelableValue(el: Element): BindableValue {
 }
 
 /**
- * Applies a class binding. An object toggles each key by its truthiness:
- * `{ 'active bg-red': bool }`; a string swaps only the classes this binding last wrote,
- * leaving pre-existing classes in the markup intact.
+ * Applies a class binding from a truthiness map or a space-delimited string (swapping
+ * only classes this binding previously wrote).
  */
 export function updateClass(el: Element, value: BindableValue) {
   if (value && typeof value === 'object') {
@@ -159,9 +156,7 @@ export function updateClass(el: Element, value: BindableValue) {
   }
 }
 
-/**
- * Adds or removes every declaration in a style string, leaving other properties intact.
- */
+/** Adds or removes declarations in a style string, leaving other properties intact. */
 export function applyStyles(el: Element, decl: string, active: boolean) {
   if (!canBeStyled(el)) {
     return;
@@ -176,9 +171,7 @@ export function applyStyles(el: Element, decl: string, active: boolean) {
   }
 }
 
-/**
- * Sets one CSS property to a resolved value. Null or undefined clears it.
- */
+/** Sets a single CSS property to `value`, or removes it when nullish. */
 export function setStyleProperty(el: Element, prop: string, value: BindableValue) {
   if (!canBeStyled(el)) {
     return;
@@ -258,9 +251,7 @@ export function updateProp(el: Element, name: string, value: BindableValue) {
   }
 }
 
-/**
- * Dedupes `rz-prop` repeat warnings per element/property.
- */
+/** Deduplicates `rz-prop` repeat warnings per element and property. */
 function warnPropOnce(el: Element, name: string): void {
   let seen = warnedProps.get(el);
   if (!seen) {
@@ -275,8 +266,7 @@ function warnPropOnce(el: Element, name: string): void {
 }
 
 /**
- * Checks if an element exposes an inline style declaration. Duck-typed, so HTML, SVG,
- * and MathML all qualify, and only a foreign-namespace element is skipped.
+ * Checks whether `el` exposes `style` (duck-typed so HTML, SVG, and MathML qualify).
  */
 function canBeStyled(el: Element): el is Element & ElementCSSInlineStyle {
   return 'style' in el;

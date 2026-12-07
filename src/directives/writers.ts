@@ -14,12 +14,10 @@ import {
 import type { BindableValue, BoundDirective, DirectiveSlug } from '../types';
 
 /**
- * Returns a bound directive that writes the resolved value whenever it changes.
- * `value` is the segment's raw value, empty when the segment is a bare key, which
- * then names the value to resolve.
- *
- * Pass `{ singleValue: true }` for a directive that ignores `key`, such as `rz-text`.
- * Several values would write the same element from competing effects.
+ * Creates a bound directive that runs `write` whenever its resolved value changes. A
+ * bare segment has an empty `value`, so `key` names the path to resolve. Pass
+ * `singleValue: true` for a directive that ignores `key` (like `rz-text`), where
+ * several segments would write the element from competing effects.
  */
 function writerDirective(
   slug: DirectiveSlug,

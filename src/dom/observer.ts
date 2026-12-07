@@ -279,9 +279,8 @@ export function flushMutations() {
 function applyMutations(mutations: MutationRecord[]) {
   for (const mutation of mutations) {
     for (const node of mutation.addedNodes) {
-      // If a subtree is added then removed before the current task finishes,
-      // the add will be reported, but the node will be detached when the observer
-      // runs. So skip it to avoid errant ownership warnings.
+      // A subtree added and removed in the same task is reported but detached, and
+      // mounting it would raise false ownership warnings
       if (node.nodeType === Node.ELEMENT_NODE && node.isConnected) {
         mountAdded(node as Element);
       }
@@ -300,8 +299,7 @@ function applyMutations(mutations: MutationRecord[]) {
 }
 
 /**
- * Returns true for a removed node that only moved: it's back in the page, and its new
- * parent is under the same app root as the parent it left.
+ * Checks whether a removed node moved within the same app root rather than leaving it.
  */
 function movedWithinApp(el: Element, oldParent: Node): boolean {
   const newParent = el.parentElement;

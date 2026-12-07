@@ -89,21 +89,16 @@ function isModifiedLinkClick(el: Element, e: Event): boolean {
 }
 
 /**
- * Attaches a DOM event listener, applying the parsed modifiers: listener options,
- * event-argument filters, and target resolution. Execution timing is not applied here;
- * `dispatchTrigger`, its only caller, wraps the callback before calling in.
- *
- * `once` is enforced manually rather than natively so a modifier-filtered event doesn't
- * consume the listener. Trigger sources get their own via `attachTriggerSource`.
+ * Attaches a DOM event listener with the parsed modifiers. `dispatchTrigger`, its only
+ * caller, applies timing first. `once` is enforced manually so an event that fails a
+ * modifier check doesn't disarm the listener.
  *
  * **Navigation:**
- * - With `suppressNavigation`, a listener on the element itself cancels the element's
- *   link click or form submit. A listener moved elsewhere (`window`, `document`,
- *   `root`, `outside`) hears other elements' events, so it cancels nothing by default.
- * - A listener on a link that cancels its navigation, by default or through `prevent`,
- *   leaves a modified click to the browser unless the trigger names a system modifier.
- *
- * @returns Cleanup function that removes the listener.
+ * - `suppressNavigation` cancels a link click or form submit only from a listener on
+ *   the element itself. A listener on `window`, `document`, `root`, or `outside` hears
+ *   other elements' events, so it cancels nothing.
+ * - A canceled link navigation (by default or by `prevent`) still lets a modified
+ *   click through to the browser, unless the trigger names a system modifier.
  */
 function attachListener<D = any>(
   el: Element,
@@ -151,14 +146,10 @@ function attachListener<D = any>(
 }
 
 /**
- * Attaches a listener for one event name, or one trigger source with its argument,
- * and returns its cleanup. A source's argument travels with its name, never in the
- * options, which hold modifiers only.
- *
- * Backs `app.on`, which binds it to the app-lifetime abort signal. `app` is
- * threaded to the trigger engine so trigger sources and the `root` listen target
- * resolve the owning instance without a DOM lookup, which also makes them work on
- * non-element targets such as `window`.
+ * Attaches a listener for an event name or trigger source, backing `app.on()`. A
+ * source's argument travels with its name (`{ interval: '10s' }`), never in the
+ * options, which hold modifiers only. `app` is passed through so trigger sources and
+ * the `root` target also work on non-element targets such as `window`.
  *
  * @example
  * app.on(el, 'click', handleClick, { debounce: 500 });
@@ -211,11 +202,10 @@ export function on(
     arg = event[key as keyof TriggerDescriptor];
   }
 
-  // An object with a `handleEvent` method can be used as the listener, mirroring
-  // `addEventListener`. Resolved per call so it can be swapped after binding. Also,
-  // provide a custom event when Rouse trigger sources don't fire one (which is most of
-  // them). This is consistent with `rz-on`. It's never dispatched, so its `target` is
-  // null. The fallback stays here, since network actions read whether an event exists.
+  // Accept a `handleEvent` object like `addEventListener`, read per call so it can be
+  // swapped. Most trigger sources fire without an event, so synthesize an undispatched
+  // CustomEvent (`target` is null), matching `rz-on`. The fallback lives here because
+  // network actions check whether an event exists.
   const action: ActionFn =
     typeof callback === 'function'
       ? (e?: Event) => callback(e ?? new CustomEvent(name))
@@ -232,20 +222,12 @@ export function on(
 }
 
 /**
- * Routes a single trigger to its handler. Trigger sources come from the app's table.
- * Standard DOM events fall through to `attachListener`.
+ * Routes a trigger to its trigger source or a DOM listener. Applies debounce/throttle
+ * once, so both paths get timing. The cleanup also cancels pending timed calls, and is
+ * a no-op when the trigger's argument was invalid.
  *
- * Timed execution (debounce/throttle) is applied here once, before dispatch, so
- * trigger sources and DOM events both receive timed actions. The returned cleanup
- * also cancels any pending timed calls.
- *
- * A form submit or link click is cancelled only when the caller passes
- * `suppressNavigation`, as the network directives do. `attachListener` owns the rules.
- *
- * A source's argument comes from the trigger's own bracketed text when it has one,
- * otherwise from `base.arg`, which callers pass already typed.
- *
- * @returns Cleanup function. A no-op when the trigger's argument was invalid.
+ * A source's argument comes from the trigger's bracketed text, otherwise from `base.arg`
+ * (already typed). Navigation is canceled only with `suppressNavigation`.
  */
 export function dispatchTrigger(
   trigger: TriggerDef,
@@ -347,14 +329,9 @@ function attachTriggerSource(
 }
 
 /**
- * Coordinates `rz-wake` activation strategies using the unified event engine.
- * All strategies must be satisfied before `onWake` fires.
- *
- * @param el - The scope element awaiting activation.
- * @param triggers - The parsed wake triggers. Never empty: a scope without `rz-wake`
- * falls back to the app's `wake` config.
- * @param onWake - Invoked once when all strategies have been satisfied.
- * @returns A master cleanup function to abort wake strategies if the element unmounts early.
+ * Coordinates `rz-wake` activation strategies; fires `onWake` once all triggers have
+ * fired and returns a cleanup to abort pending strategies on early teardown.
+ * `triggers` is never empty: a scope without `rz-wake` uses the app's `wake` config.
  */
 export function attachWakeStrategies(
   el: Element,
@@ -410,9 +387,7 @@ export function attachWakeStrategies(
   };
 }
 
-/**
- * Core's trigger sources, copied into each app's table at creation.
- */
+/** Core's trigger sources, copied into each app's table at creation. */
 export const triggerSources: Record<string, TriggerSource> = {
   /** Fires when the RouseApp instance is fully initialized. */
   ready: {
@@ -570,16 +545,16 @@ export const triggerSources: Record<string, TriggerSource> = {
     },
   },
 
-  /** Fires each time the page becomes visible: the tab is shown or the window restored. */
+  /** Fires each time the page becomes visible (tab shown or window restored). */
   'page-visible': visibilitySource('visible'),
 
-  /** Fires each time the page becomes hidden: the tab is switched, minimized, or closed. */
+  /** Fires each time the page becomes hidden (tab switched, minimized, or closed). */
   'page-hidden': visibilitySource('hidden'),
 
   /**
    * Fires when app code or `rz-model` edits a store's data, coalescing one tick's
-   * writes into one notification. Effects count as app code. Framework writes (sync
-   * responses, deposits, `update()`, `revert()`) don't fire it.
+   * writes. Effects count as app code. Framework writes (sync responses, deposits,
+   * `update()`, `revert()`) don't fire it.
    */
   edit: {
     // The store sigil `@` is required in HTML, so if missing it falls through to the warning
@@ -629,9 +604,7 @@ export const triggerSources: Record<string, TriggerSource> = {
   },
 };
 
-/**
- * Helper for the `timeout` and `interval` trigger sources.
- */
+/** Attaches a `timeout` or `interval` trigger source. */
 function attachTimingSource(type: 'timeout' | 'interval', ctx: TriggerContext) {
   const delay = ctx.arg;
 

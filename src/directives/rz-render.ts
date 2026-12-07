@@ -6,9 +6,8 @@ import type { BoundDirective, Scope, VoidFn } from '../types';
 import { getDirectiveValue } from '../core/elements';
 
 /**
- * Drives an `rz-render` template: resolves its value expression reactively and
- * hands a value getter to the render engine, which reconciles instances on every
- * change. Reads the optional `rz-key` companion for explicit reconciliation keys.
+ * Drives an `rz-render` template by passing a reactive value getter and optional
+ * `rz-key` path to the renderer.
  */
 function bind(
   el: Element,
@@ -49,13 +48,8 @@ export const rzRender = {
 } as const satisfies BoundDirective;
 
 /**
- * Explicit reconciliation key for `rz-render`. Holds an item path resolved per
- * instance (e.g. `data-rz-key="id"` or `data-rz-key="user.id"`). Encouraged for any list
- * that reorders or is refetched, so instances reuse DOM by stable identity.
- * Without it, `rz-render` keys by position.
- *
- * @example
- * <template data-rz-render="@todos.items" data-rz-key="id">
+ * Reads the optional `rz-key` item path for stable instance identity (defaults to
+ * positional keying when absent).
  */
 function readKey(el: Element): string | null {
   return getDirectiveValue(el, 'key')?.trim() || null;

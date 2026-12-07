@@ -21,8 +21,8 @@ const instanceMap = new WeakMap<HTMLElement, ScopeHandle>();
 const pendingWakes = new WeakMap<HTMLElement, VoidFn>();
 
 /**
- * Initializes a scope element by parsing its directive, resolving its
- * setup function from the registry, and mounting the reactive instance.
+ * Initializes a scope element by resolving its setup function and attaching its
+ * `rz-wake` gate.
  */
 export function initScopeElement(el: HTMLElement, app: RouseApp) {
   // A re-scan of a mounted or waiting host, such as a moved `rz-render` instance,
@@ -66,9 +66,7 @@ export function initScopeElement(el: HTMLElement, app: RouseApp) {
   }
 }
 
-/**
- * Initializes a scope instance on a specific element.
- */
+/** Initializes a scope instance on `el`. */
 function initScopeInstance(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
   if (instanceMap.has(el)) {
     return;
@@ -77,9 +75,8 @@ function initScopeInstance(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
 }
 
 /**
- * Tears down the instance on `el`, or cancels its pending `rz-wake` gate so setup
- * never runs on a detached host. `_destroy()` fires `rz:scope:disconnect` while
- * unbinding.
+ * Tears down `el`'s scope instance or cancels its pending `rz-wake` gate so setup
+ * never runs on a detached host. `_destroy()` fires `rz:scope:disconnect`.
  */
 export function destroyInstance(el: HTMLElement) {
   pendingWakes.get(el)?.();
@@ -89,24 +86,19 @@ export function destroyInstance(el: HTMLElement) {
   instanceMap.delete(el);
 }
 
-/**
- * Routes a newly added node to its owning scope instance for binding.
- */
+/** Routes a newly added node to its owning scope instance for binding. */
 export function scanScopeNode(el: HTMLElement, newNode: Element) {
   instanceMap.get(el)?._scan(newNode);
 }
 
-/**
- * Routes a removed node to its owning scope instance for teardown.
- */
+/** Routes a removed node to its owning scope instance for teardown. */
 export function teardownScopeNode(el: HTMLElement, removedNode: Element) {
   instanceMap.get(el)?._teardown(removedNode);
 }
 
 /**
- * Builds a scope instance on an HTML element. Runs `setup`, then binds the subtree.
- * Setup state and DOM bindings each get their own `effectScope`, so bindings tear
- * down before the state they read. Returns an internal handle.
+ * Creates a scope instance on `el`, using separate `effectScope`s so DOM bindings
+ * tear down before the setup state they read.
  */
 function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
   let instance: any;
@@ -131,7 +123,6 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
 
   const scan = (node: Element) => binding?.scan(node);
 
-  // Context object passed into the scope setup function
   const context: ScopeCtx = {
     host: el,
     app,
@@ -154,9 +145,8 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
     }
   });
 
-  // Block async setup functions since they can't be captured in an `effectScope`,
-  // which would result in memory leaks. Scopes should be initialized synchronously,
-  // then populated asynchronously (data should be fetched as a side effect).
+  // Block async setups since they can't be tracked by `effectScope` and would leak.
+  // Initialize synchronously and fetch data as a side effect.
   if (instance instanceof Promise) {
     stopSetupScope();
     abortCtrl.abort();
@@ -166,9 +156,6 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
   cleanups.push(stopSetupScope);
 
   if (!setupFailed) {
-    // `effectScope` for bindings wraps the logic that connects the reactive state
-    // to the DOM. Captures effects created by bindings (text, atts, etc.) so the
-    // UI auto updates.
     const stopBindingScope = effectScope(() => {
       const { unbindDom, scan, teardown } = bindScope(el, instance, app);
       binding = { scan, teardown };

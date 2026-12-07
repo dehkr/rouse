@@ -18,15 +18,13 @@ import { isFileType, isJsonType } from '../net/response';
 type PayloadSource = 'fetch' | 'sse';
 
 /**
- * Sends a fetch response or stream message to its destination. HTML goes to the DOM
- * targets named by `rz-place` or a server `Rouse-Place` header. JSON goes to the stores
- * named by `rz-deposit` or a server `Rouse-Deposit` header, as a merge patch through
- * `app.stores.deposit()`. A file, or a string from a JSON response, goes nowhere.
+ * Routes a fetch response or stream message: HTML to `rz-place` / `Rouse-Place`, JSON
+ * to `rz-deposit` / `Rouse-Deposit` as a merge patch. Files, and strings from a JSON
+ * response, go nowhere.
  *
- * The destination is read off `config.triggerEl`. A payload without one routes only
- * when the server names a destination, since `rz-place`'s host default would otherwise
- * replace the whole app. An error response also routes only when the server names a
- * destination, since `rz-place` and `rz-deposit` are success-only output.
+ * Without a `triggerEl`, or on an error response, a payload routes only when the server
+ * names a destination. Otherwise `rz-place`'s host default would replace the whole app,
+ * and `rz-place` / `rz-deposit` describe success output only.
  */
 export function routePayload(
   app: RouseApp,
@@ -166,16 +164,9 @@ function depositJson(
 }
 
 /**
- * Resolves `rz-deposit` into store names for JSON payload routing via a fetch response
- * or an unnamed stream message.
- *
- * Whole stores only, comma separated. Without it, a payload deposits nothing, a store
- * script included: there's no fallback to the script's own store.
- *
- * - `data-rz-deposit="@cart"`
- * - `data-rz-deposit="@cart, @status"`
- *
- * @param overrideValue - Takes precedence over the attribute (a server `Rouse-Deposit` header).
+ * Resolves `rz-deposit` into whole-store names. `overrideValue` (a `Rouse-Deposit`
+ * header) wins over the attribute. Without either, a payload deposits nothing, even
+ * from a store script.
  */
 function readDeposit(el: Element, overrideValue?: string | null): string[] {
   const value = overrideValue || getDirectiveValue(el, 'deposit');

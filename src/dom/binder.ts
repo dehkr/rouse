@@ -21,18 +21,17 @@ import { parseDirectiveValue } from '../core/parser';
 import { EMPTY_SCOPE } from '../core/resolve';
 import type { BoundDirective, Scope, VoidFn } from '../types';
 
-/** Registry to track cleanup functions of globally mounted directives. */
+/** Tracks cleanups for globally mounted directives. */
 const globalBindings = new WeakMap<Element, VoidFn[]>();
-/** Registry mapping scope-bound elements to their scope root element. */
+/** Maps scope-bound elements to their owning scope root. */
 const scopeBindings = new WeakMap<Element, HTMLElement>();
-/** Registry of `rz-render` instance roots, mapped to the render context they bind against. */
+/** Maps `rz-render` instance roots to their render context. */
 const renderOwned = new WeakMap<Element, Scope>();
-/** Bound directives the binder scans for, and a selector matching any of them. */
 let boundDirectiveList: readonly BoundDirective[] = [];
 let boundSelector = '';
-/** Scope elements whose DOM is bound and whose `rz:scope:connect` has fired, mapped to their instance. */
+/** Maps awake scope elements (subtree bound, `connect` hook run) to their instance. */
 const awakeScopes = new WeakMap<Element, Scope>();
-/** App roots mapped to the app attached to each. */
+/** Maps app roots to their attached `RouseApp` instance. */
 const appInstances = new WeakMap<Element, RouseApp>();
 
 const APP_ROOT_ATTR = 'data-rouse-app';
@@ -70,8 +69,7 @@ export function getApp(el: Element, expected?: RouseApp): RouseApp | undefined {
 
   const found = appInstances.get(root);
 
-  // A nested app's elements should not be picked up if a parent app scans its
-  // subtree. That's the normal case, so it returns without a warning.
+  // Nested app elements are skipped silently when an outer app scans its subtree
   if (expected && found !== expected) {
     return undefined;
   }
@@ -80,24 +78,20 @@ export function getApp(el: Element, expected?: RouseApp): RouseApp | undefined {
 }
 
 /**
- * Resolves the nearest enclosing scope element for `el` within the given `app`. Scopes
- * outside `app.root` are ignored to prevent nested applications from resolving ancestor
- * scopes belonging to an outer app.
+ * Resolves the nearest enclosing scope element for `el` within `app`, ignoring scopes
+ * belonging to outer apps.
  */
 export function closestScope(el: Element, app: RouseApp): HTMLElement | null {
   const scopeEl = el.closest<HTMLElement>(SCOPE_SELECTOR);
   return scopeEl && app.root.contains(scopeEl) ? scopeEl : null;
 }
 
-/** Returns true if a scope element is currently connected. */
+/** Checks whether a scope element is awake. */
 export function isScopeAwake(el: Element): boolean {
   return awakeScopes.has(el);
 }
 
-/**
- * Sets the directives the binder scans for and binds. `app.ts` calls it once, at
- * module load.
- */
+/** Sets the bound directives to scan for (called once by `app.ts` at module load). */
 export function registerBoundDirectives(directives: readonly BoundDirective[]): void {
   boundDirectiveList = directives;
   boundSelector = directives
@@ -105,24 +99,19 @@ export function registerBoundDirectives(directives: readonly BoundDirective[]): 
     .join(', ');
 }
 
-/**
- * Marks an element as the root of an `rz-render` instance subtree.
- */
+/** Marks `el` as the root of an `rz-render` instance subtree. */
 export function markRenderOwned(el: Element, ctx: Scope): void {
   renderOwned.set(el, ctx);
 }
 
-/**
- * Releases an element when its `rz-render` instance is torn down.
- */
+/** Releases `el` when its `rz-render` instance tears down. */
 export function unmarkRenderOwned(el: Element): void {
   renderOwned.delete(el);
 }
 
 /**
- * Returns the state an element's paths resolve against: the nearest render instance's
- * context or awake scope, searching no higher than `root`. Returns `EMPTY_SCOPE` when
- * there is neither, or when the nearest scope hasn't woken.
+ * Resolves the state an element binds against (nearest render context or awake scope
+ * within `root`), returning `EMPTY_SCOPE` if none is awake.
  */
 export function resolveOwnerState(el: Element, root: Element): Scope {
   for (let node: Element | null = el; node; node = node.parentElement) {
@@ -141,21 +130,18 @@ export function resolveOwnerState(el: Element, root: Element): Scope {
   return EMPTY_SCOPE;
 }
 
-/**
- * Executes the attachment lifecycle for all bound directives on a specific element.
- */
+/** Attaches all bound directives on `el` and returns their cleanups. */
 export function bindDirectives(el: Element, scope: Scope, app: RouseApp): VoidFn[] {
   return boundDirectiveList.flatMap((directive) => {
     const value = getDirectiveValue(el, directive.slug);
 
-    // Strict check to allow empty/boolean directives
+    // An empty value is a valid bare directive
     if (value === null) {
       return [];
     }
 
     const parsed = parseDirectiveValue(value);
 
-    // Use the first value if a directive only accepts one
     if (directive.singleValue && parsed.length > 1) {
       if (__DEV__) {
         warn(
@@ -186,13 +172,11 @@ export function* boundElements(
   root: Element,
   options?: { acceptScopeRoot?: boolean },
 ): Generator<Element> {
-  // If root is itself a scope and the caller hasn't opted in,
-  // the entire subtree is scope-owned.
   if (!options?.acceptScopeRoot && root.matches(SCOPE_SELECTOR)) {
     return;
   }
 
-  // Render-owned subtrees are bound by `rz-render` itself, with item context
+  // Render-owned subtrees are bound by `rz-render` itself with item context
   if (renderOwned.has(root)) {
     return;
   }
@@ -223,21 +207,18 @@ export function* boundElements(
   }
 }
 
-/**
- * Attaches bound directives to an element outside of a scope.
- * Resolves reactive state against global stores rather than local variables.
- */
+/** Mounts bound directives globally on `el`, resolving state against stores. */
 export function mountGlobalBinding(el: Element, app: RouseApp): void {
   if (globalBindings.has(el)) {
     return;
   }
-  // Recorded even when empty, so a re-scan doesn't bind again and repeat warnings
+  // Recorded even when empty so re-scans don't rebind or repeat warnings
   globalBindings.set(el, bindDirectives(el, EMPTY_SCOPE, app));
 }
 
 /**
- * Traverses a removed DOM subtree and executes cleanup functions for
- * any globally mounted directives. `owns` limits it to the elements it accepts.
+ * Tears down globally mounted directives in `root`'s subtree (filtered by `owns` if
+ * provided).
  */
 export function teardownGlobalBindings(
   root: Element,
@@ -287,10 +268,7 @@ export function resolveRemovedOwner(el: Element): HTMLElement | 'global' | null 
   return null;
 }
 
-/**
- * Runs each cleanup, isolating failures so one throwing cleanup doesn't
- * abort the rest.
- */
+/** Runs each cleanup in `cleanups`, isolating errors so remaining cleanups still run. */
 export function runCleanups(el: Element, cleanups: VoidFn[]): void {
   for (const cleanup of cleanups) {
     try {
@@ -345,8 +323,7 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
     if (elementCleanups.has(el)) {
       return;
     }
-    // Recorded even when empty, as a global mount is, so a re-scan doesn't bind again
-    // and the removal path resolves the owner from any bound element
+    // Recorded even when empty so re-scans don't rebind and removals resolve the owner
     elementCleanups.set(el, bindDirectives(el, instance, app));
     scopeBindings.set(el, root);
   }
@@ -383,19 +360,16 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
     }
   }
 
-  // Initial scan
   scan(root);
 
   runHook(instance, 'connect', root);
 
-  // Marked before the dispatch: a `connect` handler that swaps in new DOM triggers a
-  // scan, and any `wake` directive inside it must resolve an already-awake scope.
+  // Mark before dispatch: an `rz:scope:connect` listener that swaps in DOM triggers a
+  // scan, and `rz-wake` inside it must find an awake scope
   awakeScopes.set(root, instance);
 
-  // The DOM is bound and the scope is fully active
   dispatchFrom(root, app.root, 'rz:scope:connect', { instance, host: root });
 
-  // Disconnects the entire scope
   function unbindDom() {
     for (const el of elementCleanups.keys()) {
       runCleanup(el);

@@ -6,16 +6,7 @@ import { isPlainObject } from '../core/serializable';
 
 const initialized = new WeakSet<HTMLScriptElement>();
 
-/**
- * Bootstraps a global reactive store from a `<script>` tag. Initializes the reactive
- * data registry and seeds the store's URL from the endpoint, if present.
- *
- * Push/pull triggers (`rz-push`, `rz-pull`) are wired separately, so the store doesn't
- * need to know about them.
- *
- * @example
- * <script data-rz-store="user: /api/user" type="application/json">
- */
+/** Bootstraps a global store (and optional sync URL) from a `<script data-rz-store>`. */
 function initialize(el: HTMLScriptElement, app: RouseApp) {
   if (initialized.has(el)) {
     return;
@@ -49,8 +40,7 @@ function initialize(el: HTMLScriptElement, app: RouseApp) {
     }
   }
 
-  // A store <script> with the same name that replaces its own <script> element
-  // re-declares the store. If it was declared elsewhere it's ignored.
+  // Only a replacement for the declaring `<script>` re-seeds an existing store
   app.stores._declare(el, storeName, state, url ? { url } : {});
 
   initialized.add(el);

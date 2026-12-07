@@ -28,7 +28,7 @@ export function isFieldContainer(
   return el instanceof HTMLFormElement || el instanceof HTMLFieldSetElement;
 }
 
-/** Returns true for a field a form submits as one of its fields. */
+/** Checks whether `el` is a submittable form field (excludes buttons). */
 function isSubmittable(el: Element): el is Field {
   return isField(el) && !BUTTON_TYPES.has(el.type);
 }
@@ -50,10 +50,9 @@ function readField(field: Field): FieldValue | null {
 }
 
 /**
- * Collects what a set of elements would submit, keyed by name. A form or fieldset
- * contributes its fields, and a field reached twice counts once. Only native field
- * values contribute. Form-associated custom elements, `dirname` values, and
- * `formdata` listener entries come only from `FormData` on a form.
+ * Collects native field values across `elements`, keyed by name (deduplicating fields).
+ * Form-associated custom elements, `dirname`, and `formdata` entries only apply to forms
+ * via `FormData`.
  */
 export function collectFields(elements: Iterable<Element>): FieldValues {
   const fields = new Set<Field>();
@@ -80,10 +79,9 @@ export function collectFields(elements: Iterable<Element>): FieldValues {
 }
 
 /**
- * Reads what a trigger submits on its own: a field's value, a fieldset's fields, or a
- * form's entries with its submitter's. Returns `null` for any other element, and for
- * a field that submits nothing. A nameless field is silent, since a field bound
- * through `rz-model` often has no name.
+ * Reads values a trigger submits on its own (field, fieldset, or form + submitter), or
+ * `null` for other elements and empty or nameless fields. A nameless field is silent,
+ * since `rz-model` fields often lack names.
  */
 export function readTriggerValues(
   el: Element,
@@ -116,9 +114,9 @@ function readForm(form: HTMLFormElement, submitter: HTMLElement | null): FieldVa
 }
 
 /**
- * Builds a form's `FormData` with its submitter. `FormData` throws for an element that
- * isn't one of the form's submit buttons, before any `formdata` listener runs. The
- * form is then sent without that element, with a dev warning.
+ * Builds `form`'s `FormData` with `submitter`. `FormData` throws for a submitter that
+ * isn't one of `form`'s submit buttons, before any `formdata` listener runs, so warn
+ * and build without it.
  */
 function formDataOf(form: HTMLFormElement, submitter: HTMLElement | null): FormData {
   if (!submitter) {
@@ -174,9 +172,8 @@ function withListShape(pairs: FieldValues, fields: Iterable<Field>): FieldValues
 }
 
 /**
- * Reads the value a field contributes to a submission, or `null` when it contributes
- * none. A field inside a disabled fieldset still reads `disabled` as false, so the
- * check is `:disabled`, which matches what the browser leaves out.
+ * Reads the value `field` contributes to submission, or `null` if none (uses
+ * `:disabled` to catch fields inside disabled fieldsets).
  */
 function submittedValue(field: Field): FieldValue | null {
   if (!field.name || field.matches(':disabled')) {

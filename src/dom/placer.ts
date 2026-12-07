@@ -14,12 +14,11 @@ import { getDirectiveValue, queryTargets } from '../core/elements';
 import { parseDirectiveValue } from '../core/parser';
 
 /**
- * Places `content` into `target`, backing `app.place()`. A selector resolves the way
- * `rz-place` resolves it. An unknown position warns and places nothing.
- * Never resolve against `document`: on a page with nested apps, the same selector would
- * match different elements here and in `rz-place`.
+ * Places `content` into `target`, backing `app.place()`. Returns `true` if at least
+ * one target received it. An unknown position warns and places nothing.
  *
- * @returns `true` if at least one target received the content.
+ * Resolve selectors within `app.root` like `rz-place`, never against `document`: with
+ * nested apps, the same selector would match different elements.
  */
 export function placeContent(
   app: RouseApp,
@@ -62,12 +61,12 @@ export function placeContent(
 }
 
 /**
- * Writes `content` at `position` relative to `target`, between a cancelable
- * `rz:dom:place:before` and `rz:dom:place`. Both fire from the parent for `outerHTML`
- * and `delete`, since the target itself is replaced or removed. Every placement goes
- * through here, routed or programmatic.
+ * Writes `content` at `position` relative to `target` between a cancelable
+ * `rz:dom:place:before` and `rz:dom:place`. Every placement, routed or programmatic,
+ * goes through here. Returns `false` if a listener canceled it.
  *
- * @returns `false` if a listener canceled the placement.
+ * Both events fire from the parent for `outerHTML` and `delete`, since the target is
+ * replaced or removed.
  */
 export function placeInto(
   target: Element,
@@ -119,22 +118,13 @@ export function placeInto(
 }
 
 /**
- * Resolves an `rz-place` value into DOM placement operations: selectors resolved to
- * elements, each with its position.
+ * Resolves `rz-place` into placement operations. `overrideValue` (a `Rouse-Place`
+ * header) wins over the attribute.
  *
- * Store targets moved to `rz-deposit`. Multi-target updates are still supported.
- * Commas separate pairs, not selectors, so a selector list sharing one position must
- * be quoted. An empty value defaults to one placement into the host element, and
- * `null` places nothing while the payload's events still fire.
- *
- * - `data-rz-place="afterbegin: #output"`
- * - `data-rz-place="#output"`
- * - `data-rz-place="outerHTML"`
- * - `data-rz-place="beforeend: '#log, #status'"`
- * - `data-rz-place="beforeend: #log, afterbegin: #status"`
- * - `data-rz-place="null"`
- *
- * @param overrideValue - Takes precedence over the element's `rz-place` attribute (a server `Rouse-Place` header).
+ * - An empty value places into the host element.
+ * - `null` places nothing, but the payload's events still fire.
+ * - Commas separate pairs, not selectors: quote a selector list that shares one
+ *   position (`beforeend: '#log, #status'`).
  */
 export function readPlace(el: Element, appRoot: Element, overrideValue?: string | null) {
   const value = overrideValue || getDirectiveValue(el, 'place');

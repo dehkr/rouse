@@ -7,10 +7,7 @@ import { dispatchTrigger } from '../dom/events';
 import { getModelableValue, setModelableValue } from '../dom/updater';
 import type { BindableValue, BoundDirective, Scope, TriggerDef, VoidFn } from '../types';
 
-/**
- * Returns the default trigger for a given element. Custom elements and
- * anything without a known default return `null`.
- */
+/** Returns the default trigger for `el`, or `null` for elements without one. */
 function modelDefaultTrigger(el: Element): TriggerDef | null {
   const def = (event: string) => ({ event, options: {} });
 
@@ -28,10 +25,8 @@ function modelDefaultTrigger(el: Element): TriggerDef | null {
 }
 
 /**
- * Wires two-way binding on an editable element: an effect writes resolved state
- * into the element, and each trigger writes the element's value back. A bare
- * subject (no `trigger: subject` pair) uses `modelDefaultTrigger`, and binds
- * nothing when the element has no default.
+ * Wires two-way binding on an editable element, falling back to `modelDefaultTrigger`
+ * for bare subjects, and binds nothing for an element without a default.
  */
 function bind(
   el: Element,

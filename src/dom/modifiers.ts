@@ -27,9 +27,8 @@ const SYS_MODIFIERS = Object.keys(sysModifierMap) as SystemModifierKey[];
 const SYS_MODIFIER_FLAGS = Object.values(sysModifierMap);
 
 /**
- * Normalizes the `key` option into lowercased `KeyboardEvent.key` values. The
- * parser already lowercases what it parses; this covers the programmatic surface,
- * where keys keep their real casing (`{ key: 'ArrowUp' }`).
+ * Normalizes `key` to lowercase `KeyboardEvent.key` values (handles programmatic callers
+ * passing original casing like `{ key: 'ArrowUp' }`).
  */
 function expectedKeys(key: TriggerModifiers['key']): string[] {
   if (key === undefined) {
@@ -38,9 +37,7 @@ function expectedKeys(key: TriggerModifiers['key']): string[] {
   return (Array.isArray(key) ? key : [key]).map((k) => k.toLowerCase());
 }
 
-/**
- * Resolves the target of the event listener.
- */
+/** Resolves the `EventTarget` to attach a trigger's listener to. */
 export function resolveListenerTarget(
   el: Element,
   options: TriggerModifiers,
@@ -56,7 +53,6 @@ export function resolveListenerTarget(
     return app.root;
   }
 
-  // To detect outside clicks, listen on the document
   if (options.outside) {
     return document;
   }
@@ -65,13 +61,11 @@ export function resolveListenerTarget(
 }
 
 /**
- * Compiles a listener's modifiers into a per-event check that applies the event
- * filters and the native-API modifiers (`prevent`, `stop`, `stopImmediate`). The check
- * returns `true` if the handler should run. Values derived from `options` are computed
- * once per listener, not per event.
+ * Compiles trigger modifiers into a per-event predicate that filters events and applies
+ * `prevent`, `stop`, and `stopImmediate` before the handler runs.
  *
- * By default, modifiers are matched exactly (e.g., `key-[enter]` fires only on bare
- * Enter, not Shift+Enter). Use `loose` to allow extra modifiers.
+ * Modifiers match exactly by default (`key-[enter]` skips Shift+Enter); `loose` allows
+ * extra modifiers. Option-derived values are computed once per listener.
  */
 export function compileModifiers(
   el: Element,
@@ -157,7 +151,6 @@ export function compileModifiers(
       }
     }
 
-    // Native API
     if (options.prevent) {
       e.preventDefault();
     }

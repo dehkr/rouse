@@ -5,10 +5,7 @@ import { dispatchTrigger } from '../dom/events';
 import { runFetch } from '../net/fetch-engine';
 import type { StandaloneDirective, TriggerSubjectPair, VoidFn } from '../types';
 
-/**
- * Returns the URL value if it exists from an anchor element's `href` or
- * a form element's `action` attribute.
- */
+/** Returns the URL from an anchor's `href` or a form's `action`, or `''`. */
 function nativeUrl(el: Element): string {
   if (el instanceof HTMLAnchorElement) {
     return el.getAttribute('href') ?? '';
@@ -27,8 +24,8 @@ function warnMissingUrl(el: Element) {
 }
 
 /**
- * Binds each `[trigger]: [[METHOD] URL]` pair to a fetch. Resolves the URL once
- * and shares it across the element's triggers. Returns the pairs' cleanups.
+ * Binds `[trigger]: [[METHOD] URL]` pairs to fetch requests, sharing the resolved URL
+ * across triggers and returning their cleanups.
  */
 function bindFetchPairs(
   el: Element,
@@ -37,21 +34,17 @@ function bindFetchPairs(
 ): VoidFn[] {
   const elementUrl = nativeUrl(el);
 
-  // A form without a URL at init can still get one at submit time from the
-  // submitter's `formaction`, so bind anyway and validate on dispatch.
+  // Forms without a URL at mount can still receive one from a submitter's `formaction`
   const deferUrl = el instanceof HTMLFormElement;
 
-  // The URL is shared by every trigger, so resolve and validate it once
   let warnedMissingUrl = false;
 
   return pairs.flatMap(({ trigger, subject }) => {
     const parsed = subject ? parseFetchSubject(subject) : {};
 
-    // URL value from `rz-fetch` takes precedence
     const url = parsed.url || elementUrl;
 
-    // If the URL is missing, it could mean there isn't one configured,
-    // or that it's in the wrong position (missing trigger).
+    // Missing URL means either none is configured or a leading trigger was omitted
     if (!url && !deferUrl) {
       if (__DEV__ && !warnedMissingUrl) {
         warnMissingUrl(el);
