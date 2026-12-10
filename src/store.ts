@@ -8,6 +8,7 @@
  * same write would make sync recompute dirty status twice. Every `rz:store:patch:*`
  * dispatch goes through `_dispatchPatchEvent`.
  */
+
 import {
   type PersistOptions,
   resolvePersist,
@@ -29,7 +30,7 @@ export type EditListener = (roots: ReadonlySet<string>) => void;
 
 /**
  * Options added to `app.store()` by plugins. Empty by default, so plugin options like
- * `url` are type errors unless the plugin is installed.
+ * `url` are type errors until the plugin is imported.
  */
 export interface StoreOptions {}
 
@@ -46,8 +47,8 @@ export interface StoreEntry {
   name: string;
   data: any;
   /**
-   * The `<script data-rz-store>` that declared the store. Kept after removal to
-   * distinguish a replacement from a duplicate.
+   * The `<script data-rz-store>` that declared the store. Kept after the script leaves the
+   * page, to tell a replacement from a duplicate.
    */
   el?: Element;
   listeners?: Set<EditListener>;
@@ -87,7 +88,7 @@ export interface StoreHooks {
   deposited(entry: StoreEntry, received: object, applied: object): void;
   /** Runs before edit listeners after a batch of user edits touches `roots`. */
   edited(entry: StoreEntry, roots: ReadonlySet<string>): void;
-  /** Runs after the store is removed. */
+  /** Runs as the store is removed, while it's still registered. */
   removed(entry: StoreEntry): void;
 }
 
@@ -246,7 +247,8 @@ export class StoreManager {
       this.#pendingFlush.clear();
 
       for (const pending of flushing) {
-        // Cleared before notifying so writes inside listeners start a fresh batch
+        // Cleared before notifying so writes inside listeners start a fresh batch. A store
+        // queued again by another store's listener can arrive with nothing touched.
         const touched = pending.touched ?? new Set<string>();
         pending.touched = undefined;
 
@@ -365,8 +367,8 @@ export class StoreManager {
       return;
     }
 
-    // Reconnecting the same element re-seeds it; a conflicting declaration warns instead
-    // of throwing so one bad partial doesn't abort the observer's scan.
+    // A script re-seeds its store when it reconnects or replaces a detached one. A second
+    // owner warns where `app.store()` throws, so one bad partial can't abort the scan.
     if (!entry.el || (entry.el !== el && entry.el.isConnected)) {
       if (__DEV__) {
         warn(
@@ -441,7 +443,7 @@ export class StoreManager {
     const { data, name } = entry;
     const response = options?.response;
     const operation = options?.operation ?? 'fetch';
-    // Clone before dispatch in case listeners mutate `payload` in place (only needed when `deposited` is set)
+    // Only the `deposited` hook needs the copy, taken before listeners can mutate `payload`
     const received = this._hooks.deposited ? clone(payload) : payload;
 
     const beforeEvent = this._dispatchPatchEvent(
@@ -497,7 +499,7 @@ export class StoreManager {
       return;
     }
 
-    // A running flush has its own copy of the queue, so listeners can also be cleared
+    // A running flush may still hold this entry, so clear its listeners too
     this._hooks.removed?.(entry);
     entry.stopSaving?.();
     entry.listeners = undefined;
@@ -505,9 +507,9 @@ export class StoreManager {
     this.#pendingFlush.delete(entry);
     this.#stores.delete(entry.name);
 
-    // Intentionally left in place: nested objects moved elsewhere keep their trackers,
-    // existing `edit` triggers stay unbound to future stores with this name, and
-    // removals during `:before` still finish applying.
+    // Known limits: an object moved from this store into another keeps this store's
+    // tracker, an `edit` trigger bound now never fires for a new store of this name, and
+    // removing from the store's own `:before` listener still applies that response.
   }
 
   /**

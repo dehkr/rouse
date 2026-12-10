@@ -12,6 +12,7 @@
  * `core` is one object shared by every app, so a plugin may keep it in module state.
  * Anything per app, such as the app's own tables, is reached through `app`.
  */
+
 import type { RouseApp } from './app';
 import { SYNC_METHODS } from './core/constants';
 import { fail } from './core/diagnostics';
@@ -33,7 +34,7 @@ import { batch, reactive } from './reactivity/reactive';
 
 export type { PluginName };
 
-/** Core functions a plugin uses. The same object for every app. */
+/** Core functions and constants a plugin uses. The same object for every app. */
 export interface CoreApi {
   batch: typeof batch;
   clone: typeof clone;
@@ -59,7 +60,7 @@ export interface CoreApi {
   setNestedVal: typeof setNestedVal;
 }
 
-/** Arguments passed to a plugin's `install()` hook. */
+/** What core passes to a plugin's `install()`. */
 export interface PluginApi {
   app: RouseApp;
   core: CoreApi;
@@ -102,8 +103,8 @@ const core: CoreApi = {
 };
 
 /**
- * Validates `plugins` and deduplicates by name. Throws on version mismatch before
- * installation or claiming the root.
+ * Validates `plugins` and drops repeated names. Throws on a version mismatch, before
+ * anything is installed or the root is claimed.
  */
 export function resolvePlugins(plugins: readonly RousePlugin[] = []): RousePlugin[] {
   const byName = new Map<PluginName, RousePlugin>();

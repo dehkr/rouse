@@ -11,6 +11,7 @@
  * finished, and an interceptor registered after the first scan would miss requests
  * that scan fires, such as `data-rz-fetch="ready"`.
  */
+
 import { BOUND_DIRECTIVES, STANDALONE_DIRECTIVES } from './directives';
 import {
   appAt,
@@ -61,29 +62,17 @@ import { StoreManager, type StoreOptions } from './store';
 export interface RouseConfig {
   /** Element or selector where the app mounts. Defaults to `document.documentElement`. */
   root?: string | HTMLElement;
-  /**
-   * Prepended to relative URLs in `rz-fetch`, `app.fetch()`, and the `sync` and `sse`
-   * plugins.
-   */
+  /** Prepended to relative URLs in `rz-fetch`, `app.fetch()`, and `sync`/`sse` plugins. */
   baseUrl?: string;
-  /**
-   * Default headers applied to every request. Merged with per-request and
-   * directive-level headers; a `null` value removes the header.
-   */
+  /** Default headers for every request. A `null` value removes the header. */
   headers?: Record<string, string | null>;
   /** Credentials mode for every request. Defaults to `'same-origin'`. */
   credentials?: RequestCredentials;
-  /**
-   * Abort every request after this many milliseconds. A per-request `timeout` overrides
-   * it; `0` (the default) means no deadline.
-   */
+  /** Default request timeout in milliseconds. `0` (the default) means no timeout. */
   timeout?: number;
   /** Default scope activation strategy. Overridden by `rz-wake`. */
   wake?: string;
-  /**
-   * Optional plugins to install when the app is created (such as `sync` from `rousejs/sync`).
-   * Throws if a plugin's version doesn't match core.
-   */
+  /** Plugins to install when the app is created. Throws if a plugin's version doesn't match core. */
   plugins?: readonly RousePlugin[];
 }
 
@@ -92,8 +81,6 @@ export interface RouseConfig {
  * `root` is the resolved element, the same one `app.root` returns.
  */
 interface ResolvedConfig {
-  // Every `RouseConfig` key has a field here, so `app.config` lists every option.
-  // Keep `root` even though `app.root` returns the same element.
   root: HTMLElement;
   baseUrl: string;
   headers: Record<string, string | null>;
@@ -107,7 +94,7 @@ interface ResolvedConfig {
 
 let bannerLogged = false;
 
-/** One-time dev-build notice. Message and latch are both stripped from the min build. */
+/** Logs a one-time dev-build notice. Stripped from the minified build. */
 function logBuildBanner() {
   if (bannerLogged) {
     return;
@@ -119,19 +106,12 @@ function logBuildBanner() {
 registerBoundDirectives(BOUND_DIRECTIVES);
 
 /**
- * A Rouse application instance. Holds the root element, the stores, the
- * registered scopes, the network interceptors, and the `fetch` and `on` helpers.
+ * A Rouse application instance. It holds the root element, stores, registered scopes,
+ * network interceptors, and the `fetch` and `on` helpers.
  *
- * Creating an app touches the DOM only to claim the root; no directives are read
- * until `start()`, so stores and scopes can be registered in any order first.
- * A root hosts one app at a time, and the constructor throws rather than attach
- * a second.
- *
- * @example
- * const app = rouse({ root: '#app', baseUrl: '/api' });
- * app.store('cart', { items: [] });
- * app.scope('counter', counter);
- * app.start();
+ * Creating an app touches the DOM only to claim the root. No directives are read
+ * until `start()`, so stores and scopes can be registered in any order first. A root
+ * hosts one app at a time, and the constructor throws rather than attach a second.
  */
 export class RouseApp {
   public readonly root: HTMLElement;
@@ -268,20 +248,21 @@ export class RouseApp {
 
     this.fetch = this.#fetch.bind(this);
 
-    // Created before start() so app.on() can bind early; aborted in destroy().
+    // Created before `start()` so `app.on()` can bind early; aborted in `destroy()`.
     this.#abortController = new AbortController();
 
     this.on = (...args: any[]): VoidFn => {
-      // When target is omitted, `args[0]` is a string or plain-object trigger descriptor.
-      // Checking `isPlainObject` keeps a missed `querySelector` null hitting the TypeError below.
+      // With no target, `args[0]` is a string or plain-object trigger descriptor. The
+      // `isPlainObject` check lets a null from a missed `querySelector` reach the
+      // TypeError below.
       const implied = typeof args[0] === 'string' || isPlainObject(args[0]);
       const target = implied ? this.root : args[0];
       const event = implied ? args[0] : args[1];
       const callback = implied ? args[1] : args[2];
       const options: ListenerOptions = (implied ? args[2] : args[3]) ?? {};
 
-      // Duck-typed because `instanceof EventTarget` rejects cross-realm windows, and
-      // checking early avoids an internal TypeError on `querySelector` null.
+      // Duck-typed, since `instanceof EventTarget` rejects cross-frame windows.
+      // Checked here to give a bad target a clear message.
       if (typeof target?.addEventListener !== 'function') {
         fail('app.on: target must be an EventTarget.', TypeError);
       }
@@ -298,8 +279,8 @@ export class RouseApp {
   /**
    * Registers a scope setup function by name for `data-rz-scope`.
    *
-   * Elements are wired as scanned, so names not registered before `start()` are
-   * skipped with a warning rather than picked up later.
+   * An element is wired when it's scanned. One scanned before its name is registered
+   * is skipped with a warning and not picked up later.
    *
    * @param name - Unique name, referenced by `rz-scope`.
    * @param setup - The setup function.
@@ -323,13 +304,12 @@ export class RouseApp {
    * Creates a reactive store and returns its data proxy.
    *
    * A store is one flat object. Data, getters, and methods live side by side.
-   * Getters are cached as computeds bound to the proxy and must stay pure. Work
+   * Getters are cached computed values bound to the proxy and must stay pure. Work
    * that needs cleanup belongs in a scope instead. Snapshots and incoming data touch
    * only plain, JSON-serializable data, never methods or getters.
    *
-   * **Sync:** with the `sync` plugin installed, `config` also takes the store's
-   * endpoint (`url`) and request options, and the store syncs with that endpoint as a
-   * whole.
+   * **Sync:** with the `sync` plugin installed, `config` also takes the store's endpoint
+   * (`url`) and request options, and the store syncs with that endpoint as a whole.
    *
    * **Persistence:** pass `persist` and `persistKey` to keep the data in the browser
    * across page loads.
@@ -344,8 +324,7 @@ export class RouseApp {
    *   verbatim as the storage key. The `sync` plugin adds `url` and request options.
    * @returns The store's reactive proxy.
    * @throws If a store of this name already exists, or if `persist` is not `'local'` or
-   *   `'session'` with a `persistKey`. With sync, also if `persist` is combined with
-   *   `url`.
+   *   `'session'` with a `persistKey`. With sync, also if `persist` is combined with `url`.
    *
    * @example
    * const cart = app.store('cart', {
@@ -359,13 +338,6 @@ export class RouseApp {
    * });
    *
    * cart.items.push(item);
-   *
-   * @example
-   * app.store('prefs', { theme: 'light' }, { persist: 'local', persistKey: 'prefs' });
-   *
-   * @example
-   * // With the sync plugin: rouse({ plugins: [sync] })
-   * app.store('user', { name: '' }, { url: '/api/user' });
    */
   store<T extends object>(name: string, data: T, config?: StoreOptions & PersistOptions) {
     return this.stores._create<T>(name, data, config);
@@ -377,9 +349,11 @@ export class RouseApp {
    *
    * Position defaults to `'innerHTML'`. `'outerHTML'` replaces the target, `'delete'`
    * removes it (pass `''` as content), and positions like `'beforeend'` insert relative
-   * to it. Each placement fires `rz:dom:place:before` (cancelable, mutable) and `rz:dom:place`.
+   * to it. Each placement fires `rz:dom:place:before` (cancelable, mutable) and
+   * `rz:dom:place`.
    *
-   * @returns `true` if at least one element was updated, `false` if nothing matched or every placement was canceled.
+   * @returns `true` if at least one element was updated, `false` if nothing matched or
+   *   every placement was canceled.
    *
    * @example
    * app.place('#feed', html, { position: 'beforeend' });
@@ -397,8 +371,9 @@ export class RouseApp {
    * Request interceptors can mutate `config` in place or return fields to merge
    * (omitted fields are kept; set a field to `undefined` to remove it).
    *
-   * Error interceptors can retry by returning `request.resend()` from the third argument;
-   * `request.signal` aborts if the request is canceled so backoff delays can stop early.
+   * Error interceptors receive a `request` object as their third argument, and can retry
+   * by returning `request.resend()`. `request.signal` aborts if the request is canceled,
+   * which lets backoff delays stop early.
    *
    * @returns A teardown closure that unregisters the interceptor.
    *
@@ -471,7 +446,8 @@ export class RouseApp {
    * starts observing DOM mutations.
    *
    * Fires `rz:app:start` before scanning, and `rz:app:ready` on the next animation frame
-   * once `isReady` is true. Subsequent calls or calls after `destroy()` warn and do nothing.
+   * once `isReady` is true. Subsequent calls or calls after `destroy()` warn and do
+   * nothing.
    *
    * @example
    * document.addEventListener('DOMContentLoaded', () => app.start());
