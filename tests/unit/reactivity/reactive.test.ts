@@ -230,6 +230,31 @@ describe('arrays', () => {
     expect(runs).toHaveBeenCalledTimes(2);
   });
 
+  it.each<[string, (list: Array<{ n: number }>) => unknown]>([
+    ['toSorted', (list) => list.toSorted((a, b) => a.n - b.n)],
+    ['reduce', (list) => list.reduce((a, b) => (a.n > b.n ? a : b))],
+    ['reduceRight', (list) => list.reduceRight((a, b) => (a.n > b.n ? a : b))],
+  ])('re-runs an effect calling %s on an edit to any item', (_, read) => {
+    for (const index of [0, 1, 2]) {
+      const list = reactive([{ n: 1 }, { n: 5 }, { n: 3 }]);
+      const runs = track(() => read(list));
+      list[index]!.n += 10;
+      expect(runs, `item ${index}`).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('passes the reduce initial value to the callback unproxied', () => {
+    const initial = { total: 0 };
+    const list = reactive([{ n: 1 }]);
+    const seen: unknown[] = [];
+    list.reduce((acc, item) => {
+      seen.push(acc);
+      acc.total += item.n;
+      return acc;
+    }, initial);
+    expect(seen[0]).toBe(initial);
+  });
+
   it('wraps the items of a new array a producer returns', () => {
     const list = reactive([{ x: 1 }]);
     const [first] = list.filter(() => true);

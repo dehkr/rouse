@@ -32,12 +32,24 @@ function runOnRaw(proxy: any[], method: string, args: any[], wrapResult = false)
       return arg;
     }
 
-    // Pass the accumulator through as is. It's the caller's value, except on a first call
-    // without an initial value, where it's the raw first item.
-    return isReduce
-      ? (acc: any, item: any, index: number) =>
-          arg.call(thisArg, acc, reactive(item), index, proxy)
-      : (item: any, index: number) => arg.call(thisArg, reactive(item), index, proxy);
+    if (method === 'toSorted') {
+      return (a: any, b: any) => arg(reactive(a), reactive(b));
+    }
+
+    if (isReduce) {
+      // Without an initial value, the first accumulator is an array item and must be
+      // proxied. Every later accumulator, like an initial value, belongs to the caller.
+      let accIsItem = args.length < 2;
+      return (acc: any, item: any, index: number) => {
+        if (accIsItem) {
+          accIsItem = false;
+          acc = reactive(acc);
+        }
+        return arg.call(thisArg, acc, reactive(item), index, proxy);
+      };
+    }
+
+    return (item: any, index: number) => arg.call(thisArg, reactive(item), index, proxy);
   });
 
   const result = raw[method](...wrappedArgs);
@@ -144,8 +156,6 @@ const PRODUCERS = [
   'with',
 ] as const;
 
-// A `toSorted` comparator is wrapped like an iteration callback, which makes only its first
-// argument reactive. `sort`'s comparator gets both raw.
 for (const key of PRODUCERS) {
   methodIntercepts[key] = function (this: any[], ...args: any[]) {
     return runOnRaw(this, key, args, true);
