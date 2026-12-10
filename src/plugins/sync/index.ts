@@ -44,19 +44,14 @@ declare module 'rousejs' {
      */
     config(storeName: string | null | undefined, config: Partial<SyncPolicy>): void;
     /**
-     * Sends the store's data to the server.
+     * Sends the whole store to its endpoint as a `PATCH`.
      *
-     * If a request is already in flight, the push waits for it. Once that request
-     * succeeds, the push is sent if the data still differs from what the server holds.
-     * The promise resolves when the push's request finishes, or, if it waited, once the
-     * store has nothing in flight and nothing left to send. It never rejects: read
-     * `status(name).error` to see whether a push failed.
+     * A push made during another request waits, then sends if that request succeeds and
+     * unsaved changes remain. The promise never rejects, so check `status(name).error`.
+     * `options` override the store's config for this push. Requires the `sync` plugin.
      *
-     * Options apply to this push only and override the store's config, for example
-     * `push('user', { indicator: '#save', timeout: 5000 })`. A push is always a `PATCH`
-     * carrying the whole store, so there is no `method` or `body` option.
-     *
-     * Requires the `sync` plugin.
+     * @example
+     * await app.stores.push('user', { indicator: '#save' });
      */
     push(storeName: string | null | undefined, options?: SyncRequest): Promise<void>;
     /**

@@ -27,14 +27,14 @@ export interface StoreStatus {
   dirtyRoots: Record<string, true>;
 }
 
+// No `indicator`: it belongs to the trigger. A store has many triggers, and a store-level
+// indicator would silently override each one's `rz-indicator`.
+
 /**
- * A store's standing sync policy, applied to every push and pull. A store script seeds
- * it when it declares the store. A re-declared script replaces `url`, `headers`, and
- * every option `rz-request` can set.
+ * A store's sync options, applied to every push and pull.
  *
- * There is no `indicator`: it belongs to the trigger, not the store. A store has many
- * triggers, and a store-level indicator would silently override each one's
- * `rz-indicator`.
+ * A re-declared store script replaces `url`, `headers`, and every option `rz-request`
+ * can set.
  */
 export interface SyncPolicy extends Omit<SyncRequest, 'url' | 'indicator'> {
   /** Endpoint for push and pull. */

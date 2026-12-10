@@ -297,7 +297,7 @@ const text = batch(() => {
 ```
 
 - Writing the value a signal or key already holds triggers nothing.
-- Writes are synchronous: the DOM reflects state right after a write, so a handler can write and then query an element `rz-render` just added. Inside `batch(fn)`, the DOM updates when the outermost `batch()` returns. Store operations (sync responses, deposits, `update()`, `revert()`) each update bindings once.
+- Writes are synchronous: the DOM reflects state right after a write, so a handler can write and then query an element `rz-render` just added. Inside `batch(fn)`, the DOM updates when the outermost `batch()` returns. Store operations (sync responses, deposits, `update()`, `revert()`) each update bindings once. If `fn` throws, effects still run for the earlier writes, and the error propagates.
 - `reactive()` proxies plain objects and arrays only. `Map`, `Set`, `Date`, and class instances are returned unproxied, and changes inside them update nothing.
 - Nested objects become reactive on first read. `reactive(x)` always returns the same proxy, and passing a proxy returns it unchanged.
 - Getters on a reactive object are cached computeds, as in stores. Keep them pure.
@@ -488,6 +488,7 @@ The `url`, `app.stores.push()`, and the `edit`-to-push pattern need the sync plu
 
 - `app.store(name, data, config?)` takes the endpoint as `config.url`, plus request options (`headers`, `timeout`, `credentials`, …), with the sync plugin. It returns the store itself, the same object `app.stores.get(name)` returns.
 - `config` takes `persist` and `persistKey` to keep the store in Web Storage; see [Persistence](#persistence). `remove()` and `destroy()` stop saving and leave the saved entry. `<script data-rz-store>` can't persist.
+- Server responses and deposits update data fields only. Getters and methods stay as defined.
 - A persisted store has no standing endpoint: with sync, `persist` with `url` throws, in `app.store()` and `app.stores.config()`. A one-off push or pull with its own URL (`app.stores.pull('prefs', { url: '/api/prefs' })`) still runs, applies its response like a deposit, and saves the result.
 
 ### Store sync
@@ -498,7 +499,7 @@ Requires the sync plugin. A store with an endpoint syncs whole. Push (`rz-push`,
 - Server responses are applied as JSON Merge Patch (RFC 7396): absent keys stay, objects merge, arrays and primitives replace, `null` deletes the key.
 - A pull never overwrites a top-level key with unsaved edits. The key keeps its local value and reads dirty, and the server's value becomes its `revert()` target. To let the server win, call `app.stores.revert(name, key)` from an `rz:store:patch` listener. A rewrite of that key in `rz:store:patch:before` has no effect.
 - An `rz:store:patch:before` listener's rewrite applies to the store only. A key the listener rewrites or removes reads dirty while the store's value differs from what the server sent, and the next push sends the store's value.
-- A push in progress holds later pushes and sends one follow-up when it succeeds. A failed push changes no data: the store stays dirty and `status.error` is set. Roll back yourself: `app.on('rz:push:error', () => app.stores.revert('cart'))`.
+- A push in progress holds later pushes and sends one follow-up when it succeeds. A failed push changes no data: the store stays dirty and `status.error` is set. Roll back yourself: `app.on('rz:push:error', () => app.stores.revert('cart'))`. A held push's promise resolves once the store has nothing in flight and nothing left to send.
 
 ### Store status
 
@@ -1213,7 +1214,7 @@ The development build warns about most authoring mistakes. These fail without an
 - **A removed element doesn't hear its own teardown.** Removing an element fires its remaining events (`rz:scope:disconnect`, the teardown `rz:sse:close`, an in-flight request's terminal events) from `app.root`. A listener on the element or a removed ancestor misses them. Use `app.on` and match `e.detail.host` or `e.detail.config.triggerEl`. Inside a scope, clean up with `term` instead.
 - **A removed trigger's response still lands.** Removing a trigger doesn't cancel its request, so a slow response can overwrite newer content in a shared target. Give competing triggers a shared `rz-request="abort-key: …"`.
 - **Plugin markup needs its plugin.** Without `sync` or `sse` installed in that app, `rz-push`, `rz-pull`, `@store::status`, a store endpoint, `rz-sse`, and `sse-[name]` do nothing. The production build doesn't warn.
-- **Register before scanning.** A store registered after the markup reading it was scanned stays `undefined` in those bindings for good.
+- **Register before scanning.** Register scopes and stores before the markup that names them is scanned. Registering a scope later doesn't attach it to elements already skipped, and a store registered later stays `undefined` in those bindings for good.
 - **Stream events stay local.** `sse-[name]` hears only its own element's stream and descendants. A listener beside the stream needs `sse-[name]|root`.
 - **Some events fire off the element.** `visibilitychange` fires on `document`, on both show and hide: use `page-visible` or `page-hidden`. `load|window` never fires if the app starts after load; use `ready`.
 - **Network directives don't wait for a lazy scope.** `rz-fetch`, `rz-pull`, `rz-push`, and `rz-sse` inside a scope with `rz-wake` start at page load. Use the `wake` trigger: `data-rz-sse="wake: /events"`.

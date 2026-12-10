@@ -27,7 +27,7 @@ type Cleanup = () => void;
 
 /** Options for the two-argument form of `effect()`. */
 export interface EffectOptions {
-  /** Skip the first `apply`. The first call then receives the first changed value. */
+  /** Skip the first `apply`. The next call gets the initial value as `prev`. */
   defer?: boolean;
 }
 
@@ -88,38 +88,16 @@ function runOwned(fn: () => unknown): Cleanup {
  */
 export function effect(fn: () => unknown): () => void;
 /**
- * Runs `apply` with the value `compute` returns, and again whenever that value
- * changes. Changes are detected with `!==`.
+ * Runs `apply` now, and again whenever the value `compute` returns changes.
  *
- * - **Tracking:** only reads inside `compute` trigger a re-run. Reads inside `apply`
- *   are never tracked.
- * - **First run:** `apply` runs immediately, with `prev` set to `undefined`. With
- *   `defer: true`, it first runs on the first change, with `prev` set to the initial
- *   value.
- * - **Stopping:** `apply` receives `stop`, which ends the effect from any run,
- *   including the first.
- * - **Cleanup:** if `apply` returns a function, it runs before the next `apply` and
- *   when the effect stops. Any other return value is ignored.
- * - **Nested effects:** an effect created inside `apply` stops before the next `apply`
- *   and when this effect stops.
- *
- * Stops with the scope when called during setup or `connect()`, and with the outer effect
- * when created inside one. Otherwise it runs until the returned function is called.
- *
- * @param compute - Reads the state to follow and returns a value. Must `return`.
- *   A signal works as is.
- * @param apply - Acts on the new value. Receives the previous value and `stop`.
- * @param options - `defer` skips the first `apply`.
- * @returns A function that stops the effect.
+ * Only reads inside `compute` are tracked, and a mutated array or object doesn't
+ * count as a change. A function `apply` returns runs as cleanup. Created in a handler
+ * or after an `await`, the effect runs until you call the returned function.
  *
  * @example
  * effect(
  *   () => state.query,
- *   (query) => {
- *     const url = new URL(location.href);
- *     url.searchParams.set('q', query);
- *     history.replaceState(null, '', url);
- *   },
+ *   (query) => { document.title = query; },
  * );
  */
 export function effect<T>(

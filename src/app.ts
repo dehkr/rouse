@@ -59,6 +59,7 @@ import { installPlugins, type RousePlugin, resolvePlugins } from './plugin-api';
 import type { PersistOptions } from './reactivity/persist';
 import { StoreManager, type StoreOptions } from './store';
 
+/** Options for `rouse()`. */
 export interface RouseConfig {
   /** Element or selector where the app mounts. Defaults to `document.documentElement`. */
   root?: string | HTMLElement;
@@ -114,8 +115,11 @@ registerBoundDirectives(BOUND_DIRECTIVES);
  * hosts one app at a time, and the constructor throws rather than attach a second.
  */
 export class RouseApp {
+  /** The element the app owns. `app.on` listens on it by default. */
   public readonly root: HTMLElement;
+  /** The options passed to `rouse()`, with defaults filled in. */
   public readonly config: Readonly<ResolvedConfig>;
+  /** The app's stores, accessed and managed by name. */
   public stores: StoreManager;
   /** @internal */
   public _registry: ScopeRegistry;
@@ -125,6 +129,7 @@ export class RouseApp {
    * @internal
    */
   public readonly _wakeTriggers: TriggerDef[];
+  /** `true` once `rz:app:ready` has fired. */
   public isReady: boolean;
 
   /**
@@ -301,42 +306,18 @@ export class RouseApp {
   }
 
   /**
-   * Creates a reactive store and returns its data proxy.
+   * Creates a named store, shared across the app, and returns its reactive data.
    *
-   * A store is one flat object. Data, getters, and methods live side by side.
-   * Getters are cached computed values bound to the proxy and must stay pure. Work
-   * that needs cleanup belongs in a scope instead. Snapshots and incoming data touch
-   * only plain, JSON-serializable data, never methods or getters.
+   * Read it as `@name` in directives. Getters are cached, so keep them pure. With the
+   * `sync` plugin, `config.url` sets the endpoint for push and pull.
    *
-   * **Sync:** with the `sync` plugin installed, `config` also takes the store's endpoint
-   * (`url`) and request options, and the store syncs with that endpoint as a whole.
-   *
-   * **Persistence:** pass `persist` and `persistKey` to keep the data in the browser
-   * across page loads.
-   * - The saved copy is restored on creation.
-   * - Every change saves the data fields as JSON.
-   * - Saving stops on `stores.remove()` and `destroy()`. The saved copy stays in storage.
-   *
-   * @template T - Shape of the store's data, getters, and methods.
-   * @param name - Unique name. Referenced as `@name` in directives.
-   * @param data - Initial state, made reactive.
-   * @param config - `persist` (`'local'` or `'session'`) with a `persistKey` used
-   *   verbatim as the storage key. The `sync` plugin adds `url` and request options.
-   * @returns The store's reactive proxy.
-   * @throws If a store of this name already exists, or if `persist` is not `'local'` or
-   *   `'session'` with a `persistKey`. With sync, also if `persist` is combined with `url`.
+   * @throws If the name is taken, `data` isn't a plain object, or `config` is invalid.
    *
    * @example
    * const cart = app.store('cart', {
    *   items: [],
-   *   get total() {
-   *     return this.items.reduce((sum, item) => sum + item.price, 0);
-   *   },
-   *   clear() {
-   *     this.items = [];
-   *   },
+   *   get count() { return this.items.length; },
    * });
-   *
    * cart.items.push(item);
    */
   store<T extends object>(name: string, data: T, config?: StoreOptions & PersistOptions) {
@@ -344,47 +325,33 @@ export class RouseApp {
   }
 
   /**
-   * Places an HTML string into the page (programmatic counterpart to `rz-place`).
-   * Selectors match within `app.root`, including the root itself, and update every match.
+   * Places an HTML string into the page, as `rz-place` does.
    *
-   * Position defaults to `'innerHTML'`. `'outerHTML'` replaces the target, `'delete'`
-   * removes it (pass `''` as content), and positions like `'beforeend'` insert relative
-   * to it. Each placement fires `rz:dom:place:before` (cancelable, mutable) and
-   * `rz:dom:place`.
+   * A selector updates every match within `app.root`, including the root. `position`
+   * defaults to `innerHTML`. The HTML isn't sanitized.
    *
-   * @returns `true` if at least one element was updated, `false` if nothing matched or
-   *   every placement was canceled.
+   * @returns `true` if anything was placed.
    *
    * @example
    * app.place('#feed', html, { position: 'beforeend' });
-   * app.place(el, html);
-   * app.place('#item-4', '', { position: 'delete' });
    */
   place(target: Element | string, content: string, options?: PlaceOptions): boolean {
     return placeContent(this, target, content, options);
   }
 
   /**
-   * Registers a network interceptor. Interceptors run in FIFO order and are `await`ed
-   * sequentially. Pass `signal: term` inside a scope to remove it on teardown.
+   * Registers a function that runs on every fetch, push, and pull, in registration order.
    *
-   * Request interceptors can mutate `config` in place or return fields to merge
-   * (omitted fields are kept; set a field to `undefined` to remove it).
+   * A `request` interceptor may edit `config` in place. `response` and `error`
+   * interceptors must return a value, or `data` or `error` becomes `undefined`. Pass
+   * `signal: term` inside a scope, or the interceptor lasts as long as the app.
    *
-   * Error interceptors receive a `request` object as their third argument, and can retry
-   * by returning `request.resend()`. `request.signal` aborts if the request is canceled,
-   * which lets backoff delays stop early.
-   *
-   * @returns A teardown closure that unregisters the interceptor.
+   * @returns A function that removes the interceptor.
    *
    * @example
-   * const remove = app.interceptor('request', (config) => {
-   *   config.headers = { ...config.headers, Authorization: `Bearer ${token}` };
-   *   return config;
+   * app.interceptor('request', (config) => {
+   *   config.headers.Authorization = `Bearer ${token}`;
    * });
-   * remove();
-   *
-   * app.interceptor('request', addScopeHeader, { signal: term });
    */
   interceptor(
     phase: 'request',

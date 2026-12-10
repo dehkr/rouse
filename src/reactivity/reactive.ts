@@ -13,36 +13,13 @@ const proxyCache = new WeakMap();
 const rawCache = new WeakMap();
 
 /**
- * Creates a reactive proxy for the target object.
+ * Returns a deeply reactive proxy of a plain object or array. Other values are
+ * returned as is. Pass `persist` and `persistKey` to keep the state across page loads.
  *
- * - If passed a raw object, it returns its reactive proxy (creating one if needed).
- * - If passed an existing proxy, it returns it as-is.
- * - If passed anything but a plain object or array (primitive, class instance,
- *   built-in such as `Map` or `Date`), it returns it as-is.
- *
- * The returned proxy is deeply reactive but lazy: nested properties are converted to
- * proxies only when accessed.
- *
- * **Persistence:** pass `persist` and `persistKey` to keep the state across page loads.
- * - The saved value is restored before the proxy is created. An object takes each saved
- *   field over its initial value, skipping getters and methods. An array is replaced.
- * - Every change saves the data fields as JSON. Getters and methods are never saved.
- * - Unreadable storage or a saved value of another type keeps the initial value.
- * - Saving stops with the scope when called during setup or `connect()`, and with the
- *   outer effect when called inside one. Otherwise it runs for the page's lifetime.
- *
- * @template T - The type of the target object.
- * @param target - The object to make reactive.
- * @param options - `persist` (`'local'` or `'session'`) with a `persistKey` used verbatim
- *   as the storage key. Options apply only on the object's first `reactive()` call.
- * @returns The reactive proxy, or the original value if it cannot be proxied.
- * @throws If `persist` is not `'local'` or `'session'`, or `persistKey` is missing.
+ * @throws If the `persist` options are invalid.
  *
  * @example
  * const state = reactive({ count: 0 });
- * effect(() => console.log(state.count));
- *
- * @example
  * const prefs = reactive({ theme: 'light' }, { persist: 'local', persistKey: 'prefs' });
  */
 export function reactive<T extends object>(target: T, options?: ReactiveOptions): T {

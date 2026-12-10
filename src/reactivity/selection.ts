@@ -69,24 +69,14 @@ class SelectionModel<Key> {
 }
 
 /**
- * Tracks which items of a rendered list are selected, expanded, or active, without
- * writing that state into the list's data.
+ * Tracks which items of a rendered list are selected, without writing to the list's data.
  *
- * - **Keys:** items are identified by their position in the list, or by the field that
- *   `key` names. Use a field for a list that reorders or comes from a store.
- * - **Single or multiple:** by default, selecting an item deselects the rest. Pass
- *   `multiple: true` to select items independently.
- * - **Clearing:** `clearOn` clears the selection when the value it returns changes, such
- *   as the list's source data. When `selection()` is called during setup, clearing stops
- *   with the scope.
- *
- * @param options - `multiple`, `key`, and `clearOn`.
- * @returns The selection. Return it from a scope's setup to use it in markup.
+ * Items are identified by position unless you pass `key`. Return the selection from
+ * setup so bindings and `rz-on` can name its methods.
  *
  * @example
- * const days = selection({ key: 'date', clearOn: () => weather.data });
+ * const days = selection({ key: 'date' });
  * return { days };
- *
  * // <li data-rz-class="active: days.isSelected" data-rz-on="click: days.toggle">
  */
 export function selection<Key = unknown>(options: SelectionOptions = {}): Selection<Key> {
