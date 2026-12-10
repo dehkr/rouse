@@ -180,3 +180,28 @@ describe('interceptors', () => {
     expect(events).toEqual(['start', 'error', 'end']);
   });
 });
+
+describe('a request that cannot be built', () => {
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+
+  it.each([
+    ['a circular body', { method: 'POST', body: circular }],
+    ['an invalid header value', { headers: { 'X-Token': 'a\nb' } }],
+  ])('sends %s to the error interceptors', async (_, options) => {
+    const intercepted = vi.fn();
+    const { app } = await mount('', {
+      setup: (a) => {
+        a.interceptor('error', (error) => {
+          intercepted(error.code);
+          return error;
+        });
+      },
+    });
+
+    const { error } = await app.fetch('/api/thing', options);
+
+    expect(error?.code).toBe('INVALID_REQUEST');
+    expect(intercepted).toHaveBeenCalledExactlyOnceWith('INVALID_REQUEST');
+  });
+});

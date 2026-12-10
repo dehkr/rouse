@@ -29,7 +29,7 @@ import type { RouseApp } from '../app';
 import type { RequestError, ResolvedRequest, RouseResponse } from '../types';
 import { invalidReason, preparePayload } from './payload';
 import { errorResponse, mapCatchError, normalizeResponse, readBody } from './response';
-import { warn } from '../core/diagnostics';
+import { err, warn } from '../core/diagnostics';
 import { isSafeMethod } from '../core/constants';
 
 /** The request holding an `abortKey`. */
@@ -159,7 +159,24 @@ async function send<T>(
     return errorResponse(config, { message: invalid, code: 'INVALID_REQUEST' });
   }
 
-  const { url, init } = preparePayload(config, app.config.baseUrl);
+  // A header value or body from runtime data can fail only in production, so report it
+  let prepared: ReturnType<typeof preparePayload>;
+  try {
+    prepared = preparePayload(config, app.config.baseUrl);
+  } catch (error: any) {
+    err(
+      "Request couldn't be built.",
+      ...(config.triggerEl ? [config.triggerEl] : []),
+      error,
+    );
+    return errorResponse(config, {
+      message: error?.message || "Request couldn't be built",
+      code: 'INVALID_REQUEST',
+      original: error,
+    });
+  }
+
+  const { url, init } = prepared;
   const canceled = cancelSignal(config, app, flight);
   const timeout = config.timeout ?? 0;
   const signal =

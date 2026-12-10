@@ -484,8 +484,8 @@ export interface StandaloneDirective {
  * - `TIMEOUT`: Request exceeded timeout threshold.
  * - `NETWORK_ERROR`: Fetch failed (offline, DNS, CORS, etc.).
  * - `PARSE_ERROR`: Response body couldn't be parsed.
- * - `INVALID_REQUEST`: Request can't be sent as written (a body on GET or HEAD, or
- *   a missing or unresolvable URL).
+ * - `INVALID_REQUEST`: Request can't be sent as written (a body on GET or HEAD, a
+ *   missing or unresolvable URL, or an unserializable body or header).
  * - `INTERNAL_ERROR`: Unexpected error in request engine.
  */
 export type CustomErrorCode =

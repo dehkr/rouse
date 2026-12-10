@@ -13,6 +13,7 @@
  * - the catches in `runFetch`, `runRequestLifecycle`, and `StoreSync#sendAndApply`. Each
  *   turns a throw into `INTERNAL_ERROR`, so the report is the only trace of its cause
  * - the URL catch in `StoreSync#request`, for the same reason, though it fires no events
+ * - the `preparePayload` catch in `request`, since runtime data can cause it
  * - the restore and save reports in `reactivity/persist.ts`, which depend on storage state
  *
  * Messages: never write `[Rouse]`. Lead with an `rz-<slug>:` label and a lowercase word
