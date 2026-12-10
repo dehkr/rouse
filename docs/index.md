@@ -1051,7 +1051,7 @@ Every `rz:*` event, when it fires, and its `detail`.
 - Request order is always `:config` → `:start` → one of `:success` / `:error` / `:abort` → `:end`, and the request's outcome fires before any destination event (`rz:push:success` before `rz:store:patch:before`).
 - `:config`, `:start`, `:abort`, and `:end` carry the same `config` object. Only `:config` listeners edit it: the others type it read-only.
 - Destination events fire only when something changed, so failures appear only on the request events.
-- Only real network operations fire request events. `update()` and triggers dropped by a guard (disconnected, disabled, a sync already running, a write in flight) fire nothing.
+- Only real network operations fire request events. `update()` and triggers dropped by a guard (disconnected, disabled or inside a disabled `<fieldset>`, a sync already running, a write in flight) fire nothing.
 - A stream has no final event per message and no `:end`: it opens once and receives many messages.
 
 ## Programmatic API

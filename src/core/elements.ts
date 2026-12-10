@@ -21,9 +21,15 @@ export function hasDirective(el: Element, slug: DirectiveSlug): boolean {
   return el.hasAttribute(`${PREFIX}${slug}`);
 }
 
-/** Checks `el` itself for the `disabled` attribute or `aria-disabled="true"`. */
+/** Checks whether `el` is disabled, by its own attributes or a disabled `<fieldset>`. */
 export function isDisabled(el: Element): boolean {
-  return el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
+  // `:disabled` covers controls inside a disabled `<fieldset>`. The attribute check covers
+  // elements that HTML can't disable.
+  return (
+    el.matches(':disabled') ||
+    el.hasAttribute('disabled') ||
+    el.getAttribute('aria-disabled') === 'true'
+  );
 }
 
 /** Returns the `data-rz-*` attribute names on `el` that don't name a directive. */

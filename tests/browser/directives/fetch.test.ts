@@ -399,3 +399,26 @@ describe('a write in flight under an abort key', () => {
     expect(reads).not.toHaveBeenCalled();
   });
 });
+
+describe('a fetch trigger inside a disabled fieldset', () => {
+  it('sends nothing', async () => {
+    const served = vi.fn();
+    worker.use(
+      http.get('/api/thing', () => {
+        served();
+        return html('done');
+      }),
+    );
+    const { $ } = await mount(`
+      <fieldset disabled>
+        <button data-rz-fetch="ping: /api/thing" data-rz-place="null">Go</button>
+      </fieldset>
+    `);
+
+    // A custom event, since the browser already blocks clicks on a disabled control
+    $('button').dispatchEvent(new Event('ping'));
+    await delay(50);
+
+    expect(served).not.toHaveBeenCalled();
+  });
+});
