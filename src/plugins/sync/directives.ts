@@ -18,8 +18,8 @@ export const rzPull = {
 } as const satisfies StandaloneDirective;
 
 /**
- * Binds each `[trigger]: @store` pair to a push or pull and returns the cleanups. An
- * `edit` trigger re-checks whether there's anything to send when it fires.
+ * Binds each trigger to a push or pull of the store it names, and returns the cleanups.
+ * An `edit` trigger checks for something to send when it fires.
  */
 function bindStorePairs(
   op: SyncOp,
@@ -27,7 +27,7 @@ function bindStorePairs(
   app: RouseApp,
   pairs: TriggerSubjectPair[],
 ): VoidFn[] {
-  // Sync requests are shaped by the store, so these are inert here and otherwise silent
+  // The store shapes sync requests. Warn, since these attributes would be silently ignored.
   if (__DEV__ && !hasDirective(el, 'fetch') && !hasDirective(el, 'store')) {
     if (hasDirective(el, 'headers')) {
       warn(
@@ -58,12 +58,12 @@ function bindStorePairs(
 
     // A debounced edit can settle after the value was pushed, reverted, or retyped
     // back to the baseline, so the check runs when the timer fires, not when armed.
-    // It tests the store being synced, which an `edit` argument naming another
-    // store doesn't change. While a request is in flight, `deferPush` decides
-    // against what the server will hold: `isDirty()` still compares against the
-    // pre-push baseline, so an edit back to it would read clean and be lost.
+    // It tests the store being synced, not the one an `edit` argument names.
     const fire = isEdit
       ? () => {
+          // While a request is in flight, `deferPush` decides against what the server
+          // will hold: `isDirty()` still compares against the pre-push baseline, so an
+          // edit back to it would read clean and be lost.
           if (app.stores.status(storeName)?.syncing || app.stores.isDirty(storeName)) {
             sync();
           }
@@ -115,9 +115,8 @@ function triggerStoreSync(
     return;
   }
   if (status.syncing) {
-    // A push that brings something new is sent once the current request succeeds.
-    // The follow-up re-enters here, so a trigger gone or disabled by then is still
-    // dropped, and its events fire from the element the user acted on.
+    // A held push is sent after the current request succeeds. It re-enters here, which drops
+    // it if the trigger is gone or disabled by then, and fires its events from the same element.
     if (op === 'push') {
       syncFor(app).deferPush(storeName, () =>
         triggerStoreSync(op, triggerEl, app, storeName),

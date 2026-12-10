@@ -1,6 +1,6 @@
 /*
  * An unnamed message is a payload, routed by `rz-place` and `rz-deposit`. A named
- * message is an event, heard only by `sse-[name]` triggers: `EventSource` has no
+ * message is an event for `sse-[name]` triggers and is never routed. `EventSource` has no
  * wildcard, so a name arrives only once a trigger subscribes it.
  *
  * Gate routing in `onMessage`, not in the router. `subscribedNames` is shared by every
@@ -17,6 +17,7 @@
  * `rz:sse:config` again. Don't keep a closed entry joinable: a holder joining it hears
  * nothing.
  */
+
 import type { RouseApp } from '../../app';
 import { dispatchFrom } from '../../core/dispatch';
 import type {
@@ -65,7 +66,7 @@ function streamKey(url: string, withCredentials: boolean) {
 
 /**
  * Opens a stream, or joins one already open at the same URL. Fires `rz:sse:config`
- * first; a listener that cancels it gets an inert release and no connection.
+ * first. A listener that cancels it prevents the connection.
  *
  * @param onEnd - Called if the connection closes for good while this holder has it.
  * @returns An idempotent release for this holder's reference, or `null` if canceled.
@@ -117,7 +118,7 @@ export function openStream(
   } else {
     entry.refs.add(ref);
     if (entry.source?.readyState === EventSource.OPEN) {
-      // A ref joining a live stream missed the connect dispatch
+      // A holder joining a live stream missed the open event
       dispatchFrom(el, app.root, 'rz:sse:open', { config });
     }
   }
@@ -206,8 +207,8 @@ function attachNamed(entry: StreamEntry, name: string) {
   }
 
   entry.attached.add(name);
-  // `sse-[open]` and `sse-[error]` also hear the connection's own events, which carry
-  // no data
+  // Skip the connection's own `open` and `error` events, which share these names and
+  // carry no data.
   source.addEventListener(name, (e) => {
     if (e instanceof MessageEvent) {
       onMessage(entry, name, e);
@@ -293,8 +294,8 @@ function release(entry: StreamEntry, ref: StreamRef, reason: SseCloseReason) {
 }
 
 /**
- * Dispatches one connection event from every holder's element. Returns whether any
- * holder canceled it.
+ * Dispatches one connection event from every holder's element. Returns whether a listener
+ * canceled any of them.
  */
 function emit<E extends 'rz:sse:open' | 'rz:sse:error' | 'rz:sse:close'>(
   entry: StreamEntry,

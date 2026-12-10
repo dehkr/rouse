@@ -13,15 +13,16 @@ import { openStream, type SseRelease } from './engine';
 
 /**
  * Returns the triggers that close the stream `rz-sse` opened on the same element.
- * The first to fire closes it, unlike `rz-wake`'s AND. Inert without `rz-sse`.
+ * The first to fire closes it, unlike `rz-wake`, which waits for all of its triggers.
+ * Does nothing without `rz-sse`.
  */
 function readClose(el: Element): TriggerDef[] {
   return core.parseTriggers(getDirectiveValue(el, 'close'));
 }
 
 /**
- * Binds one stream: every trigger sharing the first pair's URL opens it, and the
- * `rz-close` triggers end it. Returns the pairs' cleanups.
+ * Binds one stream. Every trigger paired with the first URL opens it, and the `rz-close`
+ * triggers end it. Returns their cleanups.
  */
 function bindSsePairs(el: Element, app: RouseApp, pairs: TriggerSubjectPair[]): VoidFn[] {
   // The URL comes from the subject only, never a store's endpoint or `href`: an
@@ -54,8 +55,7 @@ function bindSsePairs(el: Element, app: RouseApp, pairs: TriggerSubjectPair[]): 
     if (release) {
       return;
     }
-    // A stream that closes for good frees the element, so its next open trigger
-    // reconnects
+    // A stream that closes for good frees the element, so its next open trigger reconnects
     release =
       openStream(app, url, { triggerEl: el }, () => {
         release = undefined;

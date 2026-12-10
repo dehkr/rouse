@@ -19,7 +19,7 @@ export interface StoreStatus {
   syncing: false | 'push' | 'pull';
   /** Why the last push or pull failed, or `null`. Cleared when the next one starts. */
   error: Pick<RequestError, 'code' | 'message'> | null;
-  /** When the store last took in data from the server, in milliseconds, or `0`. */
+  /** When the store last synced with the server, in milliseconds, or `0`. */
   lastSync: number;
   /** `true` when the store holds changes the server hasn't confirmed. */
   dirty: boolean;
@@ -30,7 +30,7 @@ export interface StoreStatus {
 /**
  * A store's standing sync policy, applied to every push and pull. A store script seeds
  * it when it declares the store. A re-declared script replaces `url`, `headers`, and
- * every option `rz-request` sets.
+ * every option `rz-request` can set.
  *
  * There is no `indicator`: it belongs to the trigger, not the store. A store has many
  * triggers, and a store-level indicator would silently override each one's

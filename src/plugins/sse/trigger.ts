@@ -2,8 +2,8 @@
  * `sse-[name]` hears messages as the bubbling `rz:sse:message` event, so a listener
  * that stops its propagation between the stream's element and the trigger silences
  * the trigger. Payload routing is a direct call and doesn't share this weakness.
- * Moving the source to a direct subscription needs its own design: it relies on
- * bubbling, since an element hears its descendants' streams and `|root` hears every
+ * Moving the source to a direct subscription needs its own design. The source relies
+ * on bubbling, since an element hears its descendants' streams and `|root` hears every
  * stream in the app.
  */
 import { warn } from '../../core/diagnostics';
@@ -15,7 +15,8 @@ import { subscribeNamed } from './engine';
 /**
  * Fires on a stream message with the named event: `sse-[cart-updated]`. Listens on
  * the element, which hears its own stream and its descendants'. `|root` widens it to
- * every stream in the app. Subscribing is what makes the name observable.
+ * every stream in the app. The name is subscribed on every stream, since an
+ * `EventSource` delivers a named event only to a listener for it.
  */
 export const sseSource: TriggerSource = {
   attach: ({ el, app, arg: name, options, action }) => {
@@ -31,10 +32,9 @@ export const sseSource: TriggerSource = {
 
     subscribeNamed(name);
 
-    // Listens on the element unless given `|root`, so a stream's `done` can't close
-    // another stream's `rz-close`. Don't move the default to the root. The name is
-    // filtered from the detail rather than spelled into an `rz:sse:${name}` event,
-    // which would collide with the connection events and lose its modifiers.
+    // The element is the default so one stream's `done` can't fire another stream's
+    // `rz-close`. Don't move it to the root. The name is filtered from the detail, since an
+    // `rz:sse:${name}` event would collide with the connection events.
     const target = core.resolveListenerTarget(el, options, app);
 
     const handler = (e: Event) => {

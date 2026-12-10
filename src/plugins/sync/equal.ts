@@ -1,9 +1,9 @@
 import { isOwnDataProp, isPlainObject, toJSONValue } from '../../core/serializable';
 
 /**
- * Compares two values for deep equality, as `clone()` copies them: `toJSON()` applied,
- * any other non-plain object read as `{}`, and the properties `clone()` strips skipped.
- * A value always compares equal to its own clone.
+ * Compares two values for deep equality as `clone()` would copy them, which means a value
+ * always equals its own clone. `toJSON()` is applied, other non-plain objects read as
+ * `{}`, and properties that `clone()` strips are ignored.
  */
 export function deepEqual(a: any, b: any, seen = new WeakMap<object, any>()): boolean {
   a = asCloned(a);
@@ -84,8 +84,8 @@ export function deepEqual(a: any, b: any, seen = new WeakMap<object, any>()): bo
 }
 
 /**
- * Returns `val` as `clone()` copies it, one level deep. A fresh `{}` per value, since a
- * shared one would collide in `seen`.
+ * Returns `val` as `clone()` copies it, one level deep. Each call returns a new `{}`, since
+ * `seen` would treat a shared one as the same object.
  */
 function asCloned(val: unknown): unknown {
   const json = toJSONValue(val);

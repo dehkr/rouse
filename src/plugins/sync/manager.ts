@@ -2,9 +2,9 @@
  * `lastGood` is what Rouse believes the server holds, so `commit()` and `update()` may
  * set it without a round trip. On the sync path it moves only by what reached the
  * server: a push's snapshot, then the response as the server sent it. Never copy
- * `data` into it there. On a 204 that saves a mid-flight edit and cancels its
- * follow-up, and after a pull it marks unsaved edits in omitted keys as saved. A
- * deposit follows the same rule. Never patch it with the payload an
+ * `data` into it there. On a 204 it would mark a mid-flight edit as saved and cancel
+ * its follow-up push. After a pull it would mark unsaved edits in omitted keys as
+ * saved. A deposit follows the same rule. Never patch it with the payload an
  * `rz:store:patch:before` listener returns: a key the listener rewrites or removes
  * must read dirty while the store and the server differ.
  *
@@ -13,8 +13,8 @@
  *
  * A pull never overwrites a root with unsaved edits: the data is the user's draft, and
  * only the baseline takes the server's value. Keep the whole-response skip for edits
- * made during a request too: it also protects a deposit or `update()` that landed
- * mid-pull, which reads clean.
+ * made during a request as well. It also protects a deposit or `update()` that lands
+ * mid-pull and reads clean.
  *
  * A failed push changes no data. Don't reintroduce an automatic rollback: rolling
  * back is the author's `revert()` from an `rz:push:error` listener.
@@ -41,7 +41,7 @@ import type { StoreStatus, SyncPolicy, SyncRequest } from './types';
 /** What a settled request hands back to `#request`. */
 interface SendOutcome {
   result: RouseResponse;
-  /** The push held while the request was in flight, if it succeeded. */
+  /** The push held while the request was in flight, if the request succeeded. */
   followUp?: VoidFn;
 }
 
@@ -57,8 +57,8 @@ function sliceAt(obj: any, path?: string) {
 }
 
 /**
- * Copies the fields a store's status exposes from a request error. The status replaces
- * it whole, never mutates it.
+ * Copies the fields of a request error that a store's status exposes. The status replaces
+ * the copy whole and never mutates it.
  */
 function storeError(error: RequestError | null): StoreStatus['error'] {
   return error && { code: error.code, message: error.message };
@@ -106,10 +106,7 @@ export interface SyncEntry extends StoreEntry {
   inFlight?: InFlight;
   /** The push held while a request was in flight. A later one replaces it. */
   pendingPush?: VoidFn;
-  /**
-   * Settles held `push()` calls once the store has nothing in flight and nothing left
-   * to send.
-   */
+  /** Settles held `push()` calls once the store has nothing in flight and nothing left to send. */
   idle?: PromiseWithResolvers<void>;
 }
 
@@ -120,10 +117,7 @@ export function syncFor(app: RouseApp): StoreSync {
   return syncs.get(app.stores)!;
 }
 
-/**
- * One app's store sync: the hooks that track sync state, and the methods on
- * `app.stores`.
- */
+/** One app's store sync: the hooks that track sync state, and the methods on `app.stores`. */
 export class StoreSync {
   #app: RouseApp;
   #stores: StoreManager;
@@ -175,7 +169,7 @@ export class StoreSync {
         entry.config = { ...kept, url: policy.url ?? '', ...readScript(entry.el!) };
       },
       // The baseline is cloned from the patched data rather than the new state, so it
-      // matches what the store holds after the write
+      // matches what the store holds after the write.
       reseeded: (entry) => updateLastGood(entry as SyncEntry, entry.data),
       patched: (entry, roots) => reconcileDirty(entry as SyncEntry, roots),
       deposited: (stored, received, applied) => {
@@ -185,12 +179,12 @@ export class StoreSync {
         entry.status.lastSync = Date.now();
       },
       // Reconciled before the edit listeners run, so a debounced push reads a current
-      // dirty status from inside its own notification
+      // dirty status from inside its own notification.
       edited: (entry, roots) => reconcileDirty(entry as SyncEntry, roots),
       removed: (stored) => {
         const entry = stored as SyncEntry;
         // A held `push()` would otherwise wait on a store that no longer exists, and a
-        // follow-up would reach whatever store is registered under the name next
+        // follow-up would reach whatever store is registered under the name next.
         settleIdle(entry);
         entry.pendingPush = undefined;
       },
@@ -221,9 +215,9 @@ export class StoreSync {
       return;
     }
 
-    // Resolved before `:config`, so listeners and interceptors see the URL that's sent.
-    // An unparseable URL would reject `push()` and `pull()`, which promise not to, so
-    // it's recorded as the store's error instead. No request events fire for it.
+    // Resolved before `:config` so listeners and interceptors see the URL that's sent.
+    // An unparseable URL is recorded on `status.error` because `push()` and `pull()`
+    // never reject. No request events fire for it.
     let url: string;
     try {
       url = core.resolveUrl(endpoint, this.#app.config.baseUrl).href;
@@ -236,8 +230,8 @@ export class StoreSync {
       return;
     }
 
-    // Both verbs are prescribed: a push is a JSON Merge Patch (RFC 7396), a pull
-    // carries no body. The method and URL identify the sync, so no header repeats them.
+    // Prescribed because Rouse owns both ends: a push is a JSON Merge Patch (RFC 7396),
+    // a pull has no body. The method and URL identify the sync, so no header repeats them.
     const method = operation === 'push' ? 'PATCH' : 'GET';
     const protocolHeaders: Record<string, string> =
       operation === 'push' ? { 'Content-Type': 'application/merge-patch+json' } : {};
@@ -266,24 +260,23 @@ export class StoreSync {
     };
 
     // The body is the snapshot, not the live store. Serializing the live store later
-    // would send edits made after the snapshot, and the values of its getters. Listeners
-    // and interceptors see it as a JSON string; editing it sends something other than
-    // what the baseline advances to.
+    // would include edits made after the snapshot, plus getter values. Listeners and
+    // interceptors see a JSON string, and editing it sends data the baseline never
+    // advances to.
     const snapshot = core.clone(data);
 
     if (operation === 'push') {
       requestOptions.body = JSON.stringify(snapshot);
     }
 
-    // Request-axis events fire from: trigger element -> store element -> `app.root`.
-    // The store fallback matches the destination axis and is deliberate: unlike a bare
-    // fetch, a store has a home element.
+    // Request events fire from: trigger element -> store element -> `app.root`. A store
+    // has a home element, unlike a bare fetch, which makes it a deliberate fallback.
     const storeEl = elementOf(entry);
     const firingEl = options.triggerEl ?? storeEl ?? this.#app.root;
 
-    // Without a trigger or a store element on the page (a JS store, or a removed
+    // With no trigger and no store element on the page (a JS store, or a removed
     // `<script>`), events fire from the app root. An unset indicator would default to
-    // it as well and mark the whole app busy.
+    // it and mark the whole app busy.
     if (!options.triggerEl && !storeEl && requestOptions.indicator === undefined) {
       requestOptions.indicator = null;
     }
@@ -327,12 +320,9 @@ export class StoreSync {
   }
 
   /**
-   * Sends the request and applies the outcome: a failure goes to `status.error` and
-   * leaves the data alone, and a success reconciles the response. `snapshot` is the
-   * data the request carries, and what the baseline advances to on success.
-   *
-   * A superseded request leaves `syncing` to the newer one. The outcome carries the push
-   * held during the request when this request owned the store and succeeded.
+   * Sends the request and applies the outcome: a failure goes to `status.error`, a success
+   * reconciles the response. A superseded request leaves `syncing` to the newer one.
+   * `snapshot` is the data as the request began, and a successful push makes it the baseline.
    */
   async #sendAndApply(
     entry: SyncEntry,
@@ -343,8 +333,7 @@ export class StoreSync {
   ): Promise<SendOutcome> {
     const { status } = entry;
 
-    // A newer request replaces this object, so this one checks it to see whether it
-    // still owns the store
+    // A newer request replaces `entry.inFlight`, which is how this one knows it lost the store
     const flight: InFlight = { snapshot };
     entry.inFlight = flight;
     core.batch(() => {
@@ -354,8 +343,8 @@ export class StoreSync {
 
     let succeeded = false;
 
-    // `finally` sets the follow-up after the `return` has handed this back, which
-    // still reaches the caller because it's the same object
+    // `finally` sets `followUp` after `return` hands `outcome` back. The caller still
+    // sees it because it's the same object.
     const outcome = {} as SendOutcome;
     const done = (result: RouseResponse) => Object.assign(outcome, { result });
 
@@ -363,11 +352,10 @@ export class StoreSync {
       const result = await core.request(requestOptions, this.#app);
       handle.settle(result);
 
-      // A superseded request must not touch the store. Its snapshot is stale, and
-      // its error belongs to a request that no longer owns the store. `finally`
-      // already leaves `syncing` to the winner. A removed store is checked here
-      // rather than in `remove()`, so a removal from a `:config` or `:start`
-      // listener is caught too.
+      // A superseded request must not touch the store: its snapshot is stale and its
+      // error belongs to a request that no longer owns it. `finally` already leaves
+      // `syncing` to the winner. Registration is checked here rather than in `remove()`,
+      // so a removal from a `:config` or `:start` listener is caught too.
       if (entry.inFlight !== flight || !this.#stores._isRegistered(entry)) {
         return done(result);
       }
@@ -383,8 +371,8 @@ export class StoreSync {
       succeeded = true;
       return done(result);
     } catch (error: any) {
-      // Caught here rather than left to the lifecycle, to record the failure on the
-      // store's status. Settling first means the lifecycle's own catch never runs.
+      // Caught here to record the failure on the store's status. Settle by hand, since
+      // the lifecycle's own catch never sees the error.
       err(`Store '${entry.name}' ${operation} failed.`, error);
 
       const fallback = core.errorResponse(requestOptions, {
@@ -445,11 +433,11 @@ export class StoreSync {
       return;
     }
 
-    // Whole `result.data`, mutable by listeners (matches the router's deposit path)
+    // The whole `result.data`. Listeners may mutate it, as on the router's deposit path.
     const payload = beforeEvent.detail.payload;
     const hasBody = isPatch(payload);
 
-    // Local state moved mid-flight; keep the edit and skip the echo
+    // Local state moved mid-flight, so keep the edit and skip the echo
     if (hasBody && !deepEqual(data, snapshot)) {
       this.#stores._dispatchPatchEvent(entry, 'rz:store:patch:skipped', {
         storeName,
@@ -462,10 +450,9 @@ export class StoreSync {
     }
 
     core.batch(() => {
-      // Merges server-owned fields (assigned IDs, normalized values) on push, or
-      // hydrates fetched state on pull. The baseline takes what the server sent, and the
-      // store takes what listeners return. Omitted keys keep their dirty state. The
-      // baseline is patched first, so the data patch's `patched` hook sees both sides.
+      // The baseline takes what the server sent, and the store takes what listeners
+      // return. The baseline is patched first, so the data patch's `patched` hook sees
+      // both sides.
       const applied = hasBody ? withoutUnsaved(entry, operation, payload) : {};
       const roots = patchedRoots(received, applied);
       if (roots.size) {
@@ -541,8 +528,8 @@ export class StoreSync {
   }
 
   /**
-   * Sends the store's data, waiting for a request already in flight. Never rejects; a
-   * failure lands in `status.error`.
+   * Sends the store's data, waiting for a request already in flight. Never rejects.
+   * A failure lands in `status.error`.
    */
   async push(storeName: string | null | undefined, options?: SyncRequest): Promise<void> {
     if (__DEV__ && options?.abortKey) {
@@ -569,9 +556,9 @@ export class StoreSync {
   }
 
   /**
-   * Holds a push made while the store has a request in flight, to send once that
-   * request succeeds, unless it brings nothing the request isn't already carrying.
-   * A later push replaces it.
+   * Holds a push made while a request is in flight and sends it once that request
+   * succeeds. Drops a push that adds nothing to what the server will then hold.
+   * A later push replaces a held one.
    */
   deferPush(storeName: string | null | undefined, send: VoidFn): void {
     const entry = this.#find(storeName);
@@ -580,7 +567,8 @@ export class StoreSync {
       return;
     }
 
-    // Without this check, a remembered second click would send an edit made after it
+    // Without this check, a double click would hold a second push, which would later
+    // send edits made after that click.
     if (deepEqual(entry.data, expectedBaseline(entry, flight))) {
       return;
     }
@@ -635,10 +623,7 @@ export class StoreSync {
   }
 }
 
-/**
- * Replaces the policy object. Nothing in it is reactive, so there's no
- * `@name::config`.
- */
+/** Replaces the policy object. Nothing in it is reactive, so there's no `@name::config`. */
 function setConfig(entry: SyncEntry, partial?: Partial<SyncPolicy>) {
   entry.config = { url: '', ...entry.config, ...partial };
 }
@@ -665,8 +650,8 @@ function updateLastGood(entry: SyncEntry, source: any) {
  * with the store would change with every edit through the proxy and never read dirty.
  */
 function patchBaseline(entry: SyncEntry, payload: object) {
-  // The live data is the shape, so a key that's a getter on the store isn't stored as
-  // data, where a nested one would read dirty forever
+  // Pass the live data as the shape to keep getter keys out of the baseline. A nested
+  // getter stored as data would read dirty forever.
   entry.lastGood ??= {};
   core.patchState(entry.lastGood, payload, 'merge', entry.data);
 }
@@ -691,8 +676,8 @@ function reconcileDirty(entry: SyncEntry, roots?: Iterable<string>) {
   core.batch(() => {
     for (const key of keys) {
       // Accessors and methods are absent from `lastGood` (clone strips them), so
-      // comparing them would mark every getter permanently dirty. A key missing
-      // from `data` entirely is a deleted root and must still be compared.
+      // comparing them would mark every getter permanently dirty. A key missing from
+      // `data` is a deleted root and must still be compared.
       if (core.hasAccessor(data, key)) {
         continue;
       }
@@ -728,8 +713,8 @@ function withoutUnsaved(entry: SyncEntry, operation: 'push' | 'pull', payload: o
 }
 
 /**
- * Returns a promise that settles once the store has nothing in flight and nothing left
- * to send.
+ * Returns a promise that settles once the store has nothing in flight and nothing
+ * left to send.
  */
 function whenIdle(entry: SyncEntry): Promise<void> {
   entry.idle ??= Promise.withResolvers<void>();

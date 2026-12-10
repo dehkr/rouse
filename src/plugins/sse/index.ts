@@ -7,16 +7,19 @@ import { sseSource } from './trigger';
 declare module 'rousejs' {
   interface RouseApp {
     /**
-     * Opens a server-sent events stream, or joins one already open at the same URL.
-     * The stream closes when the app is destroyed, when `options.signal` aborts, or
-     * when the returned closer is called. Inside a scope, pass `signal: term` to close
-     * it with the scope. Requires the `sse` plugin.
+     * Subscribes to a server-sent events stream, sharing the connection with any other
+     * subscriber to the same URL. The returned function, `options.signal`, and
+     * `app.destroy()` each end this subscription, and the connection closes once nothing
+     * uses it. Inside a scope, pass `signal: term` to end it with the scope. Requires the
+     * `sse` plugin.
      *
      * @example
      * const close = app.sse('/api/feed');
      * app.on('rz:sse:message', (e) => {
      *   const { event, data } = e.detail;
-     *   if (event === 'message' && typeof data === 'string') app.place(feedEl, data, { position: 'beforeend' });
+     *   if (event === 'message' && typeof data === 'string') {
+     *     app.place(feedEl, data, { position: 'beforeend' });
+     *   }
      * });
      */
     sse: RouseSse;
