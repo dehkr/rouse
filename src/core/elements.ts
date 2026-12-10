@@ -3,7 +3,7 @@ import { isDirectiveSlug } from './constants';
 
 const PREFIX = 'data-rz-';
 
-/** Generates a CSS selector matching a directive, optionally qualified by `tag`. */
+/** Returns a selector for elements with the directive, optionally limited to `tag`. */
 export function directiveSelector(slug: DirectiveSlug, tag = ''): string {
   return `${tag}[${PREFIX}${slug}]`;
 }
@@ -21,7 +21,7 @@ export function hasDirective(el: Element, slug: DirectiveSlug): boolean {
   return el.hasAttribute(`${PREFIX}${slug}`);
 }
 
-/** Checks if a trigger element is disabled, natively or through `aria-disabled`. */
+/** Checks `el` itself for the `disabled` attribute or `aria-disabled="true"`. */
 export function isDisabled(el: Element): boolean {
   return el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
 }
@@ -36,8 +36,8 @@ export function unknownDirectiveNames(el: Element): string[] {
 }
 
 /**
- * Queries within `el` (including `el` itself), returning `[]` for invalid selectors
- * instead of throwing.
+ * Queries `el` and its descendants. Returns `[]` for an invalid selector instead of
+ * throwing.
  */
 export function queryTargets<T extends Element = Element>(
   el: Element,

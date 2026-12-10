@@ -5,8 +5,8 @@ import { resolveState } from './resolve';
 import type { StoreManager } from '../store';
 
 /**
- * Invokes a resolved handler with a `HandlerCtx`, returning its result or `undefined`
- * on error/rejection (which is logged).
+ * Invokes a handler with a `HandlerCtx` and returns its result. A throw or rejection is
+ * logged and yields `undefined`.
  */
 export function invokeHandler(
   method: AnyFn,
@@ -29,7 +29,7 @@ export function invokeHandler(
     };
     const result = method.call(context, args);
 
-    // A rejection lands after this frame, where the catch below can't see it
+    // The `catch` below can't see a rejection, which arrives after this function returns
     return typeof result?.then === 'function'
       ? (result as PromiseLike<unknown>).then(undefined, onError)
       : result;
@@ -39,8 +39,9 @@ export function invokeHandler(
 }
 
 /**
- * Resolves a one-way binding path, invoking functions on their holder with a synthetic
- * `rz:${slug}` event. Absent paths return `undefined` so callers clear stale content.
+ * Resolves a one-way binding path. A function is called with its containing object as
+ * `this` and a synthetic `rz:${slug}` event. An absent path returns `undefined`, so
+ * callers clear stale content.
  */
 export function resolveBoundValue(
   raw: string,
@@ -67,8 +68,8 @@ export function resolveBoundValue(
 }
 
 /**
- * Returns the receiver object for `path` (e.g., `a.b` for `a.b.fn`), defaulting to
- * `scope` for top-level names.
+ * Returns the object to call `path` on, such as `a.b` for `a.b.fn`. A name without a dot
+ * is called on `scope`.
  */
 export function holderOf(
   path: string,

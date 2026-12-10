@@ -6,10 +6,10 @@ import { getNestedVal, getPathParts, setNestedVal } from './path';
 import { renderFrame, renderItem, renderParent } from './render-context';
 import type { StoreManager } from '../store';
 
-// Compared by identity and left unfrozen so bare writes fail gracefully in `writeState`
+// Compared by identity, so `writeState` can warn on a scope path used outside a scope
 export const EMPTY_SCOPE = {} as Scope;
 const warnedWrites = new Set<string>();
-// Latched per app so missing namespaces don't warn on every effect run
+// Latched per app, or a missing plugin's namespace would warn on every effect run
 const warnedNamespaces = new WeakSet<StoreManager>();
 
 /**
@@ -46,7 +46,7 @@ export function resolveState<T = unknown>(
 }
 
 /**
- * Resolves a render item's `::` namespace (`index` is zero-based, `position` is one-based).
+ * Resolves a render item's `::` namespace: `index` is zero-based, `position` one-based.
  */
 function resolveItemNamespace(namespace: string, scope: Scope) {
   const frame = renderFrame(scope);
@@ -79,8 +79,8 @@ function resolveStoreNamespace(
 }
 
 /**
- * Writes a value to a store, local scope, or render item (used by `rz-model`, whose
- * labels appear in the warnings).
+ * Writes a value to a store, local scope, or render item. Only `rz-model` writes this
+ * way, so the warnings carry its label.
  */
 export function writeState(
   path: string,
@@ -176,7 +176,7 @@ function hasNestedKey(obj: unknown, path: string): boolean {
   );
 }
 
-/** Deduplicates per-keystroke `rz-model` repeat warnings. */
+/** Warns once per path, so `rz-model` doesn't repeat a warning on every keystroke. */
 function warnWriteOnce(path: string, message: string): void {
   if (warnedWrites.has(path)) {
     return;
@@ -186,9 +186,8 @@ function warnWriteOnce(path: string, message: string): void {
 }
 
 /**
- * Parses a prefixed data-source path into the source it names, the `::`
- * namespace it addresses (if any), and the nested dot-path into whichever of
- * the two.
+ * Parses a `@` or `~` path into `source`, an optional `::` `namespace`, and `nestedPath`.
+ * `nestedPath` points into the namespace if there is one, otherwise into the source.
  *
  * @example
  * parseDataSourcePath('@cart.items.total');
@@ -232,8 +231,9 @@ export function parseDataSourcePath(value: string): {
 }
 
 /**
- * Parses a store reference where only store data is valid, warning and returning `null`
- * for namespaces (`@cart::status`). Runs in every build; never gate calls with `__DEV__`.
+ * Parses a store reference where only store data is valid. A namespace, as in
+ * `@cart::status`, warns and returns `null`. Don't gate calls with `__DEV__`, since
+ * callers need the result in every build.
  */
 export function parseStoreRef(
   ref: string,
@@ -254,8 +254,8 @@ export function parseStoreRef(
 }
 
 /**
- * Resolves a whole-store reference (`@cart`) into its name, warning and returning `null`
- * for non-store refs, namespaces, or nested paths.
+ * Returns the name from a whole-store reference, such as `@cart`. Anything else,
+ * including a namespace or nested path, warns and returns `null`.
  */
 export function parseStoreName(
   ref: string,

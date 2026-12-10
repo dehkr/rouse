@@ -2,9 +2,9 @@ import { warn } from './diagnostics';
 import { isOwnDataProp, isPlainObject, toJSONValue } from './serializable';
 
 /**
- * Deep-clones `input` with JSON serialization semantics (honoring `toJSON()` and
- * stripping functions, `undefined`, and accessors). Non-plain objects become `{}` with
- * a dev warning.
+ * Deep-clones the serializable data in `input`. Calls `toJSON()`, and drops functions,
+ * `undefined`, and accessors, though arrays hold `null` in their place. Any other
+ * non-plain object becomes `{}`, with a dev warning.
  */
 export function clone<T>(input: T, seen = new WeakMap(), path = 'root'): T {
   const obj = toJSONValue(input) as T;
@@ -16,7 +16,7 @@ export function clone<T>(input: T, seen = new WeakMap(), path = 'root'): T {
     return seen.get(obj as any);
   }
 
-  // Convert functions/undefined/holes to null to match JSON array serialization
+  // As in `JSON.stringify`, functions, `undefined`, and holes become `null`
   if (Array.isArray(obj)) {
     const arr = [] as any[];
     seen.set(obj as any, arr);
@@ -61,11 +61,12 @@ export function hasAccessor(obj: object, key: string): boolean {
 }
 
 /**
- * Patches `target` from `source`. `'replace'` removes absent keys; `'merge'` applies
- * JSON Merge Patch (RFC 7396) semantics where absent keys stay and `null` deletes.
+ * Patches `target` from `source`:
+ * - `'replace'`: removes keys that `source` doesn't have
+ * - `'merge'`: applies JSON Merge Patch (RFC 7396), where absent keys stay and `null` deletes
  *
- * When merging, `shape` mirrors a live store so derived accessors on the live store are
- * skipped on plain copies (such as baselines) too.
+ * For a merge, `shape` is the live store that `target` copies, such as for a baseline. Keys
+ * that are accessors on the store are skipped on the copy too.
  */
 export function patchState(
   target: Record<string, any>,
@@ -118,8 +119,8 @@ export function patchState(
     const targetVal = target[sourceKey];
     const nestedShape = isPlainObject(shape) ? shape[sourceKey] : undefined;
 
-    // Seed `{}` and recurse rather than assigning `sourceVal` directly so nested `null`
-    // deletions still run; re-read `target[sourceKey]` to traverse through any proxy.
+    // Seed `{}` and merge into it, so nested `null`s delete instead of being assigned.
+    // Re-read the key afterwards, so the merge goes through any proxy.
     if (isPlainObject(sourceVal)) {
       if (isPlainObject(targetVal)) {
         patchState(targetVal, sourceVal, 'merge', nestedShape);

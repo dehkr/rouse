@@ -61,8 +61,8 @@ export function setNestedVal(obj: any, path: string | undefined, value: any): vo
 }
 
 /**
- * Returns the first segment of a dot-path, or `undefined` when the path is
- * empty. Maps a nested path back to its root store/scope key.
+ * Returns the first segment of a dot path, or `undefined` if the path is empty. Maps a
+ * nested path back to its store or scope key.
  */
 export function getPathRoot(path: string | undefined): string | undefined {
   if (!path) {
@@ -72,8 +72,8 @@ export function getPathRoot(path: string | undefined): string | undefined {
 }
 
 /**
- * Splits `path` on `.` with a FIFO cache (bracket syntax is not parsed, so `list[0]`
- * is treated as a single segment).
+ * Splits `path` on `.` and caches the result, evicting the oldest entry first. Bracket
+ * syntax isn't parsed, so `list[0]` is one segment. Don't mutate the returned array.
  */
 export function getPathParts(path: string): string[] {
   let parts = pathCache.get(path);

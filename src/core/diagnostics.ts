@@ -1,28 +1,30 @@
 /*
- * Every call sits inside `if (__DEV__)`, and so does diagnostic-only state: a dedupe
- * latch lives inside a helper called that way (`warnWriteOnce`), and a count that
- * crosses a function boundary is a dev-only optional callback. A value in expression
- * position uses `__DEV__ ? x : y`. A bare call ships its text in the min build, and an
- * ungated latch keeps the branch that reads it.
+ * Gate diagnostics inside `if (__DEV__)`, along with any state only they use:
+ * - dedupe latch: keep it in a helper that's only called when gated (`warnWriteOnce`)
+ * - count reported across functions: pass a callback that only dev builds supply
+ * - value in expression position: `__DEV__ ? x : y`
+ * A bare call ships its text in the min build, and an ungated latch keeps the branch that
+ * reads it.
  *
- * Never gate a failure that can first occur in production. These `err` sites are bare
- * on purpose: `invokeHandler`, `runCleanups`, a scope's `setup`/`connect`/`disconnect`,
- * `rz-store`'s JSON parse and seed check, and the catches in `runFetch`,
- * `runRequestLifecycle`, and `StoreSync#sendAndApply`, which settle a thrown request as
- * `INTERNAL_ERROR` and leave the report as the only trace of what threw. The URL catch
- * in `StoreSync#request` is bare for the same reason: it records `INTERNAL_ERROR`
- * without firing request events. The restore and save reports in
- * `reactivity/persist.ts` depend on browser storage state, not markup.
+ * Never gate a failure that can first occur in production. These `err` calls are bare on
+ * purpose:
+ * - `invokeHandler`, `runCleanups`, and a scope's `setup`, `connect`, and `disconnect`
+ * - the JSON parse and object check in `rz-store`
+ * - the catches in `runFetch`, `runRequestLifecycle`, and `StoreSync#sendAndApply`. Each
+ *   turns a throw into `INTERNAL_ERROR`, so the report is the only trace of its cause
+ * - the URL catch in `StoreSync#request`, for the same reason, though it fires no events
+ * - the restore and save reports in `reactivity/persist.ts`, which depend on storage state
  *
  * Messages: never write `[Rouse]`. Lead with an `rz-<slug>:` label and a lowercase word
- * only when one directive is clearly the entry point; shared internals (parsers,
- * `setNestedVal`, `invokeHandler`) read as plain sentences. Quote identifiers and values
- * in single quotes, write stores as `@store`, name the fix as an imperative follow-on,
- * end with a period, and pass `el` last (`err('…', el, error)`).
+ * only when one directive is clearly the entry point. Shared internals, such as parsers,
+ * `setNestedVal`, and `invokeHandler`, use plain sentences. Quote identifiers and values
+ * in single quotes, write stores as `@store`, follow with the fix as an imperative, and
+ * end with a period. Pass `el` after the message, then any caught error.
  *
  * Throws are control flow: never gated, never labeled, always through `fail()`, which
  * returns `never`. Payload-layer sites pass `TypeError` to mirror native `fetch()`.
  */
+
 export function info(msg: string, ...args: any[]) {
   console.info(`[Rouse] ${msg}`, ...args);
 }

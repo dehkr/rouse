@@ -5,6 +5,7 @@
  * `leading` and `trailing` are independent flags, and naming either opts out of the
  * strategy's default edges.
  */
+
 import type { AnyFn, TriggerModifiers, VoidFn } from '../types';
 import { warn } from './diagnostics';
 
@@ -25,7 +26,7 @@ interface TimedFn<T extends AnyFn> {
 const DEFAULT_DEBOUNCE_MS = 300;
 const DEFAULT_THROTTLE_MS = 150;
 
-// Accepts an optional unit; a bare number is ms (e.g., `debounce-[300]`, `timeout: 5000`)
+// The unit is optional. A number without one is milliseconds, as in `debounce-[300]`.
 const TIME_REGEX = /^(\d*\.?\d+)(ms|s|m)?$/;
 
 /**
@@ -48,11 +49,11 @@ function getTimingConfig(options: TriggerModifiers): TimingConfig | null {
   const value = debounceOpt ?? throttleOpt;
   const explicitWait = value === undefined || value === true ? null : parseTime(value);
 
-  // Unreadable waits fall back to the strategy default instead of 0 (which disables timing)
+  // Unreadable waits fall back to the strategy default instead of 0, which would disable timing
   const wait =
     explicitWait ?? (strategy === 'throttle' ? DEFAULT_THROTTLE_MS : DEFAULT_DEBOUNCE_MS);
 
-  // Naming either edge opts out of strategy defaults (debounce: trailing; throttle: both)
+  // Without a named edge, debounce fires on the trailing edge only and throttle on both
   const named = options.leading !== undefined || options.trailing !== undefined;
 
   return {
@@ -63,7 +64,7 @@ function getTimingConfig(options: TriggerModifiers): TimingConfig | null {
   };
 }
 
-/** Wraps `fn` in a debounced function per `config`. */
+/** Runs `fn` at the start or end of a burst of calls, or both. A pause of `wait` ms ends it. */
 function debounce<T extends AnyFn>(
   fn: T,
   { wait, leading, trailing }: TimingConfig,
@@ -98,7 +99,7 @@ function debounce<T extends AnyFn>(
   return debounced as TimedFn<T>;
 }
 
-/** Wraps `fn` in a throttled function per `config`. */
+/** Runs `fn` at most once per `wait` ms, on the configured edges. */
 function throttle<T extends AnyFn>(
   fn: T,
   { wait, leading, trailing }: TimingConfig,
@@ -138,8 +139,8 @@ function throttle<T extends AnyFn>(
 }
 
 /**
- * Wraps a function with the timing strategy (debounce or throttle) the options name.
- * Returns `null` when they name none, so the caller runs `fn` directly.
+ * Wraps `fn` in the debounce or throttle that `options` names. Returns `null` if it names
+ * neither, and the caller runs `fn` directly.
  */
 export function applyTiming<T extends AnyFn>(
   fn: T,
@@ -154,8 +155,9 @@ export function applyTiming<T extends AnyFn>(
 }
 
 /**
- * Parses a duration string (`ms`, `s`, `m`) or number into milliseconds, defaulting to
- * `ms`. Warns and returns `null` if unreadable so callers can pick their own fallback.
+ * Parses a duration into milliseconds. A string may end in `ms`, `s`, or `m`, and a value
+ * without a unit is already milliseconds. An empty value gives `0`. Returns `null` and
+ * warns if unreadable, which lets each caller pick its own fallback.
  *
  * @example
  * parseTime(500);     // 500

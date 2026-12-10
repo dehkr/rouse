@@ -1,7 +1,4 @@
-/**
- * Every `rz-*` directive name (including plugins) without the prefix, grouped by kind
- * with where each definition lives.
- */
+/** Every directive name without the `rz-` prefix, including ones from plugins. */
 export const DIRECTIVE_SLUGS = [
   // Bound: `directives/`
   'attr',
@@ -21,7 +18,7 @@ export const DIRECTIVE_SLUGS = [
   // Structural: `directives/rz-store.ts` and `dom/scope.ts`
   'scope',
   'store',
-  // Config: the `read<Slug>` function, in the reader's module
+  // Config: the `read<Slug>` function, in the module that reads it
   'close',
   'deposit',
   'disable',
@@ -52,8 +49,8 @@ export const ITEM_NAME = 'item';
 
 /**
  * Render metadata readable through the `::` namespace on the item (`~item::index`).
- * Kept small: the source value, CSS, or a key field covers the rest, and `last`
- * would subscribe every instance to the list's length.
+ * Kept small. The source value, CSS, or a key field covers other needs, and a `last`
+ * value would subscribe every instance to the list's length.
  */
 export const ITEM_NAMESPACES = ['index', 'position'] as const;
 
@@ -153,9 +150,8 @@ export function isSafeMethod(key: string | undefined): key is SafeMethod {
 }
 
 /**
- * Bare trigger modifiers that set a boolean `TriggerModifiers` field. Each names
- * its field directly except `stop-immediate`, whose kebab-case declarative
- * spelling maps to the camelCase `stopImmediate` at the parse site.
+ * Trigger modifiers that take no argument. Each sets the `TriggerModifiers` field of the
+ * same name, except `stop-immediate`, which the parser maps to `stopImmediate`.
  */
 export const FLAG_MODIFIERS = [
   'once',

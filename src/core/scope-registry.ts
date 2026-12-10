@@ -16,8 +16,8 @@ function warnDuplicateOnce(name: string): void {
   );
 }
 
-// `app.scope()` validates the setup function; duplicate warnings are checked here
-// because `app.scope()` can also be called from inside a setup.
+// `app.scope()` is the only way in, and it validates the setup. Calling it inside a setup
+// registers again for each instance, which only the duplicate warning catches.
 export class ScopeRegistry {
   private scopes = new Map<string, ScopeSetup<any>>();
 

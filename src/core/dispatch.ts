@@ -1,19 +1,18 @@
 /*
- * Rouse's own events go through `dispatchFrom`, never the public `dispatch`. Every
- * event fires from the element it describes, or from the app root once that element
- * has left the root, so `app.on` hears it on every path. The `MutationObserver` sees a
- * removal only after the fact, so teardown events, and the late events of a request
- * whose trigger was removed, would otherwise propagate through a detached subtree, or
- * through another app's root once the trigger moved there.
+ * Rouse's own events go through `dispatchFrom`, never the public `dispatch`, so `app.on`
+ * always hears them. An event fires from the element it describes, or from the app root
+ * once that element has left the root. Without the fallback, these events would bubble
+ * through a detached subtree, or through another app's root if the element moved there:
+ * - teardown events, since `MutationObserver` reports a removal only after it happens
+ * - late events of a request whose trigger was removed
  *
  * The fallback is resolved at dispatch time. Each event's `detail` must name its
  * element, since `e.target` may be the root.
  */
+
 import type { LifecycleEventMap } from '../types';
 
-/**
- * Dispatches a custom event from `el` (bubbles by default; configurable via `options`).
- */
+/** Dispatches a bubbling custom event from `el`. `options` overrides the defaults. */
 export function dispatch<N extends string>(
   el: EventTarget,
   name: N,

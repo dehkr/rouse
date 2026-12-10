@@ -5,17 +5,19 @@
  *
  * `name-[argument]` is the only way to bind a value. The `-[` digraph keeps a hyphenated
  * name whole without matching a vocabulary first. There's no argument list; a comma
- * inside brackets is data. A trigger's argument stays raw on `TriggerDef.arg`, resolved
- * by its source's `fromArg` at dispatch, never among the modifiers.
+ * inside brackets is data. A trigger's argument stays raw on `TriggerDef.arg`, never
+ * among the modifiers. Its source's `fromArg` resolves it when the trigger attaches.
  *
- * Triggers are explicit on the network directives and `rz-on`. A colon-less value is
+ * Triggers are explicit on the network directives and `rz-on`. A value without a colon is
  * triggers only, with no subject, default trigger, or argument inferred. Only `rz-model`
- * resolves a trigger, from its element, which decides when its value changes. Don't add
- * a shared default-trigger table.
+ * infers a trigger, since the element type decides when its value changes. Don't add a
+ * shared default-trigger table.
  *
- * A directive with its own subject vocabulary gets a `parseXSubject` here: split on the
- * first whitespace, vocabulary token first, typed result. Nothing detects subjects.
+ * A directive with its own subject vocabulary gets a `parseXSubject` here, which splits
+ * on the first whitespace, reads the vocabulary token first, and returns a typed result.
+ * Each directive calls its own parser, so nothing has to guess what kind a subject is.
  */
+
 import type { TriggerDef, TriggerModifiers, TriggerSubjectPair } from '../types';
 import {
   type HttpMethod,
@@ -48,7 +50,8 @@ const colonSpace: Delimiter = (text, i) => text[i] === ':' && isSpaceAt(text, i 
 
 /**
  * Splits a directive value into `[key, value]` pairs on `', '` and `': '`, respecting
- * quotes and brackets. Bare keys pair with `null`; trailing colons warn and are skipped.
+ * quotes and brackets. A bare key pairs with `null`. A trailing colon warns and is
+ * skipped.
  *
  * @example
  * parseDirectiveValue('beforeend: #item-list, #log > div.output');
@@ -89,10 +92,9 @@ function parsePair(segment: string): ParsedDirectiveValue {
 }
 
 /**
- * Splits a directive value into trigger/subject pairs. Comma-separated groups
- * pair space-separated triggers with one shared subject after the colon. A group
- * with no colon yields a `null` subject, leaving the directive to resolve the
- * URL/target from the element.
+ * Splits a directive value into trigger/subject pairs. In each comma-separated group,
+ * space-separated triggers share the subject after the colon. Without a colon, the
+ * subject is `null`, and the directive reads the URL or target from the element.
  *
  * @example
  * parseTriggerSubjectPairs('input|debounce change: /api/users');
@@ -129,9 +131,9 @@ function parseArgToken(token: string): [name: string, arg: string] | null {
 }
 
 /**
- * Resolves dot-separated modifier tokens into `TriggerModifiers`. A bare token is a
- * flag (`once`) or a listener target (`window`); a `name-[argument]` token binds
- * a value to that modifier (`debounce-[300ms]`, `key-[enter]`).
+ * Resolves modifier tokens into `TriggerModifiers`. A bare token is a flag, a listener
+ * target, or `debounce` or `throttle` with the default delay. `name-[argument]` gives a
+ * modifier a value, as in `debounce-[300ms]` or `key-[enter]`.
  */
 function normalizeModifiers(tokens: string[], trigger: string): TriggerModifiers {
   const options: TriggerModifiers = {};
@@ -185,9 +187,9 @@ function normalizeModifiers(tokens: string[], trigger: string): TriggerModifiers
 }
 
 /**
- * Parses a raw trigger string into trigger definitions, splitting on whitespace
- * outside quotes and boundaries. Top-level commas are rejected; multi-trigger
- * values are space-separated.
+ * Parses a raw trigger string into trigger definitions, splitting on whitespace outside
+ * quotes and brackets. Separate triggers with spaces. A top-level comma rejects the whole
+ * value.
  *
  * @example
  * parseTriggers('click|throttle-[300ms] mouseenter|once mouseleave');
@@ -227,7 +229,7 @@ export function parseTriggers(value: string | null | undefined): TriggerDef[] {
   const parsed: TriggerDef[] = [];
 
   // A single '|' separates the event from its modifiers, which are then dot-separated.
-  // Both splits ignore delimiters inside quotes or boundaries.
+  // Both splits ignore delimiters inside quotes or brackets.
   for (const trigger of triggers) {
     if (!trigger) {
       continue;
@@ -248,7 +250,7 @@ export function parseTriggers(value: string | null | undefined): TriggerDef[] {
       ? split(modifierGroup, charIs('.')).filter(Boolean)
       : [];
 
-    // A trigger argument (`timeout-[5s]`) stays raw; its source resolves it at dispatch
+    // A trigger argument (`timeout-[5s]`) stays raw until its source attaches
     const argToken = parseArgToken(event);
     const def: TriggerDef = {
       event: argToken ? argToken[0] : event,
@@ -266,9 +268,8 @@ export function parseTriggers(value: string | null | undefined): TriggerDef[] {
 }
 
 /**
- * Parses a fetch subject string into an optional HTTP method and/or a URL.
- * The method is matched by vocabulary. Either may be omitted (a missing URL
- * is resolved from the element).
+ * Parses a fetch subject into an HTTP method and a URL, both optional. The first word is
+ * the method if it names one. Without a URL, the element supplies it.
  *
  * @example
  * parseFetchSubject('POST /api/users'); // { method: 'POST', url: '/api/users' }
@@ -282,7 +283,6 @@ export function parseFetchSubject(subject: string): {
   const ws = subject.search(/\s/);
   const head = ws === -1 ? subject : subject.slice(0, ws);
 
-  // Leading HTTP method splits off; otherwise the whole string is the URL
   if (isHttpMethod(head)) {
     return {
       method: head.toUpperCase() as HttpMethod,
@@ -325,10 +325,7 @@ export function parseStoreValue(
  *
  * @example
  * parseDeclarations('color: red; margin: 0 auto');
- * // [
- * //   ['color', 'red'],
- * //   ['margin', '0 auto'],
- * // ]
+ * // [['color', 'red'], ['margin', '0 auto']]
  */
 export function parseDeclarations(decl: string): Array<[string, string]> {
   return split(decl, charIs(';'))
@@ -340,9 +337,9 @@ export function parseDeclarations(decl: string): Array<[string, string]> {
 }
 
 /**
- * Splits `text` on delimiters outside quotes and brackets, stopping after `limit`
- * splits. Empty segments are kept, so callers can tell a missing part from an absent
- * one. Quotes have no escapes: use the other quote type inside a quoted string.
+ * Splits `text` on delimiters outside quotes and brackets, stopping after `limit` splits.
+ * Keeps empty segments, so callers can tell an empty part, as in `click|`, from a missing
+ * one. Quotes can't be escaped. Use the other quote type inside a quoted string.
  *
  * Tracks nesting depth only, so a stray closer at the top level is ignored. Validate
  * the structure with `warnUnbalanced`.
@@ -406,10 +403,7 @@ function isBalanced(text: string): boolean {
   return !quote && !open.length;
 }
 
-/**
- * Parses JSON while dropping prototype-pollution keys (`__proto__`, `constructor`,
- * `prototype`).
- */
+/** Parses JSON, dropping the prototype-pollution keys in `KEY_BLOCKLIST`. */
 export function safeJSONParse(text: string): unknown {
   return JSON.parse(text, (key, value) => {
     if (KEY_BLOCKLIST.includes(key)) {
@@ -433,7 +427,7 @@ function isInQuotes(val: string) {
   return (first === '"' || first === "'") && first === last;
 }
 
-/** Strips matching outer quotes from `val` and trims the result. */
+/** Strips matching outer quotes from `val` and trims inside them. Else returns `val` as is. */
 export function stripQuotes(val: string) {
   if (isInQuotes(val)) {
     return val.slice(1, -1).trim();
