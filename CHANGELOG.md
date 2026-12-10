@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pass reactive items to both arguments of a `toSorted()` comparator and to the first accumulator of `reduce()` or `reduceRight()` without an initial value, so effects and computeds re-run when any item changes.
 - Ensure reactive array `length` and `Object.keys()` reads re-run when an index write past the end grows the array or a write or `delete` fills or empties a slot, preventing stale values.
 - Report an edit inside a nested object under every top-level key and store that holds the object, so `edit` triggers and dirty status follow a moved object, and an edit to an object removed from its store fires nothing.
+- Cancel in-flight requests on `app.destroy()` (fetch, push, and pull, including writes), so a destroyed app fires `:abort` instead of routing late responses into its DOM and stores.
 
 ## [0.18.0] - 2026-11-26
 

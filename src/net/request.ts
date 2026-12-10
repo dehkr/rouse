@@ -139,7 +139,7 @@ async function send<T>(
   }
 
   const { url, init } = preparePayload(config, app.config.baseUrl);
-  const canceled = cancelSignal(config, flight);
+  const canceled = cancelSignal(config, app, flight);
   const timeout = config.timeout ?? 0;
   const signal =
     timeout > 0 ? AbortSignal.any([canceled, AbortSignal.timeout(timeout)]) : canceled;
@@ -171,7 +171,7 @@ async function runErrorInterceptors(
   app: RouseApp,
   flight: Flight,
 ): Promise<RequestError | RouseResponse> {
-  const signal = cancelSignal(config, flight);
+  const signal = cancelSignal(config, app, flight);
 
   const resend = async (): Promise<RouseResponse> => {
     const result = signal.aborted
@@ -212,13 +212,15 @@ function claimKey(config: ResolvedRequest, flight: Flight) {
 }
 
 /**
- * Returns a signal that aborts when a newer request with the same `abortKey` starts, or
- * when the `signal` option aborts. It doesn't cover `timeout`.
+ * Returns a signal that aborts when a newer request with the same `abortKey` starts, when
+ * the `signal` option aborts, or when the app is destroyed. It doesn't cover `timeout`.
  */
-function cancelSignal(config: ResolvedRequest, flight: Flight): AbortSignal {
-  return config.signal
-    ? AbortSignal.any([flight.controller.signal, config.signal])
-    : flight.controller.signal;
+function cancelSignal(
+  config: ResolvedRequest,
+  app: RouseApp,
+  flight: Flight,
+): AbortSignal {
+  return AbortSignal.any([flight.controller.signal, app._bindSignal(config.signal)]);
 }
 
 function isResent(outcome: RequestError | RouseResponse): outcome is RouseResponse {

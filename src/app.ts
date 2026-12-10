@@ -501,7 +501,7 @@ export class RouseApp {
    *
    * @internal
    */
-  _bindSignal(signal?: AbortSignal): AbortSignal {
+  _bindSignal(signal?: AbortSignal | null): AbortSignal {
     const appSignal = this.#abortController.signal;
     return signal ? AbortSignal.any([appSignal, signal]) : appSignal;
   }

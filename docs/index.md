@@ -840,7 +840,7 @@ A failed request is a result, not an exception. It never rejects: it resolves wi
 | --- | --- |
 | HTTP status (number) | Non-2xx response. `body` is the parsed error body; `parseError` is set if it didn't parse |
 | `TIMEOUT` | The `timeout` elapsed |
-| `CANCELED` | Aborted by a newer request or a signal (fires `:abort`, not `:error`), prevented in `:config`, or dropped by a guard |
+| `CANCELED` | Aborted by a newer request, a signal, or `app.destroy()` (fires `:abort`, not `:error`), prevented in `:config`, or dropped by a guard |
 | `NETWORK_ERROR` | No response, or the body failed to download; `original` is the thrown error |
 | `PARSE_ERROR` | A 2xx body that couldn't be parsed: malformed JSON, or an event stream (open it with `rz-sse`) |
 | `INVALID_REQUEST` | Can't be sent as written: a body on GET or HEAD, or a URL that's missing or doesn't resolve. A bad URL in markup or the `app.fetch` call fires no events |
