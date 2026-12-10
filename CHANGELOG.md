@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Refuse `Rouse-Redirect` URLs that aren't `http:` or `https:`, preventing `javascript:` URLs from executing.
+- Ignore `__proto__` keys in store data, so parsed JSON can no longer replace an object's prototype (in a store or its saved copies) or merge fields into a store without re-running effects.
 - Report a cancellation, timeout, or dropped connection during response body download as `CANCELED`, `TIMEOUT`, or `NETWORK_ERROR` instead of `PARSE_ERROR`, so replaced requests fire `:abort`.
 - Use the default wait when a `debounce` or `throttle` wait can't be read, instead of turning the strategy off.
 - Keep the app `timeout` when an `rz-request` `timeout` can't be read, instead of disabling the timeout for that fetch or store.

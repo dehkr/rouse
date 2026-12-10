@@ -7,8 +7,15 @@
  * each plugin bundles its own copy. Keep it stateless, or its state would exist twice.
  */
 
-/** Checks whether `obj[key]` is an own property holding data, not an accessor or function. */
+/**
+ * Checks whether `obj[key]` is an own property holding data, not an accessor, function,
+ * or `__proto__`.
+ */
 export function isOwnDataProp(obj: object, key: string): boolean {
+  // Assigning `__proto__` sets the prototype, and reading it can return `Object.prototype`
+  if (key === '__proto__') {
+    return false;
+  }
   const desc = Object.getOwnPropertyDescriptor(obj, key);
   if (!desc) {
     return false;

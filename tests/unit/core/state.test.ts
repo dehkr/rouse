@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { deepEqual } from '../../../src/plugins/sync/equal';
 import { isPlainObject } from '../../../src/core/serializable';
 import { clone, hasAccessor, patchState } from '../../../src/core/state';
+import { reactive } from '../../../src/reactivity/reactive';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -14,6 +15,15 @@ describe('clone', () => {
     expect(copy).toEqual(src);
     expect(copy.a).not.toBe(src.a);
     expect(copy.a.b[1]).not.toBe(src.a.b[1]);
+  });
+
+  it('drops a `__proto__` key without changing the prototype of the copy', () => {
+    const src = JSON.parse('{"user":{"__proto__":{"polluted":true},"name":"A"}}');
+    const copy: any = clone(src);
+    expect(isPlainObject(copy.user)).toBe(true);
+    expect(copy.user.polluted).toBeUndefined();
+    expect(copy).toEqual({ user: { name: 'A' } });
+    expect(deepEqual(src, copy)).toBe(true);
   });
 
   it('drops functions, undefined, and accessors from objects', () => {
@@ -177,6 +187,47 @@ describe('patchState', () => {
       patchState(baseline, { a: 2, total: 99 }, 'merge', shape);
       expect(baseline).toEqual({ a: 2 });
     });
+  });
+
+  describe.each(['replace', 'merge'] as const)('prototype pollution (%s)', (action) => {
+    // `JSON.parse` makes `__proto__` an own key, unlike an object literal
+    const payload = () => JSON.parse('{"__proto__":{"polluted":true},"a":2}');
+
+    afterEach(() => {
+      Reflect.deleteProperty(Object.prototype, 'polluted');
+    });
+
+    it.each([
+      ['plain', (raw: object) => raw],
+      ['reactive', (raw: object) => reactive(raw)],
+    ])('ignores a `__proto__` key on a %s target', (_, wrap) => {
+      const raw: Record<string, any> = { a: 1 };
+      patchState(wrap(raw), payload(), action);
+      expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
+      expect(Object.getPrototypeOf(raw)).toBe(Object.prototype);
+      expect(Object.keys(raw)).toEqual(['a']);
+      expect(raw.a).toBe(2);
+    });
+
+    it('keeps `constructor` and `prototype` as data without touching built-ins', () => {
+      const target: Record<string, any> = {};
+      const source = {
+        constructor: { prototype: { polluted: true } },
+        prototype: 'data',
+      };
+      patchState(target, source, action);
+      expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
+      expect(target).toEqual(source);
+    });
+  });
+
+  it('ignores a nested `__proto__` key when merging', () => {
+    const target: Record<string, any> = { user: { name: 'A' } };
+    patchState(target, JSON.parse('{"user":{"__proto__":{"polluted":true}}}'), 'merge');
+    const polluted = Object.hasOwn(Object.prototype, 'polluted');
+    Reflect.deleteProperty(Object.prototype, 'polluted');
+    expect(polluted).toBe(false);
+    expect(target).toEqual({ user: { name: 'A' } });
   });
 });
 

@@ -85,7 +85,7 @@ export function patchState(
     }
     // Skip accessors so getter-only derived properties don't throw on write
     for (const key of Object.keys(source)) {
-      if (hasAccessor(target, key)) {
+      if (key === '__proto__' || hasAccessor(target, key)) {
         continue;
       }
       target[key] = source[key];

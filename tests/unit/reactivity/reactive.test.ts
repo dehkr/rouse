@@ -31,6 +31,14 @@ describe('reactive', () => {
     expect(getRaw(proxy)).toBe(raw);
   });
 
+  it('keeps writes through `__proto__` off `Object.prototype`', () => {
+    const state: any = reactive({});
+    state['__proto__'].polluted = true;
+    const polluted = Object.hasOwn(Object.prototype, 'polluted');
+    Reflect.deleteProperty(Object.prototype, 'polluted');
+    expect(polluted).toBe(false);
+  });
+
   it('returns built-ins unproxied', () => {
     for (const value of [new Map(), new Set(), new Date()]) {
       expect(reactive(value)).toBe(value);
