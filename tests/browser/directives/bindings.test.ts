@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { reactive, signal } from '../../../src/index';
 import { mount, nextFrame } from '../helpers/mount';
+import { HttpResponse, http, worker } from '../helpers/network';
 
 describe('state bindings', () => {
   it('writes scope state as text and updates it on change', async () => {
@@ -343,5 +344,46 @@ describe('re-scanned elements', () => {
     host.append(span);
 
     await expect.poll(() => span.getAttribute('title')).toBe('hi');
+  });
+});
+
+describe('rz-on outside a scope', () => {
+  it('hears :start from a ready fetch added with it', async () => {
+    worker.use(http.get('/api/thing', () => HttpResponse.json({ ok: true })));
+    const started = vi.fn();
+    const ended = vi.fn();
+    const { app } = await mount('<div id="out"></div>', {
+      stores: { ui: { started, ended } },
+    });
+
+    app.place(
+      '#out',
+      `<div data-rz-on="rz:fetch:start: @ui.started, rz:fetch:end: @ui.ended">
+        <button data-rz-fetch="ready: /api/thing" data-rz-place="null">Go</button>
+      </div>`,
+    );
+
+    await expect.poll(() => ended.mock.calls.length).toBe(1);
+    expect(started).toHaveBeenCalledOnce();
+  });
+
+  it('fills an rz-model input before a ready fetch on it reads the value', async () => {
+    const sent = vi.fn();
+    worker.use(
+      http.get('/api/thing', ({ request }) => {
+        sent(new URL(request.url).searchParams.get('q'));
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const { app } = await mount('<div id="out"></div>', {
+      stores: { form: { q: 'rouse' } },
+    });
+
+    app.place(
+      '#out',
+      `<input name="q" data-rz-model="@form.q" data-rz-fetch="ready: /api/thing" data-rz-place="null">`,
+    );
+
+    await expect.poll(() => sent.mock.calls).toEqual([['rouse']]);
   });
 });

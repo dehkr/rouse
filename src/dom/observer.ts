@@ -1,9 +1,10 @@
 /*
- * Mount order is behavior: stores -> scopes -> scope scan -> standalone directives ->
- * global bound directives. Stores come first so `@store` references resolve for the
- * rest. Standalone directives can fire events while they mount, as with a `ready` trigger
- * on an element added after `rz:app:ready`. Scopes and the scope scan come first, so a
- * scoped `rz-on` is already listening.
+ * Mount order is behavior: stores -> scopes -> scope scan -> global bound directives ->
+ * standalone directives. Stores come first so `@store` references resolve for the rest,
+ * and scopes precede global bindings because a setup can create a store they read.
+ * Standalone directives come last: they can fire events and read values while they
+ * mount, as with a `ready` trigger on an element added after `rz:app:ready`, so every
+ * `rz-on` and `rz-model` must already be bound.
  *
  * Standalone directives mount one pass per directive, since mount order decides request
  * order, and tear down element by element through one selector. The mount record holds
@@ -181,12 +182,6 @@ export function mountSubtree(root: Element, app: RouseApp) {
     scanScopeNode(ownerScope, root);
   }
 
-  for (const directive of app._standaloneDirectives.values()) {
-    forEachOwned(root, directiveSelector(directive.slug), app, (el) =>
-      mountStandalone(el, app, directive),
-    );
-  }
-
   // Outside any scope, bound directives mount globally
   if (!ownerScope) {
     for (const el of boundElements(root)) {
@@ -194,6 +189,12 @@ export function mountSubtree(root: Element, app: RouseApp) {
         mountGlobalBinding(el, app);
       }
     }
+  }
+
+  for (const directive of app._standaloneDirectives.values()) {
+    forEachOwned(root, directiveSelector(directive.slug), app, (el) =>
+      mountStandalone(el, app, directive),
+    );
   }
 }
 

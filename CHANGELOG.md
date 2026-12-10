@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cancel in-flight requests on `app.destroy()` (fetch, push, and pull, including writes), so a destroyed app fires `:abort` instead of routing late responses into its DOM and stores.
 - Stop a request from aborting an in-flight write that shares its `abortKey` through a `:config` listener, a `request` interceptor, a store pull, or slow async interceptors. The newer request is canceled instead.
 - Skip `rz-fetch`, `rz-push`, and `rz-pull` triggers on a control inside a disabled `<fieldset>`, matching how a disabled control behaves.
+- Bind directives outside a scope before `ready` triggers fire in markup added to a running app, so `rz-on` hears the request's events and the request reads `rz-model` values.
 
 ## [0.18.0] - 2026-11-26
 
