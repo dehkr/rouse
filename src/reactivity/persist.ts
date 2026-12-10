@@ -79,8 +79,9 @@ export function resolvePersist(
 }
 
 /**
- * Merges saved storage into raw `target`, keeping initial values when missing,
- * unreadable, or mismatched in type.
+ * Restores the saved value into the raw `target`. An object takes each saved field over
+ * its initial value, and an array is replaced. A missing, unreadable, or wrong-type value
+ * changes nothing.
  */
 export function restore(target: object, persisted: PersistTarget) {
   let saved: unknown;
@@ -114,8 +115,8 @@ export function restore(target: object, persisted: PersistTarget) {
 }
 
 /**
- * Saves `proxy`'s data fields once per microtask on change, flushing any queued save
- * on stop.
+ * Saves `proxy`'s data fields after a change at any depth, writing once for changes made
+ * together. Returns the stop function, which writes a queued save immediately.
  */
 export function startSaving(proxy: object, persisted: PersistTarget): () => void {
   // Latest snapshot waiting for the microtask flush
@@ -135,7 +136,8 @@ export function startSaving(proxy: object, persisted: PersistTarget): () => void
   };
 
   const track = () => {
-    // `clone()` reads data fields through the proxy while skipping getters
+    // `clone()` reads every data field through the proxy and skips getters, which are
+    // never run or saved.
     const snapshot = clone(proxy);
     if (pending === undefined) {
       queueMicrotask(write);
@@ -153,7 +155,7 @@ export function startSaving(proxy: object, persisted: PersistTarget): () => void
   });
 }
 
-/** Returns the Web Storage object; throws if storage is blocked. */
+/** Returns the Web Storage object. Throws if storage is blocked. */
 function area({ storage }: PersistTarget): Storage {
   return (globalThis as any)[`${storage}Storage`];
 }

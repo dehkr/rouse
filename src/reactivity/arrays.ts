@@ -8,22 +8,23 @@ import { reportArrayEdit } from './tracking';
 export const methodIntercepts: Record<string | symbol, AnyFn> = {};
 
 /**
- * Methods whose arguments are stored data rather than callbacks (functions passed here
- * are kept as data instead of wrapped).
+ * Methods whose arguments are stored data, so a function passed to one isn't wrapped as a
+ * callback. A new consumer or producer of this kind must be listed here, or a function
+ * passed as data is stored as its wrapper.
  */
 const DATA_ARG_METHODS = new Set(['concat', 'with', 'toSpliced']);
 
 /**
- * Runs an array method on the unwrapped array while registering iteration tracking,
- * passing reactive items and `this` to callbacks. When `wrapResult` is true, re-wraps
- * returned array items in proxies.
+ * Runs an array method on the raw array and subscribes to its iteration signal. Callbacks
+ * receive reactive items, and the proxy as the array argument. With `wrapResult`, the
+ * items of a returned array are wrapped too.
  */
 function runOnRaw(proxy: any[], method: string, args: any[], wrapResult = false) {
   const raw = trackedRaw(proxy);
   const isReduce = method === 'reduce' || method === 'reduceRight';
   const isData = DATA_ARG_METHODS.has(method);
-  // `reduce` has no thisArg parameter; its second argument is the initial value.
-  // Without a thisArg the callback gets the proxy, where native passes `undefined`.
+  // `reduce` has no `thisArg`, since its second argument is the initial value. Without a
+  // `thisArg`, the callback is bound to the proxy, where native passes `undefined`.
   const thisArg = isReduce ? proxy : (args[1] ?? proxy);
 
   const wrappedArgs = args.map((arg) => {
@@ -31,7 +32,8 @@ function runOnRaw(proxy: any[], method: string, args: any[], wrapResult = false)
       return arg;
     }
 
-    // Pass reduce accumulators through unproxied; they belong to the caller, not the array
+    // Pass the accumulator through as is. It's the caller's value, except on a first call
+    // without an initial value, where it's the raw first item.
     return isReduce
       ? (acc: any, item: any, index: number) =>
           arg.call(thisArg, acc, reactive(item), index, proxy)
@@ -142,7 +144,8 @@ const PRODUCERS = [
   'with',
 ] as const;
 
-// Unlike `sort()`, `toSorted()`'s comparator receives a proxied first argument via `runOnRaw`
+// A `toSorted` comparator is wrapped like an iteration callback, which makes only its first
+// argument reactive. `sort`'s comparator gets both raw.
 for (const key of PRODUCERS) {
   methodIntercepts[key] = function (this: any[], ...args: any[]) {
     return runOnRaw(this, key, args, true);

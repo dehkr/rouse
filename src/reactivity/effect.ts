@@ -5,8 +5,8 @@
  *
  * `compute` is a `computed`, not a manual `!==` check. The effect then re-runs only
  * when the value changes, so alien-signals runs the previous cleanup right before the
- * next `apply`. A manual check would re-run on every `compute` change and fire the
- * cleanup even when `apply` is skipped.
+ * next `apply`. A manual check would re-run on every change to what `compute` reads, and
+ * fire the cleanup even when `apply` is skipped.
  *
  * Catch a throw inside the `computed` and rethrow it from the effect body. alien-signals
  * evaluates the `computed` in its dirty check, before it re-arms the effect, so a throw
@@ -15,7 +15,7 @@
  *
  * Only a function return is a cleanup. alien-signals calls any truthy return before
  * the next run, so a concise arrow such as `(t) => document.title = t` would throw.
- * Internal call sites import alien-signals' `effect` directly and skip this guard.
+ * Internal call sites that import alien-signals' `effect` directly skip this guard.
  *
  * alien-signals stores a run's cleanup after the run returns, so a run that stops its
  * own effect leaves a cleanup nothing calls. Run that cleanup immediately instead.
@@ -44,8 +44,8 @@ function asCleanup(value: unknown): Cleanup | undefined {
 }
 
 /**
- * Runs `fn` untracked in its own effect scope, returning a cleanup that stops the
- * scope and runs `fn`'s cleanup (stopping the scope if `fn` throws).
+ * Runs `fn` untracked in its own effect scope. Returns a cleanup that stops the scope, then
+ * runs the cleanup `fn` returned. If `fn` throws, stops the scope and rethrows.
  */
 function runOwned(fn: () => unknown): Cleanup {
   let result: unknown;
@@ -77,8 +77,8 @@ function runOwned(fn: () => unknown): Cleanup {
  * If `fn` returns a function, that function is a cleanup. It runs before each re-run
  * and when the effect stops. Any other return value is ignored.
  *
- * Stops with the scope when called during setup or `connect()`. Otherwise it runs
- * until the returned function is called.
+ * Stops with the scope when called during setup or `connect()`, and with the outer effect
+ * when created inside one. Otherwise it runs until the returned function is called.
  *
  * @param fn - The side effect. Every reactive read inside it is tracked.
  * @returns A function that stops the effect.
@@ -89,7 +89,7 @@ function runOwned(fn: () => unknown): Cleanup {
 export function effect(fn: () => unknown): () => void;
 /**
  * Runs `apply` with the value `compute` returns, and again whenever that value
- * changes (compared with `!==`).
+ * changes. Changes are detected with `!==`.
  *
  * - **Tracking:** only reads inside `compute` trigger a re-run. Reads inside `apply`
  *   are never tracked.
@@ -103,8 +103,8 @@ export function effect(fn: () => unknown): () => void;
  * - **Nested effects:** an effect created inside `apply` stops before the next `apply`
  *   and when this effect stops.
  *
- * Stops with the scope when called during setup or `connect()`. Otherwise it runs
- * until the returned function is called.
+ * Stops with the scope when called during setup or `connect()`, and with the outer effect
+ * when created inside one. Otherwise it runs until the returned function is called.
  *
  * @param compute - Reads the state to follow and returns a value. Must `return`.
  *   A signal works as is.

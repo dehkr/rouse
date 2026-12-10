@@ -11,10 +11,12 @@
  * - **Enumerable keys only:** `clone` leaves non-enumerable keys out of the sync
  *   baseline, so an edit under one would read dirty forever.
  */
+
 import { getRaw, proxiable } from './reactive';
 
 /**
- * Stores the edit callback and top-level store key shared by objects under one root.
+ * A store's edit callback, plus the root key for objects below the store's top level.
+ * Objects under one root key share a tracker.
  */
 interface Tracker {
   report: (rootKey: string) => void;
@@ -44,7 +46,7 @@ export function propagateTracker(
   }
 }
 
-/** Reports a write or delete at `key`, and hands the tracker to a stored object. */
+/** Reports a write or delete at `key`, and hands the tracker to an object written there. */
 export function reportEdit(
   target: object,
   key: string | symbol,
@@ -61,8 +63,8 @@ export function reportEdit(
 }
 
 /**
- * Reports an array mutator call and attaches the tracker to inserted objects (which
- * bypass the `set` trap).
+ * Reports an array mutator call and hands the tracker to inserted objects, which bypass
+ * the `set` trap.
  */
 export function reportArrayEdit(raw: unknown[], args: unknown[]) {
   const tracker = trackers.get(raw);

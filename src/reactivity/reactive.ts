@@ -28,8 +28,8 @@ const rawCache = new WeakMap();
  *   field over its initial value, skipping getters and methods. An array is replaced.
  * - Every change saves the data fields as JSON. Getters and methods are never saved.
  * - Unreadable storage or a saved value of another type keeps the initial value.
- * - Saving stops with the scope when called during setup or `connect()`. Otherwise
- *   it runs for the page's lifetime.
+ * - Saving stops with the scope when called during setup or `connect()`, and with the
+ *   outer effect when called inside one. Otherwise it runs for the page's lifetime.
  *
  * @template T - The type of the target object.
  * @param target - The object to make reactive.
@@ -75,8 +75,8 @@ export function reactive<T extends object>(target: T, options?: ReactiveOptions)
 }
 
 /**
- * Checks for arrays and plain objects (proxying class instances breaks `#private`
- * fields).
+ * Checks whether `target` is a plain object or array. Class instances are excluded, since
+ * proxying one breaks its `#private` fields.
  */
 export function proxiable(target: unknown): target is object {
   return Array.isArray(target) || isPlainObject(target);
@@ -89,8 +89,8 @@ export function getRaw<T>(target: T): T {
 }
 
 /**
- * Runs `fn` without linking reads or created effects to the active subscriber (used by
- * `rz-render` so instance effects don't leak into the parent render effect).
+ * Runs `fn` untracked. Its reads don't subscribe the running effect, and effects it creates
+ * survive that effect's re-runs.
  */
 export function untracked<T>(fn: () => T): T {
   const prev = setActiveSub(undefined);
@@ -101,9 +101,6 @@ export function untracked<T>(fn: () => T): T {
   }
 }
 
-// Only the synchronous part of `fn` is batched. Don't add a scheduler or microtask
-// queue to stretch a batch across an `await`: writes outside `batch()` must update
-// the DOM before the next statement runs.
 /**
  * Runs `fn` and defers effects until it returns, so each effect runs at most once
  * for all the writes inside it. Returns `fn`'s result.
@@ -118,6 +115,9 @@ export function untracked<T>(fn: () => T): T {
  * @param fn - A synchronous function that writes state.
  */
 export function batch<T>(fn: () => T): T {
+  // Only the synchronous part of `fn` is batched. Don't add a scheduler or microtask
+  // queue to stretch a batch across an `await`: writes outside `batch()` must update
+  // the DOM before the next statement runs.
   startBatch();
   try {
     const result = fn();

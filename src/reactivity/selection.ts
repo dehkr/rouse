@@ -11,6 +11,7 @@
  * Keys are positional unless `key` names a field, matching `rz-key`. A missing field
  * value never falls back to the index, which would mix the two kinds of key.
  */
+
 import { computed, getActiveSub, signal } from 'alien-signals';
 import { warn } from '../core/diagnostics';
 import { getNestedVal } from '../core/path';
@@ -19,7 +20,7 @@ import { effect } from './effect';
 
 /** Options for `selection()`. */
 export interface SelectionOptions {
-  /** Allows multiple selected items instead of deselecting others on select. */
+  /** Allows more than one selected item. By default, selecting an item deselects the rest. */
   multiple?: boolean;
   /**
    * Field path that identifies an item, such as `'id'`. Without it, items are identified
@@ -53,7 +54,8 @@ export interface Selection<Key = unknown> {
   readonly keys: readonly Key[];
 }
 
-// Class instances stay unproxied; `#selected` keeps bindings from mutating the signal
+// A class instance, which `reactive()` leaves unwrapped. The signal is `#private` to keep
+// binding paths from writing it.
 class SelectionModel<Key> {
   readonly #selected: () => readonly Key[];
 
@@ -74,8 +76,9 @@ class SelectionModel<Key> {
  *   `key` names. Use a field for a list that reorders or comes from a store.
  * - **Single or multiple:** by default, selecting an item deselects the rest. Pass
  *   `multiple: true` to select items independently.
- * - **Clearing:** `clearOn` clears the selection when the value it returns changes,
- *   such as the list's source data. Called during setup, it stops with the scope.
+ * - **Clearing:** `clearOn` clears the selection when the value it returns changes, such
+ *   as the list's source data. When `selection()` is called during setup, clearing stops
+ *   with the scope.
  *
  * @param options - `multiple`, `key`, and `clearOn`.
  * @returns The selection. Return it from a scope's setup to use it in markup.

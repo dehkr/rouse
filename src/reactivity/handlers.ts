@@ -10,6 +10,8 @@ const computedCache = new WeakMap<object, Map<string | symbol, () => any>>();
 
 export const handlers: ProxyHandler<object> = {
   get(target: object, key: string | symbol, receiver: object): any {
+    // Block prototype pollution. A merge patch with a `__proto__` key reads it from the store
+    // and recurses into the result, which must not be `Object.prototype`.
     if (key === '__proto__') {
       return target;
     }
@@ -48,7 +50,8 @@ export const handlers: ProxyHandler<object> = {
     value: unknown,
     receiver: object,
   ): boolean {
-    // Delegate accessors via `Reflect.set`; falling through would read `target[key]` untracked
+    // Leave accessors to `Reflect.set`. The path below reads `target[key]`, which would run
+    // the getter on every write, with the raw object as `this`.
     const desc = Object.getOwnPropertyDescriptor(target, key);
     if (desc?.get || desc?.set) {
       return Reflect.set(target, key, value, receiver);
@@ -64,8 +67,9 @@ export const handlers: ProxyHandler<object> = {
     if (value !== oldValue) {
       const sig = getSignal(target, key);
 
-      // Update signal on reference change or trigger on same-object mutation; read
-      // untracked so a writing effect doesn't subscribe to the key it writes.
+      // The signal can already hold `value`, as when it was just created or the raw object
+      // was written behind the proxy. `sig(value)` would then do nothing, so trigger instead.
+      // Read it untracked, or a writing effect would subscribe to the key it writes.
       if (value !== untracked(sig)) {
         sig(value);
       } else {
@@ -123,8 +127,8 @@ export function getSignal(target: object, key: string | symbol) {
 }
 
 /**
- * Returns the computed for an accessor on `target`, bound to `receiver` so `this`
- * tracks through the proxy.
+ * Returns the cached computed for an accessor on `target`. It calls the getter on
+ * `receiver`, which tracks reads made through `this`.
  */
 function getComputed(
   target: object,
