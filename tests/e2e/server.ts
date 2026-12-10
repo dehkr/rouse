@@ -8,6 +8,7 @@
  * State a spec reads back (`/api/log`, the store) is per server run, so a spec that needs a
  * clean slate resets it first.
  */
+
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize } from 'node:path';

@@ -5,6 +5,7 @@
  * The store starts as `{ v: 0, w: 0 }`, which the server also holds. Edits change `v`;
  * a pull runs after another client set the server's `w` to 9.
  */
+
 import { describe, expect, it } from 'vite-plus/test';
 import { delay, HttpResponse, http, worker } from '../helpers/network';
 import { mount } from '../helpers/mount';

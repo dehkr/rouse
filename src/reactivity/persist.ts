@@ -21,6 +21,7 @@
  * scope briefly holds two claims. Both claimants keep persisting: refusing the second
  * would break every swap, since the incoming instance is always the second claimant.
  */
+
 import { effect } from 'alien-signals';
 import { isPersistStorage, KEY_BLOCKLIST, type PersistStorage } from '../core/constants';
 import { err, fail, warn } from '../core/diagnostics';

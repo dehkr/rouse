@@ -2,6 +2,7 @@
  * A push or pull that an error interceptor resends is one request to the store: one
  * terminal event, one outcome applied, and held pushes waiting for the last attempt.
  */
+
 import { describe, expect, it } from 'vite-plus/test';
 import { delay, HttpResponse, http, worker } from '../helpers/network';
 import { mount } from '../helpers/mount';

@@ -29,6 +29,7 @@
  * Conflict handling beyond the mid-flight guard is application policy, through
  * `rz:store:patch:before`. Don't add it here.
  */
+
 import type { RouseApp } from '../../app';
 import { err, fail, warn } from '../../core/diagnostics';
 import type { LifecycleHandle } from '../../net/lifecycle';

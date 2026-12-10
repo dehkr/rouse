@@ -3,6 +3,7 @@
  * writes: reads return the current slot and index readers re-run on any mutation.
  * Brief: array-index-access.md
  */
+
 import { effect } from 'alien-signals';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { reactive } from '../../../src/reactivity/reactive';

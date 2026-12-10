@@ -6,6 +6,7 @@
  * on bubbling, since an element hears its descendants' streams and `|root` hears every
  * stream in the app.
  */
+
 import { warn } from '../../core/diagnostics';
 import type { TriggerSource } from '../../dom/events';
 import type { SseMessageDetail } from '../../types';
