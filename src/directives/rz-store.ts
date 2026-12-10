@@ -6,7 +6,7 @@ import { isPlainObject } from '../core/serializable';
 
 const initialized = new WeakSet<HTMLScriptElement>();
 
-/** Bootstraps a global store (and optional sync URL) from a `<script data-rz-store>`. */
+/** Declares a store from a `<script data-rz-store>`, with its sync URL if it names one. */
 function initialize(el: HTMLScriptElement, app: RouseApp) {
   if (initialized.has(el)) {
     return;
@@ -24,8 +24,7 @@ function initialize(el: HTMLScriptElement, app: RouseApp) {
 
   const textContent = el.textContent?.trim();
 
-  // Errors below log in production since a rejected store leaves its bindings
-  // empty with no explanation.
+  // Errors log in production since a rejected store leaves its bindings empty with no explanation
   let state: object | undefined;
   if (textContent) {
     try {
@@ -40,7 +39,7 @@ function initialize(el: HTMLScriptElement, app: RouseApp) {
     }
   }
 
-  // Only a replacement for the declaring `<script>` re-seeds an existing store
+  // Only the declaring `<script>`, or one that replaces it, re-seeds an existing store
   app.stores._declare(el, storeName, state, url ? { url } : {});
 
   initialized.add(el);

@@ -25,8 +25,8 @@ function modelDefaultTrigger(el: Element): TriggerDef | null {
 }
 
 /**
- * Wires two-way binding on an editable element, falling back to `modelDefaultTrigger`
- * for bare subjects, and binds nothing for an element without a default.
+ * Wires two-way binding between `el` and a state path. A bare subject uses the element's
+ * default trigger, and binds nothing if the element has none.
  */
 function bind(
   el: Element,

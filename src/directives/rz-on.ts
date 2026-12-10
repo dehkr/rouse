@@ -6,6 +6,11 @@ import { resolveState } from '../core/resolve';
 import { dispatchTrigger } from '../dom/events';
 import type { AnyFn, BoundDirective, Scope, VoidFn } from '../types';
 
+/**
+ * Runs the scope or store handler at `value` when a trigger in `key` fires. Resolves the
+ * handler at bind time to warn early, and again per event so `~item` stays current.
+ * Returns the cleanups, or none if the value is empty or the handler isn't a function.
+ */
 function bind(
   el: Element,
   scope: Scope,
@@ -35,8 +40,7 @@ function bind(
     return null;
   };
 
-  // Resolved at bind so a typo warns before the first event, and again per event: a
-  // keyed `rz-render` instance can swap its item, and `~item` must reach the current one
+  // A keyed `rz-render` instance can swap its item, so `action` resolves again per event
   if (!resolveMethod()) {
     return [];
   }

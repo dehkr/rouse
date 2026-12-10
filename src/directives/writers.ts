@@ -14,10 +14,11 @@ import {
 import type { BindableValue, BoundDirective, DirectiveSlug } from '../types';
 
 /**
- * Creates a bound directive that runs `write` whenever its resolved value changes. A
- * bare segment has an empty `value`, so `key` names the path to resolve. Pass
- * `singleValue: true` for a directive that ignores `key` (like `rz-text`), where
- * several segments would write the element from competing effects.
+ * Creates a bound directive that calls `write` whenever the resolved value changes. A bare
+ * key has an empty `value`, and the key itself is the path to resolve.
+ *
+ * Set `singleValue` for a directive that ignores `key`, such as `rz-text`. Otherwise
+ * several segments would compete to write the element.
  */
 function writerDirective(
   slug: DirectiveSlug,
@@ -45,17 +46,13 @@ function writerDirective(
 export const rzText = writerDirective(
   'text',
   (el, _key, resolved) => updateText(el, resolved),
-  {
-    singleValue: true,
-  },
+  { singleValue: true },
 );
 
 export const rzHtml = writerDirective(
   'html',
   (el, _key, resolved) => updateHtml(el, resolved),
-  {
-    singleValue: true,
-  },
+  { singleValue: true },
 );
 
 export const rzProp = writerDirective('prop', (el, key, resolved) =>
@@ -83,8 +80,8 @@ const attrWriter = writerDirective('attr', (el, key, resolved) =>
 export const rzAttr: BoundDirective = {
   ...attrWriter,
   bind(el, scope, app, key, value) {
-    // Written as attributes, these would wipe the classes and styles the markup and
-    // rz-class or rz-style set, so each has its own directive.
+    // Setting either attribute would wipe classes or styles that came from the markup,
+    // `rz-class`, or `rz-style`. Classes and styles have their own directives.
     const name = key.toLowerCase();
     if (name === 'class' || name === 'style') {
       if (__DEV__) {

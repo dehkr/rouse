@@ -6,8 +6,8 @@ import type { BoundDirective, Scope, VoidFn } from '../types';
 import { getDirectiveValue } from '../core/elements';
 
 /**
- * Drives an `rz-render` template by passing a reactive value getter and optional
- * `rz-key` path to the renderer.
+ * Renders the template on `el` from a state value, and re-renders when the value changes.
+ * Binds nothing if `el` can't hold a template.
  */
 function bind(
   el: Element,
@@ -47,10 +47,7 @@ export const rzRender = {
   bind,
 } as const satisfies BoundDirective;
 
-/**
- * Reads the optional `rz-key` item path for stable instance identity (defaults to
- * positional keying when absent).
- */
+/** Reads the optional `rz-key` item path that gives each instance a stable identity. */
 function readKey(el: Element): string | null {
   return getDirectiveValue(el, 'key')?.trim() || null;
 }
