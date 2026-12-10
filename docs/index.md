@@ -750,6 +750,7 @@ Every request has an abort key: the trigger element's own by default, or a share
 | A write (any other method) | Is dropped, with no events |
 
 - A write isn't aborted because the server may already have acted on it, so aborting would only discard its response.
+- A `:config` listener, a `request` interceptor, or a store pull can't abort it either. A request that reaches a write's key this way isn't sent: it ends as `CANCELED` and fires `:abort`.
 
 ## Server responses
 
@@ -929,7 +930,7 @@ app.interceptor('error', logError, { signal: term });
 - **Throws.** A throw in a `request` interceptor fails the request as `NETWORK_ERROR`, with the thrown error as `original`, and runs the `error` phase, which can [retry](#retries) it. A throw in a `response` or `error` interceptor fails the request as `INTERNAL_ERROR` without running the `error` phase.
 - **`config`** is the object that's sent: the same one `:config` listeners edit and `response.config` carries. `url` is absolute.
 - **Interceptor or `:config` listener.** A listener can be limited to a subtree, can cancel with `preventDefault()`, receives `storeName` on a push or pull, and runs before indicators apply. It runs synchronously. An interceptor applies to every request and can await.
-- **Some fields are read before interceptors run.** Indicators and `rz-disable` resolve first, so changing `indicator` or `triggerEl` in an interceptor has no effect. A write's protection under [Overlapping requests](#overlapping-requests) uses the `method` and `abortKey` from before the interceptors. Change these in `:config`.
+- **Some fields are read before interceptors run.** Indicators and `rz-disable` resolve first, so changing `indicator` or `triggerEl` in an interceptor has no effect. Change these in `:config`.
 - **Opt-out.** `skipInterceptors: true` in `app.fetch` skips every phase for that call. Markup can't opt out.
 - **Lifetime.** `app.interceptor` returns a teardown and takes `{ signal }`. In a scope, pass `signal: term`.
 

@@ -19,6 +19,10 @@
  * be free during a backoff: a newer keyed request wouldn't cancel the retries, and the
  * resend would abort that newer request. An error interceptor ends the request only by
  * returning a `resend()` result. Any other return replaces the error.
+ *
+ * A claim never aborts a write: the newer request is canceled instead. Enforce that at
+ * the claim, where the key and method are final. The fetch engine's earlier drop can't
+ * see a `:config` listener or interceptor change either one, and store pulls skip it.
  */
 
 import type { RouseApp } from '../app';
@@ -26,19 +30,26 @@ import type { RequestError, ResolvedRequest, RouseResponse } from '../types';
 import { invalidReason, preparePayload } from './payload';
 import { errorResponse, mapCatchError, normalizeResponse, readBody } from './response';
 import { warn } from '../core/diagnostics';
+import { isSafeMethod } from '../core/constants';
+
+/** The request holding an `abortKey`. */
+interface Claim {
+  controller: AbortController;
+  write: boolean;
+}
 
 // Per app: an `abortKey` string written in one app must not cancel another app's requests
-const abortRegistries = new WeakMap<RouseApp, Map<string | symbol, AbortController>>();
+const abortRegistries = new WeakMap<RouseApp, Map<string | symbol, Claim>>();
 
 /** Responses produced by `resend()`. Returning one from an error interceptor ends the request. */
 const resent = new WeakSet<object>();
 
 /** What one request keeps across its attempts. */
 interface Flight {
-  /** Aborted by a newer request with the same `abortKey`. */
+  /** Aborted by a newer request with the same `abortKey`, or when a write already holds this request's key. */
   controller: AbortController;
   /** The app's abort-key claims. */
-  registry: Map<string | symbol, AbortController>;
+  registry: Map<string | symbol, Claim>;
   /** The `abortKey` this request holds, once an attempt has claimed it. */
   key?: string | symbol;
 }
@@ -56,15 +67,17 @@ export async function request<T = any>(
   config: ResolvedRequest,
   app: RouseApp,
 ): Promise<RouseResponse<T>> {
-  const registry =
-    abortRegistries.get(app) ?? new Map<string | symbol, AbortController>();
+  const registry = abortRegistries.get(app) ?? new Map<string | symbol, Claim>();
   abortRegistries.set(app, registry);
 
   const flight: Flight = { controller: new AbortController(), registry };
   try {
     return await attempt<T>(config, app, flight);
   } finally {
-    if (flight.key !== undefined && registry.get(flight.key) === flight.controller) {
+    if (
+      flight.key !== undefined &&
+      registry.get(flight.key)?.controller === flight.controller
+    ) {
       registry.delete(flight.key);
     }
   }
@@ -124,6 +137,14 @@ async function send<T>(
   }
 
   claimKey(config, flight);
+
+  // A write holds the key, so don't send. An aborted signal also stops `resend()`.
+  if (flight.controller.signal.aborted && flight.key === undefined) {
+    return errorResponse(
+      config,
+      mapCatchError(flight.controller.signal.reason, 'CANCELED'),
+    );
+  }
 
   if (failure) {
     return errorResponse(config, failure);
@@ -198,17 +219,28 @@ async function runErrorInterceptors(
 }
 
 /**
- * Claims the request's `abortKey` on its first attempt, aborting the request that
- * held it. A resend keeps the claim, so it never aborts a newer request that replaced
- * this one.
+ * Claims the request's `abortKey` on its first attempt, aborting the read that held it.
+ * If a write holds the key, cancels this request instead. A resend keeps the claim, so
+ * it never aborts a newer request that replaced this one.
  */
 function claimKey(config: ResolvedRequest, flight: Flight) {
   const key = config.abortKey;
-  if (key && flight.key === undefined) {
-    flight.registry.get(key)?.abort('Replacement request started');
-    flight.registry.set(key, flight.controller);
-    flight.key = key;
+  if (!key || flight.key !== undefined) {
+    return;
   }
+
+  const held = flight.registry.get(key);
+  if (held?.write) {
+    flight.controller.abort('A write is in flight for this abort key');
+    return;
+  }
+
+  held?.controller.abort('Replacement request started');
+  flight.registry.set(key, {
+    controller: flight.controller,
+    write: !isSafeMethod(config.method),
+  });
+  flight.key = key;
 }
 
 /**

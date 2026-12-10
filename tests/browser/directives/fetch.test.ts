@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import type { LifecycleEventMap } from '../../../src/types';
 import { delay, HttpResponse, http, worker } from '../helpers/network';
 import { mount, nextFrame } from '../helpers/mount';
+import { sync } from '../../../src/plugins/sync';
 
 const html = (body: string, headers: Record<string, string> = {}) =>
   new HttpResponse(body, { headers: { 'Content-Type': 'text/html', ...headers } });
@@ -288,5 +289,113 @@ describe('rz-fetch', () => {
 
     await expect.poll(() => ends.mock.calls.length).toBe(1);
     expect(calls).toBe(1);
+  });
+});
+
+describe('a write in flight under an abort key', () => {
+  /** Serves a slow `POST /api/write` and a `GET /api/read`. Records each read served. */
+  function serve() {
+    const reads = vi.fn();
+    worker.use(
+      http.post('/api/write', async () => {
+        await delay(100);
+        return HttpResponse.json({ saved: true });
+      }),
+      http.get('/api/read', () => {
+        reads();
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    return reads;
+  }
+
+  /** A request interceptor step that holds until `release()` is called. */
+  function gate() {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    return { held: promise, release: resolve };
+  }
+
+  it('survives a request that a :config listener moves onto its key', async () => {
+    const reads = serve();
+    const aborted = vi.fn();
+    const { app } = await mount('', {
+      setup: (a) => {
+        a.on('rz:fetch:abort', aborted);
+        a.on('rz:fetch:config', ({ detail: { config } }) => {
+          if (config.url.endsWith('/api/read')) {
+            config.abortKey = 'save';
+          }
+        });
+      },
+    });
+
+    const write = app.fetch('/api/write', { method: 'POST', abortKey: 'save' });
+    const read = app.fetch('/api/read');
+
+    expect((await read).error?.code).toBe('CANCELED');
+    expect((await write).error).toBeNull();
+    expect(reads).not.toHaveBeenCalled();
+    expect(aborted).toHaveBeenCalledOnce();
+  });
+
+  it('survives a request that a request interceptor moves onto its key', async () => {
+    const reads = serve();
+    const { app } = await mount('', {
+      setup: (a) => {
+        a.interceptor('request', (config) => {
+          if (config.url.endsWith('/api/read')) {
+            config.abortKey = 'save';
+          }
+        });
+      },
+    });
+
+    const write = app.fetch('/api/write', { method: 'POST', abortKey: 'save' });
+    const read = app.fetch('/api/read');
+
+    expect((await read).error?.code).toBe('CANCELED');
+    expect((await write).error).toBeNull();
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it('survives an earlier read whose slow interceptor finishes after it starts', async () => {
+    const reads = serve();
+    const { held, release } = gate();
+    const sent = gate();
+    const { app } = await mount('', {
+      setup: (a) => {
+        a.interceptor('request', async (config) => {
+          if (config.method === 'GET') {
+            await held;
+          } else {
+            sent.release();
+          }
+        });
+      },
+    });
+
+    const read = app.fetch('/api/read', { abortKey: 'save' });
+    const write = app.fetch('/api/write', { method: 'POST', abortKey: 'save' });
+    await sent.held;
+    await nextFrame();
+    release();
+
+    expect((await read).error?.code).toBe('CANCELED');
+    expect((await write).error).toBeNull();
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it('survives a store pull that shares its key', async () => {
+    const reads = serve();
+    const { app } = await mount('', {
+      plugins: [sync],
+      setup: (a) => a.store('doc', {}, { url: '/api/read' }),
+    });
+
+    const write = app.fetch('/api/write', { method: 'POST', abortKey: 'save' });
+    await app.stores.pull('doc', { abortKey: 'save' });
+
+    expect((await write).error).toBeNull();
+    expect(reads).not.toHaveBeenCalled();
   });
 });
