@@ -217,7 +217,7 @@ export interface LifecycleEventMap {
   'rz:push:config': PushPullConfigDetail;
   /** Fires once indicators are applied, before request interceptors run and the push is sent. */
   'rz:push:start': PushPullRequestDetail;
-  /** Fires if the push is canceled through the `signal` option. */
+  /** Fires if the push is canceled through the `signal` option or `app.destroy()`. */
   'rz:push:abort': PushPullRequestDetail;
   /** Fires when the push completes with an OK status. */
   'rz:push:success': PushPullResultDetail;
@@ -229,7 +229,7 @@ export interface LifecycleEventMap {
   'rz:pull:config': PushPullConfigDetail;
   /** Fires once indicators are applied, before request interceptors run and the pull is sent. */
   'rz:pull:start': PushPullRequestDetail;
-  /** Fires if the pull is aborted (e.g., via `signal` or an overlapping pull sharing an `abortKey`). */
+  /** Fires if the pull is aborted by `signal`, `app.destroy()`, or a newer request with the same `abortKey`. */
   'rz:pull:abort': PushPullRequestDetail;
   /** Fires when the pull completes with an OK status. */
   'rz:pull:success': PushPullResultDetail;
@@ -691,8 +691,8 @@ export type ErrorInterceptor = (
      */
     resend: () => Promise<RouseResponse>;
     /**
-     * Aborts when the request is canceled: a newer request with the same `abortKey`
-     * started, or the `signal` option aborted. Never aborts on `timeout`.
+     * Aborts when the request is canceled: a newer request with the same `abortKey` started,
+     * the `signal` option aborted, or the app was destroyed. Never aborts on `timeout`.
      */
     signal: AbortSignal;
   },
