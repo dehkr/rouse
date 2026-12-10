@@ -221,6 +221,52 @@ describe('arrays', () => {
     expect(sum).toBe(12);
   });
 
+  it('re-runs a length reader on an index write past the end', () => {
+    const list = reactive([1, 2, 3]);
+    let length = 0;
+    const runs = track(() => (length = list.length));
+    list[list.length] = 4;
+    expect(runs).toHaveBeenCalledTimes(2);
+    expect(length).toBe(4);
+  });
+
+  it('re-runs a length reader on an index write that leaves a hole', () => {
+    const list = reactive<number[]>([1]);
+    let length = 0;
+    track(() => (length = list.length));
+    list[10] = 1;
+    expect(length).toBe(11);
+  });
+
+  it('does not re-run a length reader on an index write within bounds', () => {
+    const list = reactive([1, 2, 3]);
+    const runs = track(() => list.length);
+    list[1] = 20;
+    expect(runs).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs an effect reading length and iterating once per index write past the end', () => {
+    const list = reactive([1, 2]);
+    const runs = track(() => list.length + list.map((n) => n).length);
+    list[2] = 3;
+    expect(runs).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, unknown[], (list: unknown[]) => void, string[]]>([
+    ['an index write past the end', [1, 2], (list) => (list[2] = 3), ['0', '1', '2']],
+    ['an index write that leaves a hole', [1], (list) => (list[3] = 4), ['0', '3']],
+    // oxlint-disable-next-line no-sparse-arrays -- index 1 is a hole on purpose
+    ['a write that fills a hole', [1, , 3], (list) => (list[1] = 2), ['0', '1', '2']],
+    // oxlint-disable-next-line no-array-delete -- leaves a hole on purpose
+    ['a delete', [1, 2], (list) => delete list[0], ['1']],
+  ])('re-runs Object.keys() on %s', (_, initial, mutate, expected) => {
+    const list = reactive(initial);
+    let keys: string[] = [];
+    track(() => (keys = Object.keys(list)));
+    mutate(list);
+    expect(keys).toEqual(expected);
+  });
+
   it('passes reactive items to callbacks', () => {
     const list = reactive([{ done: false }]);
     const runs = track(() => list.map((item) => item.done));
@@ -294,6 +340,16 @@ describe('trackDirty', () => {
     state.items.push(1);
     delete state.gone;
     expect(dirty.mock.calls).toEqual([['items'], ['gone']]);
+  });
+
+  it('reports the root key for an index write past the end and an index delete', () => {
+    const state = reactive({ items: [1] });
+    const dirty = vi.fn();
+    trackDirty(state, dirty);
+    state.items[3] = 4;
+    // oxlint-disable-next-line no-array-delete -- leaves a hole on purpose
+    delete state.items[0];
+    expect(dirty.mock.calls).toEqual([['items'], ['items']]);
   });
 
   it('reports nothing for a write of the same value', () => {

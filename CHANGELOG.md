@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scope `abortKey` to the app, so a request doesn't cancel or block a request with the same key in another app on the page.
 - Fix `rz-push` on an `edit` trigger dropping an edit made during an in-flight push when the edit returns the store to its pre-push data.
 - Pass reactive items to both arguments of a `toSorted()` comparator and to the first accumulator of `reduce()` or `reduceRight()` without an initial value, so effects and computeds re-run when any item changes.
+- Ensure reactive array `length` and `Object.keys()` reads re-run when an index write past the end grows the array or a write or `delete` fills or empties a slot, preventing stale values.
 
 ## [0.18.0] - 2026-11-26
 

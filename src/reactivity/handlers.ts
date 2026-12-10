@@ -1,6 +1,6 @@
 import { computed, signal, trigger } from 'alien-signals';
 import { methodIntercepts } from './arrays';
-import { getRaw, proxiable, reactive, untracked } from './reactive';
+import { batch, getRaw, proxiable, reactive, untracked } from './reactive';
 import { propagateTracker, reportEdit } from './tracking';
 
 export const ITERATION_KEY = Symbol(__DEV__ ? 'rz.iteration' : '');
@@ -59,34 +59,45 @@ export const handlers: ProxyHandler<object> = {
 
     const hadKey = Object.hasOwn(target, key);
     const oldValue = target[key];
+    const isArray = Array.isArray(target);
+    const oldLength = isArray ? target.length : 0;
 
     value = getRaw(value);
 
     const result = Reflect.set(target, key, value, receiver);
 
     if (value !== oldValue) {
-      const sig = getSignal(target, key);
+      batch(() => {
+        const sig = getSignal(target, key);
 
-      // The signal can already hold `value`, as when it was just created or the raw object
-      // was written behind the proxy. `sig(value)` would then do nothing, so trigger instead.
-      // Read it untracked, or a writing effect would subscribe to the key it writes.
-      if (value !== untracked(sig)) {
-        sig(value);
-      } else {
-        trigger(sig);
-      }
+        // The signal can already hold `value`, as when it was just created or the raw
+        // object was written behind the proxy. `sig(value)` would then do nothing, so
+        // trigger instead. Read it untracked, or a writing effect would subscribe to the
+        // key it writes.
+        if (value !== untracked(sig)) {
+          sig(value);
+        } else {
+          trigger(sig);
+        }
 
-      reportEdit(target, key, value, desc);
+        // An index write past the end grows `length` without the set trap
+        if (isArray && target.length !== oldLength) {
+          getSignal(target, 'length')(target.length);
+        }
 
-      if (!hadKey || Array.isArray(target)) {
-        trigger(getSignal(target, ITERATION_KEY));
-      }
+        reportEdit(target, key, value, desc);
+
+        if (!hadKey || isArray) {
+          trigger(getSignal(target, ITERATION_KEY));
+        }
+      });
     }
     return result;
   },
 
   ownKeys(target: Record<string | symbol, unknown>): (string | symbol)[] {
-    getSignal(target, Array.isArray(target) ? 'length' : ITERATION_KEY)();
+    // Arrays too: filling or deleting a hole changes the keys but not `length`
+    getSignal(target, ITERATION_KEY)();
     return Reflect.ownKeys(target);
   },
 
