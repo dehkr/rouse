@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-import { reactive, signal } from '../../../src/index';
+import { dispatch, reactive, signal } from '../../../src/index';
+import type { ScopeSetup } from '../../../src/types';
 import { mount, nextFrame } from '../helpers/mount';
 import { HttpResponse, http, worker } from '../helpers/network';
 
@@ -365,6 +366,32 @@ describe('rz-on outside a scope', () => {
 
     await expect.poll(() => ended.mock.calls.length).toBe(1);
     expect(started).toHaveBeenCalledOnce();
+  });
+
+  it('hears events from a scope added with it, during setup and connect()', async () => {
+    worker.use(http.get('/api/thing', () => HttpResponse.json({ ok: true })));
+    const ui = { connected: vi.fn(), hello: vi.fn(), started: vi.fn(), ended: vi.fn() };
+    const child: ScopeSetup = ({ host, app }) => {
+      void app.fetch('/api/thing', { triggerEl: host, indicator: null });
+      return { connect: () => void dispatch(host, 'hello') };
+    };
+    const { app } = await mount('<div id="out"></div>', {
+      scopes: { child },
+      stores: { ui },
+    });
+
+    app.place(
+      '#out',
+      `<div data-rz-on="rz:scope:connect: @ui.connected, hello: @ui.hello, rz:fetch:start: @ui.started, rz:fetch:end: @ui.ended">
+        <div data-rz-scope="child"></div>
+      </div>`,
+    );
+
+    // Waits for the response, so the request can't reach the next test's handler
+    await expect.poll(() => ui.ended.mock.calls.length).toBe(1);
+    expect(ui.started).toHaveBeenCalledOnce();
+    expect(ui.connected).toHaveBeenCalledOnce();
+    expect(ui.hello).toHaveBeenCalledOnce();
   });
 
   it('fills an rz-model input before a ready fetch on it reads the value', async () => {

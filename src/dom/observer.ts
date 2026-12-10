@@ -1,10 +1,10 @@
 /*
- * Mount order is behavior: stores -> scopes -> scope scan -> global bound directives ->
- * standalone directives. Stores come first so `@store` references resolve for the rest,
- * and scopes precede global bindings because a setup can create a store they read.
- * Standalone directives come last: they can fire events and read values while they
- * mount, as with a `ready` trigger on an element added after `rz:app:ready`, so every
- * `rz-on` and `rz-model` must already be bound.
+ * Mount order is behavior: stores -> global bound directives -> scopes -> scope scan ->
+ * standalone directives. Stores come first so `@store` references resolve for the rest.
+ * Whatever can fire events or read values comes after the bindings that hear or fill
+ * them: scope setup and `connect()` run during the mount of markup added after
+ * `rz:app:ready`, as do `ready` triggers. A store that a scope's setup creates is too
+ * late for bindings outside the scope, on page load as much as after it.
  *
  * Standalone directives mount one pass per directive, since mount order decides request
  * order, and tear down element by element through one selector. The mount record holds
@@ -172,15 +172,7 @@ export function mountSubtree(root: Element, app: RouseApp) {
     rzStore.initialize(el, app),
   );
 
-  forEachOwned<HTMLElement>(root, SCOPE_SELECTOR, app, (el) => initScopeElement(el, app));
-
   const ownerScope = closestScope(root, app);
-
-  // `closest` matches self, so a scope element would scan itself and double-bind.
-  // `initScopeElement` already handled it above.
-  if (ownerScope && !hasDirective(root, 'scope') && getApp(ownerScope, app)) {
-    scanScopeNode(ownerScope, root);
-  }
 
   // Outside any scope, bound directives mount globally
   if (!ownerScope) {
@@ -189,6 +181,14 @@ export function mountSubtree(root: Element, app: RouseApp) {
         mountGlobalBinding(el, app);
       }
     }
+  }
+
+  forEachOwned<HTMLElement>(root, SCOPE_SELECTOR, app, (el) => initScopeElement(el, app));
+
+  // `closest` matches self, so a scope element would scan itself and double-bind.
+  // `initScopeElement` already handled it above.
+  if (ownerScope && !hasDirective(root, 'scope') && getApp(ownerScope, app)) {
+    scanScopeNode(ownerScope, root);
   }
 
   for (const directive of app._standaloneDirectives.values()) {

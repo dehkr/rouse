@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** Bind directives outside a scope before scopes when adding markup to a running app, matching initial load, so `rz-on` catches scope and request events and `ready` requests read `rz-model` values. A store created in a scope's `setup` no longer resolves for those outer directives; register it with `app.store()` before `start()`.
 - **Breaking:** Fail a request with an unserializable body or an invalid header as `INVALID_REQUEST`, which now runs `error` interceptors. Match `error.code === 'INVALID_REQUEST'` instead of `INTERNAL_ERROR`.
 - **Breaking:** Ignore `Rouse-*` response headers on cross-origin responses; only the app's own server can direct Rouse.
 - **Breaking:** Throw when `app.store()` or `app.stores.update()` receives a class instance, `Map`, `Date`, or other non-plain object, which previously created a store that never updated the DOM.
@@ -47,7 +48,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cancel in-flight requests on `app.destroy()` (fetch, push, and pull, including writes), so a destroyed app fires `:abort` instead of routing late responses into its DOM and stores.
 - Stop a request from aborting an in-flight write that shares its `abortKey` through a `:config` listener, a `request` interceptor, a store pull, or slow async interceptors. The newer request is canceled instead.
 - Skip `rz-fetch`, `rz-push`, and `rz-pull` triggers on a control inside a disabled `<fieldset>`, matching how a disabled control behaves.
-- Bind directives outside a scope before `ready` triggers fire in markup added to a running app, so `rz-on` hears the request's events and the request reads `rz-model` values.
 
 ## [0.18.0] - 2026-11-26
 
