@@ -405,6 +405,111 @@ describe('trackDirty', () => {
     expect(dirty).toHaveBeenCalledWith('grid');
   });
 
+  it('reports the new root key after an object moves to another key', () => {
+    type Doc = { name: string } | null;
+    const state = reactive<{ saved: Doc; draft: Doc }>({
+      saved: { name: 'a' },
+      draft: null,
+    });
+    const dirty = vi.fn();
+    trackDirty(state, dirty);
+    state.draft = state.saved;
+    state.saved = null;
+    dirty.mockClear();
+    state.draft!.name = 'b';
+    expect(dirty.mock.calls).toEqual([['draft']]);
+  });
+
+  it('reports the new root key for an edit deep inside a moved object', () => {
+    type Doc = { inner: { on: boolean } } | null;
+    const state = reactive<{ saved: Doc; draft: Doc }>({
+      saved: { inner: { on: false } },
+      draft: null,
+    });
+    const dirty = vi.fn();
+    trackDirty(state, dirty);
+    void state.saved!.inner.on;
+    state.draft = state.saved;
+    state.saved = null;
+    dirty.mockClear();
+    state.draft!.inner.on = true;
+    expect(dirty.mock.calls).toEqual([['draft']]);
+  });
+
+  it('reports every root key that holds an edited object', () => {
+    const state = reactive<{ saved: { name: string }; draft?: { name: string } }>({
+      saved: { name: 'a' },
+    });
+    const dirty = vi.fn();
+    trackDirty(state, dirty);
+    state.draft = state.saved;
+    dirty.mockClear();
+    state.saved.name = 'b';
+    expect(dirty.mock.calls).toEqual([['saved'], ['draft']]);
+  });
+
+  it('reports the array root key for an object pushed into an array', () => {
+    const state = reactive({
+      saved: { name: 'a' } as { name: string } | null,
+      items: [] as Array<{ name: string }>,
+    });
+    const dirty = vi.fn();
+    trackDirty(state, dirty);
+    state.items.push(state.saved!);
+    state.saved = null;
+    dirty.mockClear();
+    state.items[0]!.name = 'b';
+    expect(dirty.mock.calls).toEqual([['items']]);
+  });
+
+  it('reports the new root key for an item a mutator moves out of an array', () => {
+    const state = reactive({
+      items: [{ name: 'a' }],
+      picked: null as { name: string } | null,
+    });
+    const dirty = vi.fn();
+    trackDirty(state, dirty);
+    state.picked = state.items.splice(0, 1)[0]!;
+    dirty.mockClear();
+    state.picked.name = 'b';
+    expect(dirty.mock.calls).toEqual([['picked']]);
+  });
+
+  it('reports nothing for an edit inside an object removed from the store', () => {
+    const state = reactive<{ saved: { name: string } | null }>({ saved: { name: 'a' } });
+    const dirty = vi.fn();
+    trackDirty(state, dirty);
+    const detached = state.saved!;
+    state.saved = null;
+    dirty.mockClear();
+    detached.name = 'b';
+    expect(dirty).not.toHaveBeenCalled();
+  });
+
+  it('reports to every store that holds an edited object', () => {
+    const shared = { name: 'a' };
+    const first = reactive({ x: shared });
+    const second = reactive({ y: shared });
+    const firstDirty = vi.fn();
+    const secondDirty = vi.fn();
+    trackDirty(first, firstDirty);
+    trackDirty(second, secondDirty);
+    void first.x;
+    second.y.name = 'b';
+    expect(firstDirty.mock.calls).toEqual([['x']]);
+    expect(secondDirty.mock.calls).toEqual([['y']]);
+  });
+
+  it('reports the root key for an edit inside an object that contains itself', () => {
+    const state = reactive({ node: { name: 'a' } as { name: string; self?: unknown } });
+    const dirty = vi.fn();
+    trackDirty(state, dirty);
+    state.node.self = state.node;
+    dirty.mockClear();
+    state.node.name = 'b';
+    expect(dirty.mock.calls).toEqual([['node']]);
+  });
+
   it('reports nothing for an edit inside an object a map() callback creates', () => {
     const state = reactive({ items: [{ name: 'a' }] });
     const dirty = vi.fn();

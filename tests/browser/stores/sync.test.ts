@@ -457,6 +457,34 @@ describe('store status and dirty tracking', () => {
     expect(app.stores.isDirty('s')).toBe(false);
   });
 
+  it('reads clean after an edit inside an object moved to another root', async () => {
+    const { app } = await mount('', {
+      stores: { s: { saved: { name: 'a' }, draft: { name: 'b' } } },
+    });
+    const s = app.stores.get('s')!;
+    s.draft = s.saved;
+    s.saved = { name: 'a' };
+    await Promise.resolve();
+    expect(Object.keys(app.stores.status('s')!.dirtyRoots)).toEqual(['draft']);
+
+    s.draft.name = 'b';
+    await Promise.resolve();
+    expect(app.stores.isDirty('s')).toBe(false);
+  });
+
+  it('rechecks every root that holds an edited object', async () => {
+    const { app } = await mount('', {
+      stores: { s: { saved: { name: 'a' }, draft: { name: 'b' } } },
+    });
+    const s = app.stores.get('s')!;
+    s.draft = s.saved;
+    await Promise.resolve();
+
+    s.draft.name = 'b';
+    await Promise.resolve();
+    expect(Object.keys(app.stores.status('s')!.dirtyRoots)).toEqual(['saved']);
+  });
+
   it('marks deposited keys synced and keeps unsaved edits in the others', async () => {
     const { app } = await mount('', { stores: { s: { a: 1, b: 1, c: 1 } } });
     const s = app.stores.get('s')!;

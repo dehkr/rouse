@@ -3,97 +3,155 @@
  * it falls under (the root key). Backs the `edit` trigger and the sync plugin's
  * `edited` hook.
  *
- * - **Lazy hand-down:** the get and set traps hand the tracker to each nested object
- *   they return or store. An array hands it to its items at once, because array methods
- *   return items without the get trap.
- * - **First tracker wins:** an object shared by two stores reports to the store that
- *   handed it a tracker first.
+ * - **Parent links, checked on report:** each object records the parents and keys it
+ *   was read or stored under. An edit walks the links up to every store root and drops
+ *   any link whose parent no longer holds the object. An object moved to another key,
+ *   held under several keys, or shared by several stores reports to each place it
+ *   sits now. A removed object reports nothing.
+ * - **Lazy linking:** the get and set traps link each nested object they return or
+ *   store. An array links its items at once, because array methods return items
+ *   without the get trap.
+ * - **Array links have no key:** mutators move items between indices without the set
+ *   trap, so a link to an array checks that the array still contains the item.
  * - **Enumerable keys only:** `clone` leaves non-enumerable keys out of the sync
  *   baseline, so an edit under one would read dirty forever.
  */
 
 import { getRaw, proxiable } from './reactive';
 
-/**
- * A store's edit callback, plus the root key for objects below the store's top level.
- * Objects under one root key share a tracker.
- */
-interface Tracker {
-  report: (rootKey: string) => void;
-  root?: string;
-}
+type Report = (rootKey: string) => void;
 
-const trackers = new WeakMap<object, Tracker>();
+/** Edit callbacks keyed by store root. */
+const reporters = new WeakMap<object, Report>();
+
+/** Parents of each linked object, with the keys it sits under (none for an array). */
+const parents = new WeakMap<object, Map<object, Set<string | symbol>>>();
 
 /** Registers `callback` to receive the root key of each edit inside `target`. */
-export function trackDirty<T extends object>(
-  target: T,
-  callback: (rootKey: string) => void,
-) {
-  trackers.set(getRaw(target), { report: callback });
+export function trackDirty<T extends object>(target: T, callback: Report) {
+  reporters.set(getRaw(target), callback);
 }
 
-/** Hands `target`'s tracker to the object read from `key`. */
+/** Links the object read from `key` to `target`. */
 export function propagateTracker(
   target: object,
   key: string | symbol,
   child: object,
   desc: PropertyDescriptor | undefined,
 ) {
-  const tracker = trackers.get(target);
-  if (tracker && desc?.enumerable !== false) {
-    adopt(child, tracker, key);
+  if (isTracked(target) && desc?.enumerable !== false) {
+    link(child, target, key);
   }
 }
 
-/** Reports a write or delete at `key`, and hands the tracker to an object written there. */
+/** Reports a write or delete at `key`, and links a stored object to `target`. */
 export function reportEdit(
   target: object,
   key: string | symbol,
   value?: unknown,
   desc?: PropertyDescriptor,
 ) {
-  const tracker = trackers.get(target);
-  if (tracker) {
-    tracker.report(tracker.root ?? String(key));
+  if (isTracked(target)) {
+    report(target, key);
     if (proxiable(value) && desc?.enumerable !== false) {
-      adopt(value, tracker, key);
+      link(value, target, key);
     }
   }
 }
 
-/**
- * Reports an array mutator call and hands the tracker to inserted objects, which bypass
- * the `set` trap.
- */
+/** Reports an array mutator call and links inserted objects, which bypass the `set` trap. */
 export function reportArrayEdit(raw: unknown[], args: unknown[]) {
-  const tracker = trackers.get(raw);
-  if (tracker) {
-    // Stores can't be arrays, so a tracked array always has a root key
-    tracker.report(tracker.root!);
+  if (isTracked(raw)) {
+    report(raw);
     for (const arg of args) {
       if (proxiable(arg)) {
-        adopt(arg, tracker);
+        link(arg, raw);
       }
     }
   }
 }
 
-/** Hands `parent`'s tracker, rooted at `key` on a store's top level, to `child`. */
-function adopt(child: object, parent: Tracker, key?: string | symbol) {
+function isTracked(raw: object): boolean {
+  return reporters.has(raw) || parents.has(raw);
+}
+
+/** Records `parent` as a parent of `child` under `key`, linking a new array's items. */
+function link(child: object, parent: object, key?: string | symbol) {
   const raw = getRaw(child);
-  if (trackers.has(raw)) {
-    return;
+  const isNew = !isTracked(raw);
+
+  let links = parents.get(raw);
+  if (!links) {
+    parents.set(raw, (links = new Map()));
+  }
+  let keys = links.get(parent);
+  if (!keys) {
+    links.set(parent, (keys = new Set()));
+  }
+  if (key !== undefined && !Array.isArray(parent)) {
+    keys.add(key);
   }
 
-  const tracker = parent.root ? parent : { report: parent.report, root: String(key) };
-  trackers.set(raw, tracker);
-
-  if (Array.isArray(raw)) {
+  if (isNew && Array.isArray(raw)) {
     for (const item of raw) {
       if (proxiable(item)) {
-        adopt(item, tracker);
+        link(item, raw);
       }
     }
+  }
+}
+
+/** Calls each store's callback once per root key that holds `raw`. */
+function report(raw: object, key?: string | symbol) {
+  const found = new Map<Report, Set<string>>();
+  collectRoots(raw, key, found, new Set());
+  found.forEach((rootKeys, callback) => rootKeys.forEach((rootKey) => callback(rootKey)));
+}
+
+/** Walks the parent links up from `raw`, pruning links its parents no longer hold. */
+function collectRoots(
+  raw: object,
+  key: string | symbol | undefined,
+  found: Map<Report, Set<string>>,
+  seen: Set<object>,
+) {
+  // Check the reporter before `seen`: a root reached under two keys reports both
+  const callback = reporters.get(raw);
+  if (callback && key !== undefined) {
+    let rootKeys = found.get(callback);
+    if (!rootKeys) {
+      found.set(callback, (rootKeys = new Set()));
+    }
+    rootKeys.add(String(key));
+  }
+
+  const links = parents.get(raw);
+  if (seen.has(raw) || !links) {
+    return;
+  }
+  seen.add(raw);
+
+  for (const [parent, keys] of links) {
+    if (Array.isArray(parent)) {
+      if (parent.some((item) => getRaw(item) === raw)) {
+        collectRoots(parent, undefined, found, seen);
+      } else {
+        links.delete(parent);
+      }
+      continue;
+    }
+    for (const parentKey of keys) {
+      if (getRaw((parent as Record<string | symbol, unknown>)[parentKey]) === raw) {
+        collectRoots(parent, parentKey, found, seen);
+      } else {
+        keys.delete(parentKey);
+      }
+    }
+    if (!keys.size) {
+      links.delete(parent);
+    }
+  }
+  if (!links.size) {
+    parents.delete(raw);
   }
 }
