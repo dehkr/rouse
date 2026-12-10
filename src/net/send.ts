@@ -19,8 +19,8 @@ import type { Scope } from '../types';
 type Payload = Record<string, unknown>;
 
 /**
- * Collects values from `el` (field/form/submitter) and its `rz-send` sources; later
- * sources win on shared keys.
+ * Collects the element's own values and its `rz-send` sources. On a shared key, a source
+ * wins over the element's own values, and a later source wins over an earlier one.
  */
 export function readSend(
   el: Element,
@@ -45,7 +45,7 @@ export function readSend(
   return payload;
 }
 
-/** Reads a bare `rz-send` entry, using its leading character to determine source type. */
+/** Reads one `rz-send` source written without a key. Its first character gives the type. */
 function readSource(
   entry: string,
   el: Element,
@@ -100,8 +100,8 @@ function readJson(entry: string, el: Element): Payload | null {
 }
 
 /**
- * Reads a state path. A bare store or render item sends its fields; any other path
- * sends its value under the path's last segment. An unset path sends nothing.
+ * Reads a state path. A whole store or render item, such as `@prefs` or `~item`, sends its
+ * fields. Any other path sends its value under the last segment. An unset path sends nothing.
  */
 function readState(
   path: string,
@@ -134,8 +134,8 @@ function readState(
 }
 
 /**
- * Collects fields matching `selector` within `app.root`. Warns for a state reference
- * or JSON literal, which can't be a selector.
+ * Collects values from the fields, forms, and fieldsets in `app.root` that match
+ * `selector`. Warns for a state reference or JSON literal, which can't be a selector.
  */
 function readSelector(selector: string, el: Element, app: RouseApp): Payload | null {
   if (/^[@~{]/.test(selector)) {
@@ -162,7 +162,7 @@ function readSelector(selector: string, el: Element, app: RouseApp): Payload | n
   return collectFields(matches);
 }
 
-/** Warns for matched elements that aren't named fields, forms, or fieldsets. */
+/** Warns for unnamed fields, and for matches that aren't a field, form, or fieldset. */
 function warnUnreadable(selector: string, matches: Element[]): void {
   for (const match of matches) {
     if (isField(match) ? !match.name : !isFieldContainer(match)) {

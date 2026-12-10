@@ -29,8 +29,8 @@ function bodyKind(response: Response): BodyKind {
 }
 
 /**
- * Reads a response body without parsing it. Rejects when the download fails, so the
- * caller classifies the failure by signal state, as it does a `fetch` rejection.
+ * Reads a response body without parsing it. Rejects if the download fails, which the
+ * caller handles like a `fetch` rejection.
  */
 export async function readBody(response: Response): Promise<string | Blob | null> {
   const kind = bodyKind(response);
@@ -47,8 +47,8 @@ export async function readBody(response: Response): Promise<string | Blob | null
 }
 
 /**
- * Builds a `RouseResponse` from `response` and its read body, parsing JSON and
- * mapping HTTP or parse errors without throwing.
+ * Builds a `RouseResponse` from `response` and `body`. Parses JSON, and reports HTTP and
+ * parse errors on the result instead of throwing.
  */
 export function normalizeResponse(
   response: Response,
@@ -75,8 +75,8 @@ export function normalizeResponse(
     }
   }
 
-  // HTTP errors (4xx/5xx) overwrite PARSE_ERRORs here,
-  // because bad JSON is usually a symptom of a server crash.
+  // An HTTP error replaces a parse error, since bad JSON is usually a symptom of a server
+  // crash. The parse message survives as `parseError`.
   if (!response.ok) {
     error = {
       // HTTP/2 and HTTP/3 carry no status text
@@ -133,9 +133,9 @@ export function errorResponse(config: FetchRequest, error: RequestError): RouseR
 }
 
 /**
- * Returns `result.headers` when the final URL (after redirects) is same-origin, else
- * `null`. Only the app's own server is sent `Rouse-Request`, so only it may direct
- * Rouse with `Rouse-*` headers.
+ * Returns `result.headers` if the final URL, after any redirects, is same-origin.
+ * Otherwise returns `null`, so only the app's own server can direct Rouse with
+ * `Rouse-*` headers.
  */
 export function ownOriginHeaders(result: RouseResponse): Record<string, string> | null {
   const { response, headers } = result;

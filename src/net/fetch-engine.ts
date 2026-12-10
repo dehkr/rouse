@@ -1,13 +1,16 @@
 /*
- * A request never aborts a write. Under one abort key a new request replaces a read in
- * flight, and is dropped while a write is: the server has usually acted on the write,
- * so aborting it only discards its response. An explicit abort key is not an opt-out.
- * Don't disable the trigger by default while it's in flight; the guard already covers
- * it, and `rz-disable` is the opt-in.
+ * A request never aborts a write. When a new request shares an abort key with one in flight:
+ * - read in flight: abort it and send the new request
+ * - write in flight: let it finish and drop the new request
  *
- * A body's encoding is declared, never inferred from its sources. Rouse doesn't own a
- * fetch endpoint, so unlike push it can't prescribe one.
+ * The server has usually acted on a write already, so aborting it only loses the response.
+ * Setting an explicit abort key doesn't change this. The drop also covers double submits,
+ * so don't disable the trigger by default while in flight. `rz-disable` is the opt-in.
+ *
+ * Body encoding is declared, never inferred from the payload. Unlike push, Rouse doesn't
+ * own a fetch endpoint, so it can't prescribe an encoding.
  */
+
 import type { RouseApp } from '../app';
 import { hasDirective, isDisabled } from '../core/elements';
 import { isSafeMethod } from '../core/constants';
@@ -31,9 +34,9 @@ const writesInFlight = new WeakMap<RouseApp, Set<string | symbol>>();
  * A failure returns as a `RouseResponse` carrying an error.
  *
  * **Options:**
- * - `triggerEl`: the element the request originates from and the lifecycle events
- *   fire from. It enables element config, field collection, the disabled guard, and
- *   abort keying. A programmatic fetch has none unless the caller passes one.
+ * - `triggerEl`: the element making the request. Lifecycle events fire from it, and it
+ *   enables element config, field collection, the disabled guard, and abort keying. A
+ *   programmatic fetch has none unless the caller passes one.
  * - `submitter`: the button that submitted a form trigger. Its `formaction`,
  *   `formmethod`, and `formenctype` override the form's, and its value joins the
  *   form's fields. Ignored on any other trigger.
@@ -43,7 +46,6 @@ export async function runFetch(
   options: FetchRequest,
 ): Promise<RouseResponse> {
   const triggerEl = options.triggerEl ?? null;
-  // Lifecycle events always need a node to fire from, triggerEl or not
   const hostEl = triggerEl ?? app.root;
 
   try {
@@ -64,7 +66,7 @@ export async function runFetch(
       }
     }
 
-    // Only a form has a submitter, and its attributes beat the form's own
+    // Only a form has a submitter, and the submitter's attributes beat the form's
     const submitter =
       triggerEl instanceof HTMLFormElement ? (options.submitter ?? null) : null;
 
@@ -85,7 +87,7 @@ export async function runFetch(
     const formMethod =
       triggerEl instanceof HTMLFormElement ? triggerEl.getAttribute('method') : undefined;
 
-    // Prioritization: submitter -> rz-fetch -> form attribute -> 'GET'
+    // Precedence: submitter -> rz-fetch -> form attribute -> 'GET'
     const method = (
       submitter?.getAttribute('formmethod') ||
       options.method ||
@@ -93,17 +95,14 @@ export async function runFetch(
       'GET'
     ).toUpperCase();
 
-    // No `triggerEl` means no element to key on, so a programmatic caller opts
-    // into deduping by setting the `abortKey` option.
+    // A programmatic fetch has an abort key only if the caller sets `abortKey`
     const abortKey =
       options.abortKey ||
       finalRequestInit.abortKey ||
       (triggerEl ? getAbortKey(triggerEl) : undefined);
 
-    // The server may have already acted on a write, so aborting it can't undo anything
-    // and only discards the response. Requests under its key wait for it to settle instead.
-    // Checked after the method is resolved, since a `formmethod` can make a form's GET a
-    // write, and before `:config`, so a dropped request never reaches the abort registry.
+    // Drop before `:config`, so a dropped request fires no lifecycle events and never
+    // reaches the abort registry.
     const writes = writesInFlight.get(app) ?? new Set<string | symbol>();
     writesInFlight.set(app, writes);
     if (abortKey && writes.has(abortKey)) {
@@ -113,8 +112,7 @@ export async function runFetch(
       });
     }
 
-    // Programmatic headers merge per key with the resolved declarative layers,
-    // matching how those layers combine with each other. `null` removes one.
+    // Programmatic headers merge per key over the app and markup layers. `null` removes one.
     const headers: RequestHeaders = { ...finalRequestInit.headers, ...options.headers };
 
     // An explicit body is the whole body, so the element contributes nothing
@@ -134,10 +132,10 @@ export async function runFetch(
       ...payload,
       url,
       method,
-      // A multipart body replaces the headers to drop a declared Content-Type
+      // A multipart payload brings its own headers, without the declared Content-Type
       headers: payload.headers ?? headers,
       // Params merge per key like headers, so a programmatic param can override one
-      // value from the element without discarding the rest
+      // value from the element without discarding the rest.
       params: { ...payload.params, ...options.params },
       abortKey,
     };
@@ -192,7 +190,7 @@ export async function runFetch(
 }
 
 /**
- * Sends the request, acts on server-directed redirects/URL updates, and routes the
+ * Sends the request, follows `Rouse-Redirect` and `Rouse-Replace-Url`, and routes the
  * payload. Throws settle as `INTERNAL_ERROR` in `runRequestLifecycle`.
  */
 async function sendAndRoute(
@@ -203,8 +201,8 @@ async function sendAndRoute(
   const result = await request(options, app);
   const rouseHeaders = extractRouseHeaders(ownOriginHeaders(result));
 
-  // Settles so listeners see the terminal event, but doesn't route into a page
-  // that's about to unload
+  // Settle so listeners see the terminal event, but don't route into a page that's about
+  // to unload
   const redirect = navigableUrl(rouseHeaders.redirect);
   if (redirect) {
     handle.settle(result);
@@ -235,9 +233,8 @@ type Encoding = 'json' | 'urlencoded' | 'multipart';
 type FormPair = [string, string | File];
 
 /**
- * Builds the element's payload: its own values plus its `rz-send` sources, which win
- * on a shared key. GET and HEAD send it as query params, other methods as an encoded
- * body.
+ * Builds the element's payload: its own values plus its `rz-send` sources, which win on a
+ * shared key. GET and HEAD send it as query params, other methods as an encoded body.
  */
 function resolvePayload(
   el: Element,
@@ -268,7 +265,7 @@ function resolvePayload(
   }
 
   // A multipart Content-Type needs a boundary, and fetch only writes one when it
-  // sets the header itself
+  // sets the header itself.
   const body = new FormData();
   pairs.forEach(([key, val]) => body.append(key, val));
   return { body, headers: withoutContentType(headers) };
@@ -276,8 +273,8 @@ function resolvePayload(
 
 /**
  * Resolves body encoding. Precedence: `Content-Type` header -> submitter `formenctype`
- * -> form `enctype` -> `application/x-www-form-urlencoded`. The submitter travels in
- * the config, not as a header, so `formenctype` stays below `rz-headers`.
+ * -> form `enctype` -> `application/x-www-form-urlencoded`. `formenctype` is read from the
+ * submitter rather than turned into a header, so `rz-headers` still beats it.
  */
 function resolveEncoding(
   el: Element,
@@ -390,8 +387,8 @@ function toParams(pairs: FormPair[]): QueryParams {
 }
 
 /**
- * Strips `File` values from a JSON payload, warning for non-empty files (empty unnamed
- * files represent unselected file inputs and drop silently).
+ * Strips `File` values from a JSON payload, and warns when a real file is lost. The empty
+ * file from an unselected input drops silently.
  */
 function dropFiles(
   payload: Record<string, unknown>,
@@ -415,8 +412,8 @@ function dropFiles(
 }
 
 /**
- * Returns the element's abort key, generating one on first use so an element can
- * never have conflicting requests in the air.
+ * Returns the element's abort key, creating it on first use, so that requests from one
+ * element share it.
  */
 function getAbortKey(el: Element): symbol {
   let key = abortKeys.get(el);
@@ -430,8 +427,8 @@ function getAbortKey(el: Element): symbol {
 }
 
 /**
- * Extracts fetch-specific `Rouse-*` headers (`Rouse-Trigger` is handled centrally in
- * `runRequestLifecycle` for all request families).
+ * Extracts the `Rouse-*` headers that only fetch acts on. `runRequestLifecycle` handles
+ * `Rouse-Trigger` for every request family.
  */
 function extractRouseHeaders(headers: Record<string, string> | null) {
   return {

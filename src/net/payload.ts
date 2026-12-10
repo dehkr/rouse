@@ -14,8 +14,8 @@ type PreparedInit = RequestInit & {
 };
 
 /**
- * Resolves `url` against `baseUrl`, falling back to the document base, which also
- * resolves a relative `baseUrl`. Returns `null` for invalid or `blob:`/`data:` URLs.
+ * Resolves `url` against `baseUrl`, or the document base if none is set. Returns `null`
+ * for invalid, `blob:`, and `data:` URLs.
  */
 export function parseRequestUrl(url: string, baseUrl: string): URL | null {
   if (/^(blob|data):/.test(url)) {
@@ -38,25 +38,25 @@ export function parseRequestUrl(url: string, baseUrl: string): URL | null {
   }
 }
 
-/** Resolves a request URL as `parseRequestUrl` does, and throws when it can't. */
+/** Like `parseRequestUrl`, but throws instead of returning `null`. */
 export function resolveUrl(url: string, baseUrl: string): URL {
   return parseRequestUrl(url, baseUrl) ?? fail(invalidUrl(url), TypeError);
 }
 
-/** Describes a URL that `parseRequestUrl` rejects. */
+/** Returns the error message for a URL that `parseRequestUrl` rejects. */
 export function invalidUrl(url: string): string {
   return `Invalid URL '${url}': use a path or an http(s) URL.`;
 }
 
 /**
- * Returns why a request can't be sent as written, or `null` when it can: a body on
- * GET or HEAD, or a URL that doesn't resolve.
+ * Returns why a request can't be sent, or `null` if it can. Rejects a body on GET or
+ * HEAD, and a URL that doesn't resolve.
  */
 export function invalidReason(options: FetchRequest, baseUrl: string): string | null {
   const method = (options.method || 'GET').toUpperCase();
 
-  // Rejecting beats dropping the body, which sends a different request than the one
-  // written, and beats fetch's own throw, which reports as `NETWORK_ERROR`
+  // Reject rather than drop the body, which would send a different request. Checking
+  // here also preempts fetch's own throw, which reports as `NETWORK_ERROR`.
   if (options.body != null && (method === 'GET' || method === 'HEAD')) {
     return `A ${method} request can't have a body. Pass query values as 'params', or use a method that takes a body.`;
   }
@@ -115,8 +115,8 @@ export function preparePayload(
   }
   reqHeaders.set('Accept', 'application/json, text/html, image/svg+xml, */*;q=0.8');
 
-  // `null`/`undefined` deletes a header (including defaults like `Rouse-Request`);
-  // empty strings and other primitives are sent literally.
+  // A `null` or `undefined` value removes the header, even a default like `Rouse-Request`.
+  // Anything else is sent as a string, including an empty one.
   for (const [key, val] of Object.entries(headers)) {
     if (val == null) {
       reqHeaders.delete(key);

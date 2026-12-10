@@ -1,13 +1,13 @@
 /*
- * `config.url` is the URL that's sent, and the config is one object, with each request
- * interceptor's return merged into it. Don't add `url` or `method` copies to event
- * details, or a URL parameter here: a second copy is a value a listener can change to
- * no effect. `url` stays a string, since a `URL`'s `searchParams` would be a second
- * query string beside `params`.
+ * A request has one config object: each request interceptor's return is merged into it,
+ * and `config.url` is the URL that's sent. Don't add `url` or `method` copies to event
+ * details, or a URL parameter here, since a listener could change the copy to no effect.
+ * `url` stays a string, since a `URL`'s `searchParams` would be a second query string
+ * beside `params`.
  *
  * `ResolvedRequest` is the one transport type for fetch, push, and pull. The authoring
- * types (`FetchRequest`, `SyncRequest`) split above this line; never parameterize
- * `request()` or the interceptors by operation.
+ * types, `FetchRequest` and `SyncRequest`, differ only before they reach `request()`.
+ * Never parameterize `request()` or the interceptors by operation.
  *
  * `skipInterceptors` stays programmatic, since a bypass written in markup silently
  * drops what the chain adds, such as auth headers.
@@ -17,9 +17,10 @@
  * the abort-key claim until `request()` returns. The claim is made before the first
  * failure can reach the error chain and kept across attempts. Otherwise the key would
  * be free during a backoff: a newer keyed request wouldn't cancel the retries, and the
- * resend would abort that newer request. Only a `resend()` result ends the request; any
- * other return is the error.
+ * resend would abort that newer request. An error interceptor ends the request only by
+ * returning a `resend()` result. Any other return replaces the error.
  */
+
 import type { RouseApp } from '../app';
 import type { RequestError, ResolvedRequest, RouseResponse } from '../types';
 import { invalidReason, preparePayload } from './payload';
@@ -29,10 +30,7 @@ import { warn } from '../core/diagnostics';
 // Per app: an `abortKey` string written in one app must not cancel another app's requests
 const abortRegistries = new WeakMap<RouseApp, Map<string | symbol, AbortController>>();
 
-/**
- * Responses produced by `resend()`. Returning one from an error interceptor ends the
- * request.
- */
+/** Responses produced by `resend()`. Returning one from an error interceptor ends the request. */
 const resent = new WeakSet<object>();
 
 /** What one request keeps across its attempts. */
@@ -46,9 +44,9 @@ interface Flight {
 }
 
 /**
- * Issues a network request and normalizes the outcome. Every request Rouse makes goes
- * through here (fetch and store sync), so interceptors, serialization, `abortKey`
- * concurrency, and timeouts apply uniformly.
+ * Issues a network request and normalizes the outcome. Every fetch and store sync request
+ * goes through here, so interceptors, serialization, `abortKey` concurrency, and
+ * timeouts apply uniformly.
  *
  * `config` is the caller's object, mutated in place and carried on `response.config`.
  * The URL is read from `config.url` after the request interceptors run, so a `:config`
@@ -73,10 +71,9 @@ export async function request<T = any>(
 }
 
 /**
- * Runs one request attempt from the request interceptors onward. Every failure reaches
- * the error chain here, once. A throw from the response or error chain rejects and
- * settles as `INTERNAL_ERROR`, so it can't rerun the chain or turn a success into an
- * error.
+ * Runs one attempt, from the request interceptors onward. An error response reaches the
+ * error chain once. A throw from the response or error chain rejects and settles as
+ * `INTERNAL_ERROR`, without going back through the error chain.
  */
 async function attempt<T>(
   config: ResolvedRequest,
@@ -105,8 +102,8 @@ async function attempt<T>(
 }
 
 /**
- * Runs the request interceptors and sends the request. Resolves every failure as an
- * error response and never throws.
+ * Runs the request interceptors and sends the request. Interceptor, validation, and
+ * network failures resolve as an error response.
  */
 async function send<T>(
   config: ResolvedRequest,
@@ -201,8 +198,9 @@ async function runErrorInterceptors(
 }
 
 /**
- * Claims the request's `abortKey` on its first attempt, aborting the request that held it.
- * A resend keeps the claim, so it never aborts a newer request that replaced this one.
+ * Claims the request's `abortKey` on its first attempt, aborting the request that
+ * held it. A resend keeps the claim, so it never aborts a newer request that replaced
+ * this one.
  */
 function claimKey(config: ResolvedRequest, flight: Flight) {
   const key = config.abortKey;
@@ -214,8 +212,8 @@ function claimKey(config: ResolvedRequest, flight: Flight) {
 }
 
 /**
- * Aborts when a newer request with the same `abortKey` starts or the `signal` option
- * aborts. Never aborts on `timeout`.
+ * Returns a signal that aborts when a newer request with the same `abortKey` starts, or
+ * when the `signal` option aborts. It doesn't cover `timeout`.
  */
 function cancelSignal(config: ResolvedRequest, flight: Flight): AbortSignal {
   return config.signal

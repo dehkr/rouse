@@ -1,8 +1,9 @@
 /*
- * Reads request config from markup: `rz-request` and `rz-headers`, layered over the app
- * config for a fetch. Sync reads the same directives from a store script through
- * `CoreApi`. Nothing here sends; the transport is `request.ts`.
+ * Reads `rz-request` and `rz-headers` from markup, and merges them with the app config
+ * for a fetch. Sync reads the same directives from a store script through `CoreApi`.
+ * Sending belongs to `request.ts`.
  */
+
 import type { RouseApp } from '../app';
 import type { FetchRequest } from '../types';
 import { getDirectiveValue } from '../core/elements';
@@ -11,10 +12,9 @@ import { parseDirectiveValue, safeJSONParse } from '../core/parser';
 import { parseTime } from '../core/timing';
 
 /**
- * Resolves fetch request config by merging `app.config` defaults with `rz-request` and
- * `rz-headers` on `triggerEl` (later wins). Headers merge per key, so an override keeps
- * unrelated headers from earlier layers. A `null` `triggerEl` gets the defaults only.
- * Store sync reads its own config separately.
+ * Resolves fetch config from `app.config`, then `rz-request` and `rz-headers` on
+ * `triggerEl`. The element wins. Headers merge per key, so an override keeps the others.
+ * A `null` `triggerEl` gets the app config only.
  */
 export function resolveRequestConfig(
   triggerEl: Element | null,
@@ -35,8 +35,8 @@ export function resolveRequestConfig(
 }
 
 /**
- * Reads `rz-headers` from `el` (key-value pairs or inline JSON). `null` removes a
- * header, and an empty string is sent as is.
+ * Reads `rz-headers` from `el`, as key-value pairs or inline JSON. A `null` value removes
+ * the header, and an empty string is sent as is.
  */
 export function readHeaders(el: Element): Record<string, string | null> {
   const value = getDirectiveValue(el, 'headers');
@@ -69,7 +69,6 @@ export function readHeaders(el: Element): Record<string, string | null> {
       }
       continue;
     }
-    // Treat 'null' as the deletion sentinel, mirroring programmatic null.
     headers[key] = val === 'null' ? null : val;
   }
 
@@ -84,10 +83,10 @@ type ConfigValueType = 'string' | 'boolean' | 'duration';
  * table warns and is dropped, so a typo or a key belonging to another directive
  * can't sit in a config doing nothing.
  *
- * Deliberately narrower than `RequestInit`: adding a key later is non-breaking,
- * removing one isn't. `method` belongs in the `rz-fetch` subject, `body` and `params`
- * in `rz-send` and the URL, and `skip-interceptors` in JS, where a bypass can't
- * silently drop auth from markup.
+ * Deliberately narrower than `RequestInit`: adding a key later is non-breaking, removing
+ * one isn't. `method` belongs in the `rz-fetch` subject, and `body` and `params` in
+ * `rz-send` and the URL. `skip-interceptors` is JavaScript only, so markup can't silently
+ * drop auth.
  */
 const KEYS = {
   timeout: 'duration',
@@ -104,7 +103,7 @@ const KEYS = {
  */
 export const REQUEST_KEYS = Object.keys(KEYS).map(kebabToCamel);
 
-/** Reads `rz-request` options from `el` (for fetches or store scripts). */
+/** Reads `rz-request` options from a trigger element or a store script. */
 export function readRequest(el: Element): Partial<FetchRequest> {
   const value = getDirectiveValue(el, 'request');
   if (!value) {

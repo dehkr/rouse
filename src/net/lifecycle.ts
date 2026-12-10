@@ -1,8 +1,8 @@
 /*
  * The request-axis contract: `:config` (cancelable), `:start`, exactly one of `:abort`,
- * `:success`, or `:error`, then `:end`. The terminal event depends on `run` calling
- * `settle`; `:end` doesn't. A throw from `run` settles as `INTERNAL_ERROR` here, so a
- * family catches only to record the failure in its own state.
+ * `:success`, or `:error`, then `:end`. `:end` always fires, but the terminal event
+ * needs `settle`. A throw from `run` settles as `INTERNAL_ERROR` here, so a family
+ * catches only to record the failure in its own state.
  *
  * `RequestLifecycleOptions` is what checks a family's details, not `dispatch`. A new
  * family needs a member there and `LifecycleEventMap` entries for all its events, or
@@ -18,8 +18,9 @@
  * family and must not be fitted to this contract: it has no terminal.
  *
  * Indicators are counted per element rather than owned by one request. An owner token
- * would fix one element firing twice and break two triggers sharing one indicator.
+ * would handle one element firing twice but break two triggers sharing one indicator.
  */
+
 import { queryTargets, getDirectiveValue } from '../core/elements';
 import { err, warn } from '../core/diagnostics';
 import { dispatchFrom } from '../core/dispatch';
@@ -75,7 +76,7 @@ type RequestLifecycleOptions = LifecycleBase &
 
 /**
  * Wraps a network operation in the shared request-axis lifecycle. Returns `PREVENTED`
- * if a `config` listener is canceled, otherwise the response.
+ * if a listener cancels `:config`, otherwise the response.
  */
 export async function runRequestLifecycle(
   opts: RequestLifecycleOptions,
@@ -93,8 +94,8 @@ export async function runRequestLifecycle(
   // Resolved after the `:config` gate so listeners can retarget `indicator`
   const indicators = resolveIndicators(el, root, configDetail.config.indicator);
 
-  // A request with no trigger fires from the app root, and its `rz-disable` would
-  // apply to every trigger-less fetch. A store's script is a deliberate firing element.
+  // Ignore `rz-disable` on the app root, or it would apply to every programmatic fetch.
+  // A store's script isn't the root, so its `rz-disable` still applies to push and pull.
   const disableHost = configDetail.config.triggerEl ?? (el === root ? null : el);
   const disabled = holdDisabled(resolveDisabled(disableHost, root));
 
@@ -162,8 +163,8 @@ export async function runRequestLifecycle(
 }
 
 /**
- * Resolves elements that receive `rouse-request` (explicit option -> `rz-indicator` ->
- * `el`; `null` disables).
+ * Resolves the elements that receive `rouse-request`.
+ * Precedence: `indicator` option -> `rz-indicator` -> `el`. `null` disables it.
  */
 function resolveIndicators(
   el: Element,
@@ -190,7 +191,7 @@ function resolveIndicators(
     return els;
   }
 
-  // Shape check instead of instanceof so cross-origin/iframe elements aren't rejected
+  // Duck-type check, since `instanceof` rejects cross-origin and iframe elements
   if ((resolved as Partial<Element>)?.nodeType === Node.ELEMENT_NODE) {
     return [resolved];
   }
@@ -206,8 +207,8 @@ function resolveIndicators(
 }
 
 /**
- * Resolves elements to disable via `rz-disable` (empty targets `host`; skips
- * non-disableable elements).
+ * Resolves the elements named by `rz-disable` on `host`. An empty value targets `host`
+ * itself. Elements that can't be disabled are skipped.
  */
 function resolveDisabled(host: Element | null, root: Element): Element[] {
   if (!host) {
@@ -224,7 +225,6 @@ function resolveDisabled(host: Element | null, root: Element): Element[] {
     warn(`rz-disable: selector '${selector}' does not match any elements.`, host);
   }
 
-  // Filter out elements that don't support the native `disabled` property (e.g. <div>, <a>)
   return els.filter((match) => {
     if ('disabled' in match) {
       return true;
@@ -260,10 +260,7 @@ function releaseDisabled(els: Element[]) {
   }
 }
 
-/**
- * Tracks in-flight requests per indicator element (`1` on start and `-1` on settle) so
- * overlapping requests sharing an indicator don't clear each other's request class.
- */
+/** Counts in-flight requests per indicator, so overlapping requests don't clear each other's class. */
 function trackInFlight(els: Element[], delta: 1 | -1) {
   els.forEach((el) => el.classList.toggle(REQUEST_CLASS, bump(inFlight, el, delta) > 0));
 }
@@ -280,8 +277,8 @@ function bump(counts: WeakMap<Element, number>, el: Element, delta: 1 | -1): num
 }
 
 /**
- * Reads `rz-indicator` from `el` as one selector list, commas included. `null`
- * suppresses indicators; `undefined` (absent) defaults to `el`.
+ * Reads `rz-indicator` from `el` as one selector list, commas included. The value `null`
+ * disables indicators. Returns `undefined` if absent or empty.
  */
 function readIndicator(el: Element): string | null | undefined {
   const value = getDirectiveValue(el, 'indicator')?.trim();
@@ -297,13 +294,12 @@ function readIndicator(el: Element): string | null | undefined {
   return stripQuotes(value) || undefined;
 }
 
-/** Reads `rz-disable` from `el` as one selector list (`''` targets `el`). */
+/** Reads `rz-disable` from `el` as one selector list. An empty value targets `el`. */
 function readDisable(el: Element): string | undefined {
   const value = getDirectiveValue(el, 'disable');
   if (value === null) {
     return undefined;
   }
 
-  // An empty string names the host element
   return stripQuotes(value.trim());
 }
