@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking:** Ignore `Rouse-*` response headers on cross-origin responses; only the app's own server can direct Rouse.
+- **Breaking:** Throw when `app.store()` or `app.stores.update()` receives a class instance, `Map`, `Date`, or other non-plain object, which previously created a store that never updated the DOM.
 - **Breaking:** Clear `rz-request` options omitted by a re-declared store script (including values set via `app.stores.config()`), matching endpoint and header behavior.
 - Fall back to `HTTP <status>` instead of `Request failed` for HTTP error messages when the response has no status text (such as HTTP/2 and HTTP/3).
 - Match placement positions case-insensitively in `rz-place`, `Rouse-Place`, and `app.place()`, and skip unknown positions with a development warning instead of replacing `innerHTML`.

@@ -448,7 +448,7 @@ Methods called from directives receive `{ el, e, render }` (`HandlerCtx`), with 
 
 ## Stores
 
-Stores hold what the whole app shares: state that outlives one region of the page, state the server needs to see, and behavior that doesn't belong to a single region. Any directive in the app reaches a store by its name prefixed with the `@` sigil (`@cart.items`, `click: @ui.openMenu`), including inside nested scopes. With the [sync plugin](#plugins), a store with an endpoint syncs with the server as a whole. A store is one flat reactive object: data, getters (cached computeds; keep them pure), and methods (`this` is the store). The root must be an object. Only JSON-serializable data syncs: getters and methods stay local and are never sent. A value with `toJSON()` syncs as its result (a `Date` as its ISO string), and any other non-plain object (`Map`, `Set`) as `{}`.
+Stores hold what the whole app shares: state that outlives one region of the page, state the server needs to see, and behavior that doesn't belong to a single region. Any directive in the app reaches a store by its name prefixed with the `@` sigil (`@cart.items`, `click: @ui.openMenu`), including inside nested scopes. With the [sync plugin](#plugins), a store with an endpoint syncs with the server as a whole. A store is one flat reactive object: data, getters (cached computeds; keep them pure), and methods (`this` is the store). The root must be a plain object: an array, class instance, `Map`, or `Date` throws. Only JSON-serializable data syncs: getters and methods stay local and are never sent. A value with `toJSON()` syncs as its result (a `Date` as its ISO string), and any other non-plain object (`Map`, `Set`) as `{}`.
 
 ```js
 const cart = app.store('cart', {

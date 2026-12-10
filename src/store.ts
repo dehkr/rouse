@@ -23,6 +23,7 @@ import { fail, warn } from './core/diagnostics';
 import { hasDirective } from './core/elements';
 import { needsPlugin } from './core/plugins';
 import { dispatchFrom } from './core/dispatch';
+import { isPlainObject } from './core/serializable';
 import { clone, patchState } from './core/state';
 
 /** Receives the store roots that changed in one batch of user edits. */
@@ -111,11 +112,12 @@ function warnSyncOptions(storeName: string, policy: object, el?: Element) {
 }
 
 /**
- * Throws unless `state` is a plain object (root arrays break dirty tracking and merge
- * index-by-index during sync).
+ * Throws unless `state` is a plain object. `reactive()` leaves class instances, `Map`,
+ * and `Date` unproxied, and root arrays break dirty tracking and merge index-by-index
+ * during sync.
  */
 function assertStoreState(storeName: string, state: unknown) {
-  if (typeof state !== 'object' || state === null || Array.isArray(state)) {
+  if (!isPlainObject(state)) {
     fail(`Store '${storeName}' must be a plain object.`);
   }
 }
