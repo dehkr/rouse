@@ -6,6 +6,7 @@
  * `scan`, with `app` for everything else. A new app method that registers something
  * takes a `signal`, so `signal: term` ends it with the scope.
  */
+
 import { effectScope } from 'alien-signals';
 import type { RouseApp } from '../app';
 import { err, fail, warn } from '../core/diagnostics';
@@ -17,16 +18,15 @@ import { parseTriggers } from '../core/parser';
 
 type ScopeHandle = ReturnType<typeof createScope>;
 const instanceMap = new WeakMap<HTMLElement, ScopeHandle>();
-/** Cancels the `rz-wake` gate of a scope that hasn't activated yet. */
+/** Cancel functions for the `rz-wake` gates of scopes that haven't woken yet. */
 const pendingWakes = new WeakMap<HTMLElement, VoidFn>();
 
 /**
- * Initializes a scope element by resolving its setup function and attaching its
- * `rz-wake` gate.
+ * Initializes a scope element by resolving its setup function and attaching its `rz-wake` gate.
  */
 export function initScopeElement(el: HTMLElement, app: RouseApp) {
   // A re-scan of a mounted or waiting host, such as a moved `rz-render` instance,
-  // must not attach a second wake gate: the first gate's cancel would be lost
+  // must not attach a second wake gate: the first gate's cancel would be lost.
   if (instanceMap.has(el) || pendingWakes.has(el)) {
     return;
   }
@@ -75,8 +75,8 @@ function initScopeInstance(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
 }
 
 /**
- * Tears down `el`'s scope instance or cancels its pending `rz-wake` gate so setup
- * never runs on a detached host. `_destroy()` fires `rz:scope:disconnect`.
+ * Tears down `el`'s scope instance, or cancels its pending `rz-wake` gate, which keeps setup
+ * from running on a detached host. `_destroy()` fires `rz:scope:disconnect`.
  */
 export function destroyInstance(el: HTMLElement) {
   pendingWakes.get(el)?.();
@@ -130,10 +130,9 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
     scan,
   };
 
-  // `effectScope` for setup state wraps effects that belong to the scope instance.
-  // A failed setup leaves the region unbound, so the setup error is the only report
-  // instead of one warning per directive resolving against nothing. Teardown still
-  // works and the scan that mounted it continues.
+  // Leave the region unbound after a failed setup, so the setup error is the only report.
+  // Otherwise every directive would warn about resolving against nothing. Teardown still
+  // works, and the scan that mounted the scope continues.
   let setupFailed = false;
   const stopSetupScope = effectScope(() => {
     try {
@@ -145,8 +144,7 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
     }
   });
 
-  // Block async setups since they can't be tracked by `effectScope` and would leak.
-  // Initialize synchronously and fetch data as a side effect.
+  // Reject async setups. `effectScope` can't track what runs after an `await`, which would leak.
   if (instance instanceof Promise) {
     stopSetupScope();
     abortCtrl.abort();
@@ -172,12 +170,12 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
   };
 }
 
-/** Returns the name of the scope setup `el` names. */
+/** Returns `el`'s `rz-scope` value, or `null` if it has none. */
 function readScope(el: Element): string | null {
   return getDirectiveValue(el, 'scope');
 }
 
-/** Returns the triggers in `el`'s `rz-wake`, else the app's `wake` config. */
+/** Returns the triggers in `el`'s `rz-wake`. Without any, returns the app's `wake` config. */
 function readWake(el: Element, app: RouseApp): TriggerDef[] {
   const triggers = parseTriggers(getDirectiveValue(el, 'wake'));
   return triggers.length ? triggers : app._wakeTriggers;

@@ -17,8 +17,8 @@ import { parseDirectiveValue } from '../core/parser';
  * Places `content` into `target`, backing `app.place()`. Returns `true` if at least
  * one target received it. An unknown position warns and places nothing.
  *
- * Resolve selectors within `app.root` like `rz-place`, never against `document`: with
- * nested apps, the same selector would match different elements.
+ * Resolves selectors within `app.root`, as `rz-place` does. Resolving against `document`
+ * could reach into a nested app and match elements `rz-place` wouldn't.
  */
 export function placeContent(
   app: RouseApp,
@@ -61,9 +61,9 @@ export function placeContent(
 }
 
 /**
- * Writes `content` at `position` relative to `target` between a cancelable
- * `rz:dom:place:before` and `rz:dom:place`. Every placement, routed or programmatic,
- * goes through here. Returns `false` if a listener canceled it.
+ * Writes `content` at `position` relative to `target`, firing a cancelable
+ * `rz:dom:place:before` first and `rz:dom:place` after. Every placement, routed or
+ * programmatic, goes through here. Returns `false` if a listener canceled it.
  *
  * Both events fire from the parent for `outerHTML` and `delete`, since the target is
  * replaced or removed.
@@ -118,13 +118,13 @@ export function placeInto(
 }
 
 /**
- * Resolves `rz-place` into placement operations. `overrideValue` (a `Rouse-Place`
- * header) wins over the attribute.
+ * Resolves `rz-place` into placement operations. `overrideValue`, from a `Rouse-Place`
+ * header, wins over the attribute.
  *
  * - An empty value places into the host element.
  * - `null` places nothing, but the payload's events still fire.
- * - Commas separate pairs, not selectors: quote a selector list that shares one
- *   position (`beforeend: '#log, #status'`).
+ * - Commas separate placements, not selectors. To share one position across a selector
+ *   list, quote it, as in `beforeend: '#log, #status'`.
  */
 export function readPlace(el: Element, appRoot: Element, overrideValue?: string | null) {
   const value = overrideValue || getDirectiveValue(el, 'place');
@@ -146,9 +146,8 @@ function resolvePlacements(
   const parsed = parseDirectiveValue(value);
 
   if (parsed.length === 0) {
-    // Prevent a store script that hosts an rz-sse stream from inserting HTML
-    // payloads by default. It would be inert, but not correct behavior. Doesn't
-    // affect explicit rz-place usage.
+    // By default a store script that hosts an rz-sse stream places nothing: HTML in a
+    // script would be inert and wrong. An explicit `rz-place` is unaffected.
     if (hostEl instanceof HTMLScriptElement) {
       return [];
     }
@@ -158,8 +157,8 @@ function resolvePlacements(
 
   const placements: PlaceOperation[] = [];
 
-  // Three forms: 'position: selector', a bare position (targets the host element),
-  // or a bare selector (default position).
+  // Three forms: `position: selector`, a position alone, which targets the host element,
+  // or a selector alone, which takes the default position
   for (const [key, val] of parsed) {
     const store = key.startsWith(STORE_PREFIX) ? key : val;
     if (store?.startsWith(STORE_PREFIX)) {
@@ -213,8 +212,8 @@ export function queryPlaceTargets(
   fromOverride = false,
 ): Element[] {
   const targets = queryTargets(root, selector);
-  // `app.place()` takes its target and content as strings, so swapped arguments
-  // compile. This warning is what catches them.
+  // `app.place()` takes its target and content as strings, so swapped arguments compile.
+  // This warning is what catches them.
   if (__DEV__ && targets.length === 0) {
     if (hostEl) {
       warn(`${placeLabel(fromOverride)}: no targets found for '${selector}'.`, hostEl);

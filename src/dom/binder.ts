@@ -1,17 +1,18 @@
 /*
  * A bound element is owned by its nearest `rz-scope`, or mounts globally against
- * `EMPTY_SCOPE`. Ownership is found with `closest()` when nodes are added and read from
- * `scopeBindings` when they're removed, since by then a removed node's parent is gone
- * or is already its new one. Keep that asymmetry. A leak here is a cleanup that never
- * ran, so weak-keying `elementCleanups` wouldn't fix one; resolving the owner does.
+ * `EMPTY_SCOPE`. Ownership is found with `closest()` when a node is added. On removal it's
+ * read from `scopeBindings`, since the node may already be detached or moved. Keep that
+ * asymmetry. A leak here means a cleanup never ran, so the fix is to resolve the owner
+ * correctly. Making `elementCleanups` weak wouldn't help.
  *
- * `resolveOwnerState` restates the ownership rule for standalone directives, so a new
- * ownership boundary must be taught to it as well as to `boundElements` and
- * `closestScope`. A nested app's root is one: a scope above it belongs to another app.
+ * `resolveOwnerState` restates the ownership rule for `rz-send`, so a new ownership
+ * boundary must be added to it, `boundElements`, and `closestScope`. A nested app's root
+ * is such a boundary: a scope above it belongs to another app.
  *
  * A bound directive whose key is its subject needs `singleValue: true`. Without it,
  * `a, b` binds twice on one element and the last effect to run wins, with no warning.
  */
+
 import type { RouseApp } from '../app';
 import { directiveSelector, getDirectiveValue, SCOPE_SELECTOR } from '../core/elements';
 import { APP_ROOT_SELECTOR } from '../core/constants';
@@ -27,14 +28,15 @@ const globalBindings = new WeakMap<Element, VoidFn[]>();
 const scopeBindings = new WeakMap<Element, HTMLElement>();
 /** Maps `rz-render` instance roots to their render context. */
 const renderOwned = new WeakMap<Element, Scope>();
-let boundDirectiveList: readonly BoundDirective[] = [];
-let boundSelector = '';
 /** Maps awake scope elements (subtree bound, `connect` hook run) to their instance. */
 const awakeScopes = new WeakMap<Element, Scope>();
 /** Maps app roots to their attached `RouseApp` instance. */
 const appInstances = new WeakMap<Element, RouseApp>();
 
 const APP_ROOT_ATTR = 'data-rouse-app';
+
+let boundDirectiveList: readonly BoundDirective[] = [];
+let boundSelector = '';
 
 /** Marks `root` as the app root of `app` so `getApp` resolves its descendants. */
 export function attachApp(root: HTMLElement, app: RouseApp): void {
@@ -91,7 +93,7 @@ export function isScopeAwake(el: Element): boolean {
   return awakeScopes.has(el);
 }
 
-/** Sets the bound directives to scan for (called once by `app.ts` at module load). */
+/** Sets the bound directives to scan for. `app.ts` calls it once, at module load. */
 export function registerBoundDirectives(directives: readonly BoundDirective[]): void {
   boundDirectiveList = directives;
   boundSelector = directives
@@ -110,8 +112,8 @@ export function unmarkRenderOwned(el: Element): void {
 }
 
 /**
- * Resolves the state an element binds against (nearest render context or awake scope
- * within `root`), returning `EMPTY_SCOPE` if none is awake.
+ * Returns the state `el` binds against: the nearest render context or scope within `root`.
+ * Returns `EMPTY_SCOPE` if there's neither, or if the nearest scope isn't awake.
  */
 export function resolveOwnerState(el: Element, root: Element): Scope {
   for (let node: Element | null = el; node; node = node.parentElement) {
@@ -157,16 +159,16 @@ export function bindDirectives(el: Element, scope: Scope, app: RouseApp): VoidFn
 }
 
 /**
- * Yields `root` and each element in its subtree carrying a bound directive, in
- * document order. Lazy, so a caller can stop early. Skips three boundaries so
- * ownership stays correct:
+ * Yields `root` and each element in its subtree carrying a bound directive, in document
+ * order. Lazy, so a caller can stop early. Skips three boundaries so ownership stays
+ * correct:
  *
  * - nested `rz-scope` subtrees, owned by their own scope
  * - nested app roots, owned by their own app
  * - `rz-render` instance subtrees, bound by the render engine with item context
  *
- * A `root` that is itself a scope is skipped entirely by default; pass
- * `acceptScopeRoot` to bind `root` itself while still skipping nested scopes.
+ * A scope `root` yields nothing by default. Pass `acceptScopeRoot` to include it, while
+ * still skipping nested scopes.
  */
 export function* boundElements(
   root: Element,
@@ -217,8 +219,8 @@ export function mountGlobalBinding(el: Element, app: RouseApp): void {
 }
 
 /**
- * Tears down globally mounted directives in `root`'s subtree (filtered by `owns` if
- * provided).
+ * Tears down global bindings in `root`'s subtree. `owns`, if given, limits this to the
+ * elements it accepts.
  */
 export function teardownGlobalBindings(
   root: Element,
@@ -297,13 +299,12 @@ function runHook(instance: Scope, name: 'connect' | 'disconnect', root: Element)
 }
 
 /**
- * Binds a scope instance to its DOM subtree: scans and binds directives, runs
- * the `connect` hook, and dispatches `rz:scope:connect`. Returns the scope's DOM
- * lifecycle handle:
+ * Binds a scope instance to its DOM subtree: scans and binds directives, runs the `connect`
+ * hook, and dispatches `rz:scope:connect`. Returns the scope's DOM lifecycle handle:
  *
  * - `scan(el)`: bind directives on a newly added node within the scope.
  * - `teardown(el)`: run cleanups for a removed node and its subtree.
- * - `unbindDom()`: tear down the whole scope (all cleanups, `disconnect`, `rz:scope:disconnect`).
+ * - `unbindDom()`: run all cleanups, then `disconnect` and `rz:scope:disconnect`.
  */
 export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
   const elementCleanups = new Map<Element, VoidFn[]>();
@@ -365,7 +366,7 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
   runHook(instance, 'connect', root);
 
   // Mark before dispatch: an `rz:scope:connect` listener that swaps in DOM triggers a
-  // scan, and `rz-wake` inside it must find an awake scope
+  // scan, and `rz-wake` inside it must find an awake scope.
   awakeScopes.set(root, instance);
 
   dispatchFrom(root, app.root, 'rz:scope:connect', { instance, host: root });

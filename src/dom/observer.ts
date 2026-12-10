@@ -1,11 +1,11 @@
 /*
  * Mount order is behavior: stores -> scopes -> scope scan -> standalone directives ->
  * global bound directives. Stores come first so `@store` references resolve for the
- * rest. Scopes and the scope scan come before standalone directives, which can fire
- * events while they mount (a `ready` trigger on an element added after `rz:app:ready`),
- * so an `rz-on` must already be listening.
+ * rest. Standalone directives can fire events while they mount, as with a `ready` trigger
+ * on an element added after `rz:app:ready`. Scopes and the scope scan come first, so a
+ * scoped `rz-on` is already listening.
  *
- * Standalone directives mount one pass per directive, since mount order is request
+ * Standalone directives mount one pass per directive, since mount order decides request
  * order, and tear down element by element through one selector. The mount record holds
  * cleanups, never directive objects: a removed node no longer resolves to an app.
  *
@@ -26,6 +26,7 @@
  * released on removal and bound again on addition. A node reinserted after the observer
  * ran can't be told from a new one, so it tears down.
  */
+
 import type { RouseApp } from '../app';
 import {
   directiveSelector,
@@ -58,18 +59,14 @@ import {
 } from './scope';
 import type { DirectiveSlug, StandaloneDirective, VoidFn } from '../types';
 
-/**
- * Each element's mounted standalone directives, by slug, with their cleanups. It holds
- * no directive objects, so a removed node, which no longer resolves to an app, tears
- * down from here alone.
- */
+/** Each element's mounted standalone directives and their cleanups, by slug. */
 const mounted = new WeakMap<Element, Map<DirectiveSlug, VoidFn[]>>();
 
 /** Every standalone slug any app registered, and a selector matching any of them. */
 const standaloneSlugs = new Set<DirectiveSlug>();
 let standaloneSelector = '';
 
-/** Adds a slug to the selector the removal path tears down through. */
+/** Adds `slug` to the selector that finds elements to tear down. */
 export function addStandaloneSlug(slug: DirectiveSlug): void {
   if (standaloneSlugs.has(slug)) {
     return;
@@ -114,8 +111,8 @@ function teardownStandalone(el: Element) {
 
 /**
  * Warns for each `data-rz-*` attribute in `root`'s subtree, root included, that isn't a
- * directive, or whose plugin isn't installed in `app`. An attribute set on an element
- * already in the page, and `<template>` content before it's inserted, go unchecked.
+ * directive, or whose plugin isn't installed in `app`. Attributes added to elements already
+ * in the page, and `<template>` content not yet inserted, aren't checked.
  */
 function warnUnknownDirectives(root: Element, app: RouseApp) {
   for (const el of queryTargets(root, '*')) {
@@ -159,9 +156,8 @@ function forEachOwned<T extends Element>(
 }
 
 /**
- * Sets up everything in `root`'s subtree, root included, that belongs to `app`. Shared
- * by `app.start()` and the observer, so a directive registered here is scanned on both
- * paths.
+ * Sets up everything in `root`'s subtree, root included, that belongs to `app`. Shared by
+ * `app.start()` and the observer, so a directive registered here is scanned on both paths.
  */
 export function mountSubtree(root: Element, app: RouseApp) {
   // Before every scan, so none of them binds or checks a `<defs>` prototype
@@ -179,9 +175,8 @@ export function mountSubtree(root: Element, app: RouseApp) {
 
   const ownerScope = closestScope(root, app);
 
-  // Scan elements that belong to a scope, but make sure the element itself
-  // isn't a scope. `closest` matches self, so a scope element would scan itself
-  // and double-bind (`initScopeElement` already handled it above).
+  // `closest` matches self, so a scope element would scan itself and double-bind.
+  // `initScopeElement` already handled it above.
   if (ownerScope && !hasDirective(root, 'scope') && getApp(ownerScope, app)) {
     scanScopeNode(ownerScope, root);
   }
@@ -204,9 +199,9 @@ export function mountSubtree(root: Element, app: RouseApp) {
 
 /**
  * Tears down the stores, scopes, and standalone directives in `root`'s subtree, root
- * included. With `app`, only those that belong to it: a removed node no longer
- * resolves to an app, so the removal path passes none. Bound directives are left to
- * the caller, which knows who owns them.
+ * included. With `app`, only those it owns. The removal path omits `app`, since a removed
+ * node no longer resolves to one. Bound directives are left to the caller, which knows who
+ * owns them.
  */
 export function unmountSubtree(root: Element, app?: RouseApp) {
   forEachOwned<HTMLScriptElement>(root, rzStore.selector, app, (el) =>
@@ -280,7 +275,7 @@ function applyMutations(mutations: MutationRecord[]) {
   for (const mutation of mutations) {
     for (const node of mutation.addedNodes) {
       // A subtree added and removed in the same task is reported but detached, and
-      // mounting it would raise false ownership warnings
+      // mounting it would raise false ownership warnings.
       if (node.nodeType === Node.ELEMENT_NODE && node.isConnected) {
         mountAdded(node as Element);
       }
@@ -348,9 +343,9 @@ function rebindMoved(movedEl: Element) {
 }
 
 /**
- * Tears down the bound directives `owner` set up in `el`'s subtree. The owner comes
- * from the `scopeBindings` WeakMap, not DOM ancestry, since a removed node's parent is
- * gone or is already its new one. A scope host's own bindings go with its instance.
+ * Tears down the bound directives `owner` set up in `el`'s subtree. `owner` comes from the
+ * binding registries, not DOM ancestry, since a removed node may already be detached or
+ * moved. A scope host's own bindings go with its instance.
  */
 function releaseBindings(el: Element, owner: ReturnType<typeof resolveRemovedOwner>) {
   if (owner === 'global') {
@@ -360,8 +355,8 @@ function releaseBindings(el: Element, owner: ReturnType<typeof resolveRemovedOwn
   }
 }
 
-// Every app's mutations share one callback, so a throw while applying one must not
-// skip the rest. Reported as an uncaught error, as it would be from its own callback.
+// Every app's mutations share one callback, so a throw while applying one must not skip
+// the rest. The throw is reported as uncaught, as if each app had its own callback.
 function isolate(fn: VoidFn) {
   try {
     fn();

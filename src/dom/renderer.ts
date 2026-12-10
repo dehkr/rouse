@@ -1,15 +1,16 @@
 /*
- * `~item` resolves against the nearest instance only; there's no walk to an outer item.
+ * `~item` always means the nearest instance's item. Nothing reaches an outer one.
  *
  * A `<template>`'s content is inert, but a `<defs>` child is live DOM: every scan would
  * bind it, and queries would match it. `captureRenderDefs` moves the prototype out
- * before anything else sees it, so it must run before every scan of new DOM
- * (`mountSubtree`) and on every instance's clone. Don't teach the scanners to skip
- * `<defs>` instead: each walker would need the same boundary.
+ * before anything else sees it, so run it before every scan of new DOM, as `mountSubtree`
+ * does, and on every instance's clone. Don't teach the scanners to skip `<defs>` instead:
+ * each walker would need the same boundary.
  *
  * Keys are positional unless `rz-key` names a field. Don't add an identity or
  * automatic key: an explicit key is the opt-in for lists that refetch or reorder.
  */
+
 import { signal } from 'alien-signals';
 import type { RouseApp } from '../app';
 import { RENDER_FRAME } from '../core/constants';
@@ -42,7 +43,7 @@ type ItemSignal = {
 
 interface NormalizedValue {
   mode: RenderMode;
-  /** One item per instance, at its index */
+  /** One item per instance, at its index. */
   items: unknown[];
 }
 
@@ -69,8 +70,8 @@ const RENDER_DEFS_SELECTOR = directiveSelector('render', 'defs');
 const defsContent = new WeakMap<SVGDefsElement, DocumentFragment>();
 
 /**
- * Moves the children of each `rz-render` `<defs>` in `root` (root included) into a
- * fragment. Skips a `<defs>` an outer capture already took, since each instance
+ * Moves the children of each `rz-render` `<defs>` into a fragment, for `root` and its
+ * descendants. Skips a `<defs>` an outer capture already took, since each instance
  * captures its own clone. Accepts exactly what `isRenderSource` accepts, so a rejected
  * `<defs>` keeps its children.
  */
@@ -93,7 +94,7 @@ export function captureRenderDefs(root: Element | DocumentFragment): void {
     content.append(...defs.childNodes);
     defsContent.set(defs, content);
 
-    // From the page only: an instance's clone repeats a check its prototype already got
+    // Warn for the page's own `<defs>` only. A clone's was already checked on its prototype.
     if (__DEV__ && !(root instanceof DocumentFragment) && content.querySelector('[id]')) {
       warn(`rz-render: an id inside a rendered <defs> repeats in every instance.`, defs);
     }
@@ -148,8 +149,8 @@ function normalize(value: unknown): NormalizedValue {
 }
 
 /**
- * Resolves an instance's reconciliation key: positional, or the item's `keyPath` value.
- * A missing or null explicit key warns and falls back to position.
+ * Returns an instance's reconciliation key: the item's `keyPath` value, or its position.
+ * A missing or null value calls `onMissing` and falls back to position.
  */
 function keyFor(
   item: unknown,
@@ -177,8 +178,8 @@ type MoveBefore = (node: ChildNode, child: ChildNode | null) => void;
 /**
  * Positions an instance's root nodes after `prev`, moving only what's out of place,
  * and returns the new trailing node. Placed nodes move with `moveBefore()` where
- * supported, keeping focus and transitions. It throws outside the connected tree, so
- * new instances are inserted instead.
+ * supported, keeping focus and transitions. `moveBefore()` throws outside the
+ * connected tree, so new instances are inserted instead.
  */
 function placeAfter(parent: ParentNode, roots: ChildNode[], prev: ChildNode): ChildNode {
   const moveBefore =
@@ -198,8 +199,8 @@ function placeAfter(parent: ParentNode, roots: ChildNode[], prev: ChildNode): Ch
 }
 
 /**
- * Renders a `<template>` or `<defs>` reactively from `source`, reconciling keyed
- * instances on change and returning a teardown function.
+ * Renders `template` from the value `source` returns, and updates the instances when it
+ * changes. Returns a teardown function.
  */
 export function renderTemplate(
   template: RenderSource,
@@ -211,15 +212,13 @@ export function renderTemplate(
   const records = new Map<string | number, InstanceRecord>();
   let currentMode: RenderMode | null = null;
   // Key warnings fire once per template, summarized per pass, so a typo in `rz-key`
-  // over thousands of rows doesn't flood the console
+  // over thousands of rows doesn't flood the console.
   let keyWarned = false;
   let dupWarned = false;
   // Whether the prototype holds a `<defs>` to capture in each clone. Most never do.
   let nestedDefs: boolean | undefined;
 
-  /**
-   * Clones prototype markup, builds a render context, and binds directives untracked.
-   */
+  /** Clones the prototype, creates the instance's render context, and binds its directives. */
   function buildInstance(item: unknown, index: number): InstanceRecord {
     const prototype = contentOf(template);
     nestedDefs ??= prototype.querySelector(RENDER_DEFS_SELECTOR) !== null;
@@ -232,8 +231,8 @@ export function renderTemplate(
       (n): n is Element => n.nodeType === Node.ELEMENT_NODE,
     );
 
-    // Collect directive elements before marking render-owned, so the binder
-    // guard doesn't reject our own walk.
+    // Collect directive elements before marking render-owned, so the binder's guard
+    // doesn't reject this walk.
     const collected = elementRoots.flatMap((root) => [...boundElements(root)]);
 
     const itemSig: ItemSignal = signal(reactive(item as object));
@@ -257,8 +256,8 @@ export function renderTemplate(
 
     elementRoots.forEach((root) => markRenderOwned(root, ctx));
 
-    // Detach from the render effect's tracking so these per-instance effects
-    // survive its re-runs (and don't leak into it).
+    // Bind untracked, or the render effect would own these effects and dispose them when it
+    // next runs
     const cleanups: VoidFn[] = untracked(() =>
       collected.flatMap((e) => bindDirectives(e, ctx, app)),
     );
@@ -353,8 +352,8 @@ export function renderTemplate(
 
       let rec = records.get(instanceKey);
       if (rec) {
-        // Same key, new identity (e.g. refetched data, explicit rz-key): swap
-        // the item so bound directives re-read without a rebuild.
+        // The key matches but the object is new, as with refetched data. Swap the item so
+        // bound directives re-read without a rebuild.
         if (rec.item !== item) {
           rec.item = item;
           rec.itemSig(reactive(item as object));
@@ -371,10 +370,9 @@ export function renderTemplate(
     }
   }
 
-  // Only the source is tracked. `reconcile` reads key fields and instance signals,
-  // and none of those reads should re-run the whole render. Untrack it inside `apply`
-  // too: `apply`'s effect scope would otherwise hold a link per read until the next
-  // pass, and `buildInstance` already keeps instance bindings out of that scope.
+  // Only `source` is tracked, so reads in `reconcile`, such as key fields and instance
+  // signals, don't re-run the render. `reconcile` is also wrapped in `untracked`, or the
+  // effect's scope would hold a link per read until the next pass.
   const stop = effect(
     () => normalize(source()),
     (normalized) => untracked(() => reconcile(normalized)),

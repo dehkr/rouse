@@ -30,8 +30,8 @@ export function updateText(el: Element, value: BindableValue) {
 /**
  * Replaces markup, skipping the write when it already matches.
  *
- * Compared against the last written value rather than reading `innerHTML`, which would
- * serialize the whole subtree on every update.
+ * Compares against the last written value, since reading `innerHTML` would serialize the
+ * whole subtree on every update.
  */
 export function updateHtml(el: Element, value: BindableValue) {
   const htmlVal = String(value ?? '');
@@ -92,8 +92,9 @@ export function setModelableValue(el: Element, value: BindableValue) {
 }
 
 /**
- * Reads the current value from a form control or contenteditable (booleans for
- * checkboxes, numbers/`undefined` for number/range, arrays for multi-select).
+ * Reads the current value from a form control or contenteditable. A checkbox gives a
+ * boolean and a multi-select an array. Number and range inputs give a number, or
+ * `undefined` when empty.
  */
 export function getModelableValue(el: Element): BindableValue {
   if (!(el instanceof HTMLElement)) {
@@ -123,8 +124,8 @@ export function getModelableValue(el: Element): BindableValue {
 }
 
 /**
- * Applies a class binding from a truthiness map or a space-delimited string (swapping
- * only classes this binding previously wrote).
+ * Applies a class binding. An object adds or removes each key by its truthiness. A string
+ * replaces the classes the previous string added, leaving other classes in place.
  */
 export function updateClass(el: Element, value: BindableValue) {
   if (value && typeof value === 'object') {
@@ -156,7 +157,7 @@ export function updateClass(el: Element, value: BindableValue) {
   }
 }
 
-/** Adds or removes declarations in a style string, leaving other properties intact. */
+/** Sets or removes each property declared in `decl`, leaving other properties intact. */
 export function applyStyles(el: Element, decl: string, active: boolean) {
   if (!canBeStyled(el)) {
     return;
@@ -222,11 +223,11 @@ export function updateStyle(el: Element, value: BindableValue) {
 }
 
 /**
- * Writes an attribute. `false` and nullish remove it; `true` sets the empty string,
- * matching how boolean HTML attributes are spelled.
+ * Writes an attribute. `false`, `null`, and `undefined` remove it. `true` sets an empty
+ * string, as boolean HTML attributes are written.
  *
- * `aria-*` attributes are enumerated, not boolean: an empty or missing value reads as
- * unset (or `false`), so booleans are written as `'true'` / `'false'`.
+ * `aria-*` attributes are enumerated rather than boolean, and an empty or missing value
+ * reads as unset or `false`. Their booleans are written as `'true'` and `'false'`.
  */
 export function updateAttr(el: Element, attr: string, value: BindableValue) {
   if (typeof value === 'boolean' && attr.toLowerCase().startsWith('aria-')) {
@@ -239,8 +240,8 @@ export function updateAttr(el: Element, attr: string, value: BindableValue) {
 }
 
 /**
- * Assigns a value to an element property. A read-only property or one with no
- * setter fails silently rather than throwing, so the failure is reported once.
+ * Assigns a value to an element property. A read-only property, or one without a setter,
+ * doesn't throw, and dev builds warn once about it.
  */
 export function updateProp(el: Element, name: string, value: BindableValue) {
   if (Reflect.set(el, name, value)) {
@@ -265,17 +266,15 @@ function warnPropOnce(el: Element, name: string): void {
   warn(`rz-prop: cannot set property '${name}'. It is read-only or has no setter.`, el);
 }
 
-/**
- * Checks whether `el` exposes `style` (duck-typed so HTML, SVG, and MathML qualify).
- */
+/** Checks whether `el` exposes `style`. Duck-typed, so HTML, SVG, and MathML qualify. */
 function canBeStyled(el: Element): el is Element & ElementCSSInlineStyle {
   return 'style' in el;
 }
 
 /**
- * Writes a string property only when it differs. The comparison reads the live DOM
- * because the user may be editing it too (a contenteditable, a focused input), and
- * skipping redundant writes prevents the caret from jumping.
+ * Writes a string property only when it differs. The user may be editing it too, as in a
+ * contenteditable or focused input. Comparing with the live DOM and skipping redundant
+ * writes keeps the caret from jumping.
  */
 function setStringValue<K extends string>(
   el: Record<K, string | null>,

@@ -1,12 +1,11 @@
 /*
- * A trigger source is a name `addEventListener(name)` on the element can't attach: it
- * needs another event, a timer, an observer, or app state. A different target isn't
- * enough, since `|window`, `|document`, and `|root` spell that, and an entry named after
- * a native event shadows it on every element. Filtering an event by page state is
- * enough: `page-visible` and `page-hidden` split `visibilitychange`, which the grammar
- * can't. A source that only fans out to DOM events
- * earns a place only when the grammar can't say it, as `interact` does under `rz-wake`'s
- * AND.
+ * A trigger source is a trigger name that a plain `addEventListener` on the element can't
+ * handle, since it needs another event, a timer, an observer, or app state. A different
+ * target isn't enough, since `|window`, `|document`, and `|root` cover that. A source named
+ * after a native event shadows it on every element. Filtering by page state does justify
+ * a source: `page-visible` and `page-hidden` split `visibilitychange`, which the grammar
+ * can't. A source that only fans out to DOM events earns a place only when the grammar
+ * can't express the combination, as with `interact` under `rz-wake`'s AND.
  *
  * A source taking an argument needs its type in `TriggerSourceArgs` (plus the
  * `RequiredArgSource` exclusion if it's optional), a `fromArg` if the HTML text isn't
@@ -16,6 +15,7 @@
  * sources from `triggerSources` at creation, and a plugin adds its own at install.
  * Nothing else writes to an app's table, so a source is either core's or one plugin's.
  */
+
 import type { RouseApp } from '../app';
 import { getDirectiveValue } from '../core/elements';
 import { STORE_PREFIX } from '../core/constants';
@@ -57,10 +57,10 @@ export interface TriggerContext {
 export type TriggerSourceHandler = (ctx: TriggerContext) => VoidFn | null;
 
 /**
- * A trigger source in the registry. `fromArg` turns the bracketed argument from HTML
- * into the source's typed argument. Without it, the text is used as written. `null` means
- * the argument was invalid and already reported, so nothing attaches. `undefined` leaves
- * the source to report a missing argument itself.
+ * A trigger source in the registry. `fromArg` turns the bracketed argument from HTML into
+ * the source's typed argument, and without it the text is used as written. If `fromArg`
+ * returns `null`, it has reported an invalid argument and nothing attaches. If it returns
+ * `undefined`, the source reports the missing argument itself.
  */
 export interface TriggerSource {
   fromArg?: (arg: string, el: Element) => TriggerArg | undefined | null;
@@ -97,8 +97,8 @@ function isModifiedLinkClick(el: Element, e: Event): boolean {
  * - `suppressNavigation` cancels a link click or form submit only from a listener on
  *   the element itself. A listener on `window`, `document`, `root`, or `outside` hears
  *   other elements' events, so it cancels nothing.
- * - A canceled link navigation (by default or by `prevent`) still lets a modified
- *   click through to the browser, unless the trigger names a system modifier.
+ * - When a link's navigation is canceled, by default or by `prevent`, a modified click
+ *   still goes to the browser, unless the trigger names a system modifier.
  */
 function attachListener<D = any>(
   el: Element,
@@ -117,7 +117,7 @@ function attachListener<D = any>(
 
   const listener = (e: Event) => {
     // Checked before the modifiers, which would apply `prevent` and `stop` to a click
-    // the browser handles, and before `once`, which would disarm the trigger
+    // the browser handles, and before `once`, which would disarm the trigger.
     if (ignoresModifiedClicks && isModifiedLinkClick(el, e)) {
       return;
     }
@@ -125,8 +125,6 @@ function attachListener<D = any>(
       return;
     }
 
-    // Native `once` would consume the listener on filtered-out events,
-    // so removal happens here, after the modifiers pass.
     if (once) {
       cleanup();
     }
@@ -226,8 +224,7 @@ export function on(
  * once, so both paths get timing. The cleanup also cancels pending timed calls, and is
  * a no-op when the trigger's argument was invalid.
  *
- * A source's argument comes from the trigger's bracketed text, otherwise from `base.arg`
- * (already typed). Navigation is canceled only with `suppressNavigation`.
+ * A bracketed argument in the trigger wins over `base.arg`, which is already typed.
  */
 export function dispatchTrigger(
   trigger: TriggerDef,
@@ -270,8 +267,8 @@ export function dispatchTrigger(
     return wrapCleanup(cleanup);
   }
 
-  // Falls through to a DOM listener, as any unregistered name does, so the dev and
-  // min builds behave the same
+  // A plugin trigger without its plugin still attaches as a DOM listener, as any
+  // unregistered name does, so dev and min builds behave the same. Dev adds a warning.
   if (__DEV__) {
     const plugin = PLUGIN_TRIGGERS.get(trigger.event);
     if (plugin && !hasPlugin(base.app, plugin)) {
@@ -296,8 +293,8 @@ export function dispatchTrigger(
  * Teardown runs before the action, matching `attachListener`, so a throwing action
  * still detaches.
  *
- * A source can fire while it's still attaching (an already-matching `media` query,
- * an already-loaded page) before its teardown exists, so it checks post-attach.
+ * A source can fire while it's still attaching, before its teardown exists, as with a
+ * `media` query that already matches. `fired` is checked after attach to catch that.
  */
 function attachTriggerSource(
   handler: TriggerSourceHandler,
@@ -329,9 +326,9 @@ function attachTriggerSource(
 }
 
 /**
- * Coordinates `rz-wake` activation strategies; fires `onWake` once all triggers have
- * fired and returns a cleanup to abort pending strategies on early teardown.
- * `triggers` is never empty: a scope without `rz-wake` uses the app's `wake` config.
+ * Fires `onWake` once every `rz-wake` trigger has fired. Returns a cleanup that aborts
+ * pending triggers on early teardown. `triggers` is never empty: a scope without `rz-wake`
+ * uses the app's `wake` config.
  */
 export function attachWakeStrategies(
   el: Element,
@@ -344,10 +341,8 @@ export function attachWakeStrategies(
   let cleanups: VoidFn[] = [];
   const teardown = () => cleanups.forEach((cleanup) => cleanup());
 
-  // Wake triggers only when all conditions are satisfied (AND logic). It's the one
-  // directive where whitespace means AND, and it isn't configurable: a gate that wakes
-  // on any of several signals needs a source that fans out behind one trigger, like
-  // `interact` does.
+  // Whitespace means AND here and nowhere else. To wake on any of several signals, use a
+  // trigger source that fans out behind one trigger, like `interact`.
   const satisfy = () => {
     pending--;
 
@@ -379,7 +374,6 @@ export function attachWakeStrategies(
     teardown();
   }
 
-  // Return a master cleanup in case the element is destroyed before waking
   return () => {
     if (!isAwake) {
       teardown();
@@ -403,7 +397,7 @@ export const triggerSources: Record<string, TriggerSource> = {
     },
   },
 
-  /** Fires when the nearest enclosing scope is activated. */
+  /** Fires when the nearest enclosing scope wakes. */
   wake: {
     attach: ({ el, app, action }) => {
       const scopeEl = closestScope(el, app);
@@ -419,8 +413,8 @@ export const triggerSources: Record<string, TriggerSource> = {
         return null;
       }
 
-      // `closest` includes the element, so a scope gated on `wake` waits for itself.
-      // The rule stays uniform rather than meaning the parent scope here alone.
+      // `closest` includes the element, so a scope gated on `wake` waits for itself. Keep the
+      // rule uniform, without treating `wake` on a scope element as the parent scope's.
       if (__DEV__ && scopeEl === el && gatesOnWake(el)) {
         warn(`The 'wake' trigger can't be used to wake its own scope element.`, el);
       }
@@ -446,10 +440,10 @@ export const triggerSources: Record<string, TriggerSource> = {
   /** Fires once after a specified period (`setTimeout`). */
   timeout: { attach: (ctx) => attachTimingSource('timeout', ctx) },
 
-  /** Repeating timer (`setInterval`). */
+  /** Fires repeatedly on a timer (`setInterval`). */
   interval: { attach: (ctx) => attachTimingSource('interval', ctx) },
 
-  /** Listens to a media query. */
+  /** Fires when a media query matches, including on attach if it already does. */
   media: {
     attach: ({ el, arg: query, action }) => {
       if (typeof query !== 'string' || !query) {
@@ -484,7 +478,7 @@ export const triggerSources: Record<string, TriggerSource> = {
     },
   },
 
-  /** Element intersection with the viewport. */
+  /** Fires when the element intersects the viewport by at least the threshold ratio. */
   intersect: {
     fromArg: (arg) => Number.parseFloat(arg),
     attach: ({ el, arg, action }) => {
@@ -501,8 +495,8 @@ export const triggerSources: Record<string, TriggerSource> = {
       const observer = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
-            // A threshold fires on both crossings, and the way out still reports
-            // `isIntersecting`, so the ratio is checked too
+            // The observer reports both crossings of a threshold, and `isIntersecting` stays
+            // true on the way out, so check the ratio too
             if (!entry.isIntersecting || entry.intersectionRatio < threshold) {
               continue;
             }
@@ -531,7 +525,7 @@ export const triggerSources: Record<string, TriggerSource> = {
     },
   },
 
-  /** window.requestIdleCallback (one-time execution). */
+  /** Fires once when the browser is idle (`requestIdleCallback`). */
   idle: {
     attach: ({ action }) => {
       if (typeof window.requestIdleCallback === 'function') {
@@ -552,12 +546,13 @@ export const triggerSources: Record<string, TriggerSource> = {
   'page-hidden': visibilitySource('hidden'),
 
   /**
-   * Fires when app code or `rz-model` edits a store's data, coalescing one tick's
-   * writes. Effects count as app code. Framework writes (sync responses, deposits,
-   * `update()`, `revert()`) don't fire it.
+   * Fires when app code or `rz-model` edits a store's data, once for all the writes in a
+   * tick. Effects count as app code. Framework writes, such as sync responses, deposits,
+   * `update()`, and `revert()`, don't fire it.
    */
   edit: {
-    // The store sigil `@` is required in HTML, so if missing it falls through to the warning
+    // The `@` store sigil is required in HTML. Without it, `undefined` leaves the source
+    // to report the missing argument.
     fromArg: (arg) =>
       arg.startsWith(STORE_PREFIX) ? arg.slice(STORE_PREFIX.length) : undefined,
     attach: ({ el, app, arg: path, action }) => {
@@ -571,9 +566,8 @@ export const triggerSources: Record<string, TriggerSource> = {
         return null;
       }
 
-      // Warn if the store sigil is used in JS. Store names can't include `@`.
-      // The sigil is used only in HTML to indicate a store reference, since HTML
-      // doesn't have field names.
+      // `@` marks a store reference in HTML only, and store names can't include it, so a
+      // leading `@` from `app.on` is a mistake.
       if (path.startsWith(STORE_PREFIX)) {
         if (__DEV__) {
           warn(
@@ -591,10 +585,9 @@ export const triggerSources: Record<string, TriggerSource> = {
 
       const rootKey = getPathRoot(ref.nestedPath);
 
-      // Filter here, before the timed action. `debounce` forwards only the last
-      // batch's roots, so filtering downstream would drop a real edit whenever a
-      // different root was touched later in the same window. Only the path's root
-      // filters, and an empty batch passes only an untargeted trigger.
+      // Filter here, before the timed action. `debounce` forwards only the last batch's
+      // roots, so filtering downstream would drop a real edit whenever a different root
+      // was touched later in the same window.
       return app.stores._onEdit(ref.source, (roots) => {
         if (!rootKey || roots.has(rootKey)) {
           action();
@@ -637,9 +630,8 @@ function gatesOnWake(el: Element): boolean {
 }
 
 /**
- * Fires on each `visibilitychange` into `state`. A transition, not a state: unlike
- * `media`, it doesn't fire on attach when the page already matches, so a pull on
- * `ready page-visible` doesn't run twice at load.
+ * Fires on each `visibilitychange` into `state`. Unlike `media`, it doesn't fire on attach
+ * when the page already matches, so `ready page-visible` doesn't pull twice at load.
  */
 function visibilitySource(state: DocumentVisibilityState): TriggerSource {
   return {

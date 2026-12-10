@@ -28,7 +28,7 @@ export function isFieldContainer(
   return el instanceof HTMLFormElement || el instanceof HTMLFieldSetElement;
 }
 
-/** Checks whether `el` is a submittable form field (excludes buttons). */
+/** Checks whether `el` is a field a form submits. Button inputs aren't. */
 function isSubmittable(el: Element): el is Field {
   return isField(el) && !BUTTON_TYPES.has(el.type);
 }
@@ -50,9 +50,9 @@ function readField(field: Field): FieldValue | null {
 }
 
 /**
- * Collects native field values across `elements`, keyed by name (deduplicating fields).
- * Form-associated custom elements, `dirname`, and `formdata` entries only apply to forms
- * via `FormData`.
+ * Collects native field values from `elements`, keyed by name. A form or fieldset
+ * contributes its fields, and a field reached twice counts once. Form-associated custom
+ * elements, `dirname` values, and `formdata` entries only come from a form's `FormData`.
  */
 export function collectFields(elements: Iterable<Element>): FieldValues {
   const fields = new Set<Field>();
@@ -79,9 +79,10 @@ export function collectFields(elements: Iterable<Element>): FieldValues {
 }
 
 /**
- * Reads values a trigger submits on its own (field, fieldset, or form + submitter), or
- * `null` for other elements and empty or nameless fields. A nameless field is silent,
- * since `rz-model` fields often lack names.
+ * Reads the values a trigger submits on its own: a field's value, a fieldset's fields, or
+ * a form's entries with the submitter's. Returns `null` for any other element, and for a
+ * field that submits nothing. A nameless field is silent, since `rz-model` fields often
+ * lack names.
  */
 export function readTriggerValues(
   el: Element,
@@ -137,9 +138,9 @@ function formDataOf(form: HTMLFormElement, submitter: HTMLElement | null): FormD
 }
 
 /**
- * Wraps a value in a list when its name always submits one: a multi-select, a
- * multiple file input, or a name shared by more than one non-radio field. The shape
- * then follows the markup rather than how many options are chosen.
+ * Wraps a value in a list when its name can submit several: a multi-select, a multiple
+ * file input, or a name shared by non-radio fields. The shape follows the markup, not how
+ * many options are chosen.
  */
 function withListShape(pairs: FieldValues, fields: Iterable<Field>): FieldValues {
   const named = new Set<string>();
@@ -172,8 +173,8 @@ function withListShape(pairs: FieldValues, fields: Iterable<Field>): FieldValues
 }
 
 /**
- * Reads the value `field` contributes to submission, or `null` if none (uses
- * `:disabled` to catch fields inside disabled fieldsets).
+ * Reads the value `field` contributes to a submission, or `null` if none. Checks
+ * `:disabled`, since a field in a disabled fieldset still reads `disabled` as false.
  */
 function submittedValue(field: Field): FieldValue | null {
   if (!field.name || field.matches(':disabled')) {

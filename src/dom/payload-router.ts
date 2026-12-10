@@ -4,6 +4,7 @@
  * and would cross nested app roots, so each router would have to filter out payloads
  * that bubbled up from another app.
  */
+
 import type { RouseApp } from '../app';
 import { warn } from '../core/diagnostics';
 import { isPlainObject } from '../core/serializable';
@@ -18,13 +19,13 @@ import { isFileType, isJsonType } from '../net/response';
 type PayloadSource = 'fetch' | 'sse';
 
 /**
- * Routes a fetch response or stream message: HTML to `rz-place` / `Rouse-Place`, JSON
- * to `rz-deposit` / `Rouse-Deposit` as a merge patch. Files, and strings from a JSON
- * response, go nowhere.
+ * Routes a fetch response or stream message. HTML goes where `rz-place` or `Rouse-Place`
+ * says. JSON is merge-patched into the stores in `rz-deposit` or `Rouse-Deposit`. Files,
+ * and strings from a JSON response, go nowhere.
  *
- * Without a `triggerEl`, or on an error response, a payload routes only when the server
- * names a destination. Otherwise `rz-place`'s host default would replace the whole app,
- * and `rz-place` / `rz-deposit` describe success output only.
+ * In two cases, a payload routes only when the server names a destination:
+ * - no `triggerEl`: `rz-place`'s default would replace the whole app
+ * - error response: `rz-place` and `rz-deposit` describe success output only
  */
 export function routePayload(
   app: RouseApp,
@@ -37,9 +38,8 @@ export function routePayload(
   // Without a destination the server names, only a successful payload from a trigger routes
   const routesByDefault = !error && !!triggerEl;
 
-  // A server removing an element usually sends no body, which leaves nothing to
-  // classify. `Rouse-Place` names the placement by itself, so an empty body that
-  // carries it routes as HTML.
+  // A response that removes an element usually has no body to classify. `Rouse-Place` is
+  // enough on its own, so route it as HTML.
   const kind = data == null && placeOverride ? 'html' : payloadKind(payload);
 
   if (kind === null) {
@@ -124,8 +124,7 @@ function placeHtml(
 ) {
   const { data, placeOverride } = payload;
 
-  // An empty fetch response arrives as `null`. It places only under `Rouse-Place`,
-  // where the header itself is the instruction, so a plain 204 leaves the page alone.
+  // `null` here is an empty response that carried `Rouse-Place`
   const content = data == null ? '' : (data as string);
 
   for (const { targets, position } of readPlace(host, app.root, placeOverride)) {
@@ -164,9 +163,8 @@ function depositJson(
 }
 
 /**
- * Resolves `rz-deposit` into whole-store names. `overrideValue` (a `Rouse-Deposit`
- * header) wins over the attribute. Without either, a payload deposits nothing, even
- * from a store script.
+ * Returns the stores to deposit into. `overrideValue`, from a `Rouse-Deposit` header, wins
+ * over `rz-deposit`. Without either, nothing is deposited, even when `el` is a store script.
  */
 function readDeposit(el: Element, overrideValue?: string | null): string[] {
   const value = overrideValue || getDirectiveValue(el, 'deposit');
