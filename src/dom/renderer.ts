@@ -19,7 +19,7 @@ import { directiveSelector } from '../core/elements';
 import { getNestedVal } from '../core/path';
 import { isPlainObject } from '../core/serializable';
 import { effect } from '../reactivity/effect';
-import { reactive, untracked } from '../reactivity/reactive';
+import { toReactive, untracked } from '../reactivity/reactive';
 import type { RenderContext, RenderFrame, Scope, VoidFn } from '../types';
 import {
   bindDirectives,
@@ -235,7 +235,7 @@ export function renderTemplate(
     // doesn't reject this walk.
     const collected = elementRoots.flatMap((root) => [...boundElements(root)]);
 
-    const itemSig: ItemSignal = signal(reactive(item as object));
+    const itemSig: ItemSignal = signal(toReactive(item as object));
     const indexSig: IndexSignal = signal(index);
     const frame: RenderFrame = {
       get item() {
@@ -356,7 +356,7 @@ export function renderTemplate(
         // bound directives re-read without a rebuild.
         if (rec.item !== item) {
           rec.item = item;
-          rec.itemSig(reactive(item as object));
+          rec.itemSig(toReactive(item as object));
         }
         if (rec.indexSig() !== index) {
           rec.indexSig(index);

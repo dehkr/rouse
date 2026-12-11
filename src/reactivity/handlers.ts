@@ -1,6 +1,6 @@
 import { computed, signal, trigger } from 'alien-signals';
 import { methodIntercepts } from './arrays';
-import { batch, getRaw, proxiable, reactive, untracked } from './reactive';
+import { batch, getRaw, proxiable, toReactive, untracked } from './reactive';
 import { propagateTracker, reportEdit } from './tracking';
 
 export const ITERATION_KEY = Symbol(__DEV__ ? 'rz.iteration' : '');
@@ -24,7 +24,7 @@ export const handlers: ProxyHandler<object> = {
     const desc = Object.getOwnPropertyDescriptor(target, key);
     if (desc?.get) {
       const comp = getComputed(target, key, desc.get, receiver)();
-      return reactive(comp);
+      return toReactive(comp);
     }
 
     // Array indices are positions, not identities, and mutators bypass per-index
@@ -39,7 +39,7 @@ export const handlers: ProxyHandler<object> = {
 
     if (proxiable(value)) {
       propagateTracker(target, key, value, desc);
-      return reactive(value);
+      return toReactive(value);
     }
     return value;
   },

@@ -1,7 +1,7 @@
 import { trigger } from 'alien-signals';
 import type { AnyFn } from '../types';
 import { getSignal, ITERATION_KEY } from './handlers';
-import { batch, getRaw, reactive } from './reactive';
+import { batch, getRaw, toReactive } from './reactive';
 import { reportArrayEdit } from './tracking';
 
 /** Array-method overrides keyed by name/symbol. */
@@ -33,7 +33,7 @@ function runOnRaw(proxy: any[], method: string, args: any[], wrapResult = false)
     }
 
     if (method === 'toSorted') {
-      return (a: any, b: any) => arg(reactive(a), reactive(b));
+      return (a: any, b: any) => arg(toReactive(a), toReactive(b));
     }
 
     if (isReduce) {
@@ -43,19 +43,20 @@ function runOnRaw(proxy: any[], method: string, args: any[], wrapResult = false)
       return (acc: any, item: any, index: number) => {
         if (accIsItem) {
           accIsItem = false;
-          acc = reactive(acc);
+          acc = toReactive(acc);
         }
-        return arg.call(thisArg, acc, reactive(item), index, proxy);
+        return arg.call(thisArg, acc, toReactive(item), index, proxy);
       };
     }
 
-    return (item: any, index: number) => arg.call(thisArg, reactive(item), index, proxy);
+    return (item: any, index: number) =>
+      arg.call(thisArg, toReactive(item), index, proxy);
   });
 
   const result = raw[method](...wrappedArgs);
 
   if (wrapResult && Array.isArray(result)) {
-    return result.map((item) => reactive(item));
+    return result.map((item) => toReactive(item));
   }
 
   return result;
@@ -118,7 +119,7 @@ for (const key of ITERATORS) {
     const raw = trackedRaw(this);
     const iterator = raw[key]();
     for (const val of iterator) {
-      yield reactive(val);
+      yield toReactive(val);
     }
   };
 }
@@ -139,7 +140,7 @@ const CONSUMERS = [
 for (const key of CONSUMERS) {
   methodIntercepts[key] = function (this: any[], ...args: any[]) {
     const result = runOnRaw(this, key, args);
-    return reactive(result);
+    return toReactive(result);
   };
 }
 

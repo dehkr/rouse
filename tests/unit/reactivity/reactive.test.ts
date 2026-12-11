@@ -557,3 +557,29 @@ describe('untracked', () => {
     expect(untracked(() => 42)).toBe(42);
   });
 });
+
+describe('values it cannot proxy', () => {
+  class Tile {
+    letter = 'a';
+  }
+
+  it('stays quiet when state holds one, read directly or through array methods', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const state = reactive({
+      tile: new Tile(),
+      list: [new Tile()],
+      get first() {
+        return this.list[0];
+      },
+    });
+    void state.tile;
+    void state.first;
+    void state.list[0];
+    state.list.forEach(() => {});
+    state.list.find(() => true);
+    state.list.map((item) => item);
+    void [...state.list];
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});

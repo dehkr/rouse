@@ -84,6 +84,11 @@ export function selection<Key = unknown>(options: SelectionOptions = {}): Select
   const selected = signal<readonly Key[]>([]);
 
   const keyOf = ({ el, render }: HandlerCtx<Element>): Key | undefined => {
+    if (__DEV__ && !render) {
+      warn(
+        `selection(): expected the handler context. Pass your handler's argument through, as in 'days.toggle(ctx)'.`,
+      );
+    }
     const key = (path ? getNestedVal(render.item, path) : render.index) as Key;
     if (key == null) {
       if (__DEV__) {
