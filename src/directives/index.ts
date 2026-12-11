@@ -1,8 +1,10 @@
 /*
- * Core's scanned directives, in the order they bind and mount. A directive gets its own
- * `rz-<slug>.ts` when it has logic beyond one helper call. Otherwise it goes in a shared
- * module named for what its directives do, such as `writers.ts`. Keep
- * `as const satisfies …Directive` on a directive literal, or the slug widens to `string`.
+ * Core's bound and standalone directives, in the order they bind and mount. The two
+ * structural ones aren't listed: `rz-store` is in `rz-store.ts` here, and `rz-scope` in
+ * `dom/scope.ts`. A directive gets its own `rz-<slug>.ts` when it has logic beyond one
+ * helper call. Otherwise it goes in a shared module named for what its directives do,
+ * such as `writers.ts`. Keep `as const satisfies …Directive` on a directive literal, or
+ * the slug widens to `string`.
  *
  * To add a directive, put its slug in the right group of `DIRECTIVE_SLUGS`, then follow
  * that group's step:

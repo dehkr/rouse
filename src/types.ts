@@ -454,8 +454,10 @@ export interface BoundDirective {
   singleValue?: boolean;
   /**
    * Attach the binding for one pre-split `[key: value]` segment: `key` is the
-   * trigger/token, `value` the subject. `scope` is the owning `Scope`, or `EMPTY_SCOPE`
-   * when globally mounted. Returns the binding's cleanups, empty if nothing was bound.
+   * trigger/token, `value` the subject. A bare segment, such as `rz-text="name"`,
+   * arrives as `key` with an empty `value`. `scope` is the owning `Scope`, or
+   * `EMPTY_SCOPE` when globally mounted. Returns the binding's cleanups, empty if
+   * nothing was bound.
    */
   bind: (
     el: Element,
