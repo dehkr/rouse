@@ -287,11 +287,6 @@ export class RouseApp {
    * An element is wired when it's scanned. One scanned before its name is registered
    * is skipped with a warning and not picked up later.
    *
-   * @param name - Unique name, referenced by `rz-scope`.
-   * @param setup - The setup function.
-   * @returns The app instance for chaining.
-   * @throws If `setup` is not a function.
-   *
    * @example
    * app.scope('counter', ({ host, app }) => { ... });
    */
