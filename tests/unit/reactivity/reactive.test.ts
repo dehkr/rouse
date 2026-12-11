@@ -475,6 +475,24 @@ describe('trackDirty', () => {
     expect(dirty.mock.calls).toEqual([['picked']]);
   });
 
+  it('reports the root key for an item added to an array while it was out of the store', () => {
+    const state = reactive({ a: [{ n: 0 }, { n: 1 }], b: [] as Array<{ n: number }> });
+    const dirty = vi.fn();
+    trackDirty(state, dirty);
+    const items = state.a;
+    // Two checks cache the array's items
+    items[0]!.n++;
+    items[1]!.n++;
+    state.a = [];
+    // Drops the array's link to the root, so the array is untracked
+    items[0]!.n++;
+    items.push({ n: 2 });
+    state.b = items;
+    dirty.mockClear();
+    items[2]!.n++;
+    expect(dirty.mock.calls).toEqual([['b']]);
+  });
+
   it('reports nothing for an edit inside an object removed from the store', () => {
     const state = reactive<{ saved: { name: string } | null }>({ saved: { name: 'a' } });
     const dirty = vi.fn();

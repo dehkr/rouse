@@ -13,6 +13,9 @@
  *   without the get trap.
  * - **Array links have no key:** mutators move items between indices without the set
  *   trap, so a link to an array checks that the array still contains the item.
+ * - **Array membership is cached:** the first check after an array changes scans it,
+ *   and the second caches its items, so editing every item costs one pass. Every write
+ *   drops the cache, even on an untracked array, since the array can rejoin a store.
  * - **Enumerable keys only:** `clone` leaves non-enumerable keys out of the sync
  *   baseline, so an edit under one would read dirty forever.
  */
@@ -23,9 +26,10 @@ type Report = (rootKey: string) => void;
 
 /** Edit callbacks keyed by store root. */
 const reporters = new WeakMap<object, Report>();
-
 /** Parents of each linked object, with the keys it sits under (none for an array). */
 const parents = new WeakMap<object, Map<object, Set<string | symbol>>>();
+/** Raw items of each checked array. `null` marks one scan since the array last changed. */
+const contents = new WeakMap<object, Set<unknown> | null>();
 
 /** Registers `callback` to receive the root key of each edit inside `target`. */
 export function trackDirty<T extends object>(target: T, callback: Report) {
@@ -51,6 +55,7 @@ export function reportEdit(
   value?: unknown,
   desc?: PropertyDescriptor,
 ) {
+  contents.delete(target);
   if (isTracked(target)) {
     report(target, key);
     if (proxiable(value) && desc?.enumerable !== false) {
@@ -61,6 +66,7 @@ export function reportEdit(
 
 /** Reports an array mutator call and links inserted objects, which bypass the `set` trap. */
 export function reportArrayEdit(raw: unknown[], args: unknown[]) {
+  contents.delete(raw);
   if (isTracked(raw)) {
     report(raw);
     for (const arg of args) {
@@ -133,7 +139,7 @@ function collectRoots(
 
   for (const [parent, keys] of links) {
     if (Array.isArray(parent)) {
-      if (parent.some((item) => getRaw(item) === raw)) {
+      if (holds(parent, raw)) {
         collectRoots(parent, undefined, found, seen);
       } else {
         links.delete(parent);
@@ -154,4 +160,17 @@ function collectRoots(
   if (!links.size) {
     parents.delete(raw);
   }
+}
+
+/** Checks whether `array` holds `raw`. */
+function holds(array: unknown[], raw: object): boolean {
+  let items = contents.get(array);
+  if (items === undefined) {
+    contents.set(array, null);
+    return array.some((item) => getRaw(item) === raw);
+  }
+  if (items === null) {
+    contents.set(array, (items = new Set(array.map(getRaw))));
+  }
+  return items.has(raw);
 }
