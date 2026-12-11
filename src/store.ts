@@ -509,9 +509,9 @@ export class StoreManager {
     this.#pendingFlush.delete(entry);
     this.#stores.delete(entry.name);
 
-    // Known limits: an object moved from this store into another keeps this store's
-    // tracker, an `edit` trigger bound now never fires for a new store of this name, and
-    // removing from the store's own `:before` listener still applies that response.
+    // Known limits: an `edit` trigger bound before removal never fires for a new store
+    // of this name, and removing from the store's own `:before` listener still applies
+    // that response.
   }
 
   /**
