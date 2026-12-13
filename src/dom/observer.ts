@@ -1,12 +1,12 @@
 /*
  * Mount order is behavior: stores -> global bound directives -> scopes -> scope scan ->
- * standalone directives. Stores come first so `@store` references resolve for the rest.
+ * network directives. Stores come first so `@store` references resolve for the rest.
  * Whatever can fire events or read values comes after the bindings that hear or fill
  * them: scope setup and `connect()` run during the mount of markup added after
  * `rz:app:ready`, as do `ready` triggers. A store that a scope's setup creates is too
  * late for bindings outside the scope, on page load as much as after it.
  *
- * Standalone directives mount one pass per directive, since mount order decides request
+ * Network directives mount one pass per directive, since mount order decides request
  * order, and tear down element by element through one selector. The mount record holds
  * cleanups, never directive objects: a removed node no longer resolves to an app.
  *
@@ -58,31 +58,31 @@ import {
   scanScopeNode,
   teardownScopeNode,
 } from './scope';
-import type { DirectiveSlug, StandaloneDirective, VoidFn } from '../types';
+import type { DirectiveSlug, NetworkDirective, VoidFn } from '../types';
 
-/** Each element's mounted standalone directives and their cleanups, by slug. */
+/** Each element's mounted network directives and their cleanups, by slug. */
 const mounted = new WeakMap<Element, Map<DirectiveSlug, VoidFn[]>>();
 /** Store scripts already declared, so a moved script doesn't re-seed its store. */
 const declaredScripts = new WeakSet<Element>();
-/** Every standalone slug any app registered, and a selector matching any of them. */
-const standaloneSlugs = new Set<DirectiveSlug>();
+/** Every network slug any app registered, and a selector matching any of them. */
+const networkSlugs = new Set<DirectiveSlug>();
 
-let standaloneSelector = '';
+let networkSelector = '';
 
 /** Adds `slug` to the selector that finds elements to tear down. */
-export function addStandaloneSlug(slug: DirectiveSlug): void {
-  if (standaloneSlugs.has(slug)) {
+export function addNetworkSlug(slug: DirectiveSlug): void {
+  if (networkSlugs.has(slug)) {
     return;
   }
-  standaloneSlugs.add(slug);
-  standaloneSelector = [...standaloneSlugs].map((s) => directiveSelector(s)).join(', ');
+  networkSlugs.add(slug);
+  networkSelector = [...networkSlugs].map((s) => directiveSelector(s)).join(', ');
 }
 
 /**
  * Mounts `directive` on `el` unless it already is. Records the mount even when it
  * bound nothing, so a re-scan doesn't repeat its warnings.
  */
-function mountStandalone(el: Element, app: RouseApp, directive: StandaloneDirective) {
+function mountNetworkDirective(el: Element, app: RouseApp, directive: NetworkDirective) {
   const { slug } = directive;
   let record = mounted.get(el);
   if (record?.has(slug)) {
@@ -102,8 +102,8 @@ function mountStandalone(el: Element, app: RouseApp, directive: StandaloneDirect
   record.set(slug, cleanups);
 }
 
-/** Runs the cleanups of every standalone directive mounted on `el`, in mount order. */
-function teardownStandalone(el: Element) {
+/** Runs the cleanups of every network directive mounted on `el`, in mount order. */
+function teardownNetworkDirectives(el: Element) {
   const record = mounted.get(el);
   if (!record) {
     return;
@@ -196,15 +196,15 @@ export function mountSubtree(root: Element, app: RouseApp) {
     scanScopeNode(ownerScope, root);
   }
 
-  for (const directive of app._standaloneDirectives.values()) {
+  for (const directive of app._networkDirectives.values()) {
     forEachOwned(root, directiveSelector(directive.slug), app, (el) =>
-      mountStandalone(el, app, directive),
+      mountNetworkDirective(el, app, directive),
     );
   }
 }
 
 /**
- * Tears down the stores, scopes, and standalone directives in `root`'s subtree, root
+ * Tears down the stores, scopes, and network directives in `root`'s subtree, root
  * included. With `app`, only those it owns. The removal path omits `app`, since a removed
  * node no longer resolves to one. Bound directives are left to the caller, which knows who
  * owns them.
@@ -215,8 +215,8 @@ export function unmountSubtree(root: Element, app?: RouseApp) {
 
   forEachOwned<HTMLElement>(root, SCOPE_SELECTOR, app, destroyInstance);
 
-  if (standaloneSelector) {
-    forEachOwned(root, standaloneSelector, app, teardownStandalone);
+  if (networkSelector) {
+    forEachOwned(root, networkSelector, app, teardownNetworkDirectives);
   }
 }
 

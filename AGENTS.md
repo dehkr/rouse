@@ -51,7 +51,7 @@ Directives are authored as `data-rz-<slug>` and named `rz-<slug>` everywhere els
 - **`src/core/`** — the bottom layer, with no runtime imports from the layers above (lint-enforced). Element helpers and directive attribute access (`elements.ts`), parsers (`parser.ts`), diagnostics, constants, timing. State addressing is split by dependency weight: `path.ts` (dot paths) → `state.ts` (`clone`, `patchState`; a leaf) → `resolve.ts` (`@store` / `~item` / scope resolution).
 - **`src/dom/`** — scope lifecycle (`scope.ts`), binding, ownership, and the app-root registry (`binder.ts`, `getApp`), scan passes (`observer.ts`), trigger sources, `app.on`, and `rz-wake` gates (`events.ts`), key modifiers (`modifiers.ts`), rendering (`renderer.ts`), payload routing, placement.
 - **`src/net/`** — `request()` and interceptors (`request.ts`), `rz-request` and `rz-headers` reading (`config.ts`), the fetch engine (`fetch-engine.ts`), the request lifecycle (`lifecycle.ts`), `rz-send` payload collection (`send.ts`), payloads.
-- **`src/directives/`** — core's bound and standalone directives: `BOUND_DIRECTIVES` and `STANDALONE_DIRECTIVES` in `index.ts`, a file per directive with logic of its own, and the one-value writers in `writers.ts`. Layout rules in the header of `index.ts`.
+- **`src/directives/`** — core's bound and network directives: `BOUND_DIRECTIVES` and `NETWORK_DIRECTIVES` in `index.ts`, a file per directive with logic of its own, and the one-value writers in `writers.ts`. Layout rules in the header of `index.ts`.
 - **`src/reactivity/`** — thin wrappers around alien-signals.
 - **`src/plugins/`** — one directory per plugin (`sync/`, `sse/`), each its own build entry. A plugin imports only the stateless core helpers the lint allow-list names (`vite.config.ts`) and reaches everything else through `CoreApi`; a stateful module bundled into a plugin would run twice. Contract in the header of `src/plugin-api.ts`.
 - **`src/types.ts`** — shared interfaces.
@@ -59,7 +59,7 @@ Directives are authored as `data-rz-<slug>` and named `rz-<slug>` everywhere els
 Four directive groups, each with one registration mechanism:
 
 - **Bound** (`BoundDirective`, `{ slug, bind }`): binds scope state per segment, in a scope or globally. Listed in `BOUND_DIRECTIVES`.
-- **Standalone** (`StandaloneDirective`, `{ slug, mount }`): acts on `[trigger]: [subject]` pairs whether or not a scope is awake. Listed in `STANDALONE_DIRECTIVES`, or added by a plugin through `app._addStandaloneDirective`. Core parses the pairs and keeps the mount record.
+- **Network** (`NetworkDirective`, `{ slug, mount }`): sends a request on its `[trigger]: [subject]` pairs whether or not a scope is awake. Listed in `NETWORK_DIRECTIVES`, or added by a plugin through `app._addNetworkDirective`. Core parses the pairs and keeps the mount record.
 - **Structural** (`rz-store`, `rz-scope`): fixed steps in `dom/observer.ts`, since every other directive resolves against them.
 - **Config**: a `read<Slug>` function in the module that reads it, with no registration. `DIRECTIVE_SLUGS` (`core/constants.ts`) is grouped by kind and says where each group lives.
 

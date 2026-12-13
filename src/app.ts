@@ -12,7 +12,7 @@
  * that scan fires, such as `data-rz-fetch="ready"`.
  */
 
-import { BOUND_DIRECTIVES, STANDALONE_DIRECTIVES } from './directives';
+import { BOUND_DIRECTIVES, NETWORK_DIRECTIVES } from './directives';
 import {
   appAt,
   attachApp,
@@ -22,7 +22,7 @@ import {
 } from './dom/binder';
 import { on, type TriggerSource, triggerSources } from './dom/events';
 import {
-  addStandaloneSlug,
+  addNetworkSlug,
   flushMutations,
   mountSubtree,
   observeApp,
@@ -45,7 +45,7 @@ import type {
   ResponseInterceptor,
   RouseFetch,
   ScopeSetup,
-  StandaloneDirective,
+  NetworkDirective,
   TriggerDef,
   VoidFn,
 } from './types';
@@ -160,12 +160,12 @@ export class RouseApp {
   public on: BoundOn;
 
   /**
-   * Standalone directives mounted by this app, keyed by slug in mount order. Core
+   * Network directives mounted by this app, keyed by slug in mount order. Core
    * registers its own at creation; plugins add theirs at install.
    *
    * @internal
    */
-  public _standaloneDirectives = new Map<DirectiveSlug, StandaloneDirective>();
+  public _networkDirectives = new Map<DirectiveSlug, NetworkDirective>();
 
   /**
    * Trigger sources recognized by this app, keyed by name. Core registers its own at
@@ -237,7 +237,7 @@ export class RouseApp {
 
     this.stores = new StoreManager(this);
     this._registry = new ScopeRegistry();
-    STANDALONE_DIRECTIVES.forEach((directive) => this._addStandaloneDirective(directive));
+    NETWORK_DIRECTIVES.forEach((directive) => this._addNetworkDirective(directive));
     this.isReady = false;
 
     // Release any enclosing app's bindings before marking root, while `getApp` still
@@ -449,13 +449,13 @@ export class RouseApp {
   }
 
   /**
-   * Registers a standalone directive on this app and adds its slug to the teardown selector.
+   * Registers a network directive on this app and adds its slug to the teardown selector.
    *
    * @internal
    */
-  _addStandaloneDirective(directive: StandaloneDirective): void {
-    this._standaloneDirectives.set(directive.slug, directive);
-    addStandaloneSlug(directive.slug);
+  _addNetworkDirective(directive: NetworkDirective): void {
+    this._networkDirectives.set(directive.slug, directive);
+    addNetworkSlug(directive.slug);
   }
 
   /**

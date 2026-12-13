@@ -294,7 +294,7 @@ describe('re-scanned elements', () => {
     wrapper.innerHTML = html;
   }
 
-  it('mount a standalone directive that bound nothing once, warning once', async () => {
+  it('mount a network directive that bound nothing once, warning once', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { root } = await mount('');
 

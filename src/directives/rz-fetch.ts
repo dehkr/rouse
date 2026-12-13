@@ -3,7 +3,7 @@ import { warn } from '../core/diagnostics';
 import { parseFetchSubject } from '../core/parser';
 import { dispatchTrigger } from '../dom/events';
 import { runFetch } from '../net/fetch-engine';
-import type { StandaloneDirective, TriggerSubjectPair, VoidFn } from '../types';
+import type { NetworkDirective, TriggerSubjectPair, VoidFn } from '../types';
 
 /** Returns an anchor's `href` or a form's `action`, and `''` for any other element. */
 function nativeUrl(el: Element): string {
@@ -77,4 +77,4 @@ function bindFetchPairs(
 export const rzFetch = {
   slug: 'fetch',
   mount: bindFetchPairs,
-} satisfies StandaloneDirective;
+} satisfies NetworkDirective;

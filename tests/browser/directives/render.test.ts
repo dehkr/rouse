@@ -112,7 +112,7 @@ describe('rz-render', () => {
     expect($('span').textContent).toBe('b');
   });
 
-  it('keeps nested scopes and standalone directives in a keyed instance across a reorder', async () => {
+  it('keeps nested scopes and network directives in a keyed instance across a reorder', async () => {
     const requested = vi.fn();
     worker.use(
       http.get('/api/row', () => {

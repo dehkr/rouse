@@ -469,7 +469,7 @@ export interface BoundDirective {
 }
 
 /** Owned by the app, mounted once per element from its `[trigger]: [subject]` pairs. */
-export interface StandaloneDirective {
+export interface NetworkDirective {
   /** The `rz-*` attribute name (prefix omitted) this directive handles. */
   slug: DirectiveSlug;
   /**

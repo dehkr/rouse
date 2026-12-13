@@ -106,7 +106,7 @@ export const sync: RousePlugin = {
       (stores as Record<SyncMethod, unknown>)[method] = storeSync[method].bind(storeSync);
     });
 
-    app._addStandaloneDirective(rzPush);
-    app._addStandaloneDirective(rzPull);
+    app._addNetworkDirective(rzPush);
+    app._addNetworkDirective(rzPull);
   },
 };

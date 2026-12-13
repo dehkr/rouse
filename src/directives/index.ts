@@ -1,5 +1,5 @@
 /*
- * Core's bound and standalone directives, in the order they bind and mount. A directive
+ * Core's bound and network directives, in the order they bind and mount. A directive
  * gets its own `rz-<slug>.ts` when it has logic beyond one helper call. Otherwise it goes
  * in a shared module named for what its directives do, such as `writers.ts`.
  *
@@ -7,19 +7,19 @@
  * that group's step:
  *
  * - Bound, when it binds scope state per segment: an entry in `BOUND_DIRECTIVES`.
- * - Standalone, when it acts on triggers whether or not a scope is awake: an entry in
- *   `STANDALONE_DIRECTIVES`, or `app._addStandaloneDirective` in a plugin's `install`.
+ * - Network, when its triggers send a request whether or not a scope is awake: an entry
+ *   in `NETWORK_DIRECTIVES`, or `app._addNetworkDirective` in a plugin's `install`.
  *   A plugin-owned slug also goes in `PLUGIN_DIRECTIVES` (`core/plugins.ts`).
  * - Config, when it only configures other behavior: a `read<Slug>` function in the module
  *   that reads it, with no registration.
  * - Structural, like `rz-store` and `rz-scope`: new ones aren't expected. One would need
  *   its own fixed step in `dom/observer.ts`.
  *
- * Plugins can add only standalone directives. The binder's removal walk runs on detached
+ * Plugins can add only network directives. The binder's removal walk runs on detached
  * nodes with no app, so the bound selector can't vary per app.
  */
 
-import type { BoundDirective, StandaloneDirective } from '../types';
+import type { BoundDirective, NetworkDirective } from '../types';
 import { rzFetch } from './rz-fetch';
 import { rzModel } from './rz-model';
 import { rzOn } from './rz-on';
@@ -42,5 +42,5 @@ export const BOUND_DIRECTIVES: readonly BoundDirective[] = [
   rzText,
 ];
 
-/** Core's standalone directives, added to each app at creation, in mount order. */
-export const STANDALONE_DIRECTIVES: readonly StandaloneDirective[] = [rzFetch];
+/** Core's network directives, added to each app at creation, in mount order. */
+export const NETWORK_DIRECTIVES: readonly NetworkDirective[] = [rzFetch];
