@@ -138,7 +138,11 @@ export class StoreManager {
   _namespaces = new Map<string, (storeName: string) => unknown>();
 
   /**
-   * Store lifecycle hooks, set by a plugin at install.
+   * Store lifecycle hooks set by plugins during installation.
+   *
+   * Currently assigned as a single object by the sync plugin. If additional plugins
+   * need to observe store lifecycles, convert each hook into a subscriber list invoked
+   * sequentially by `StoreManager`, so one installation can't silently overwrite another.
    *
    * @internal
    */
