@@ -15,7 +15,7 @@ export const DIRECTIVE_SLUGS = [
   'pull',
   'push',
   'sse',
-  // Structural: `directives/rz-store.ts` and `dom/scope.ts`
+  // Structural: `store.ts` and `dom/scope.ts`
   'scope',
   'store',
   // Config: the `read<Slug>` function, in the module that reads it

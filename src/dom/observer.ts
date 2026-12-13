@@ -35,12 +35,12 @@ import {
   hasDirective,
   queryTargets,
   SCOPE_SELECTOR,
+  STORE_SELECTOR,
   unknownDirectiveNames,
 } from '../core/elements';
 import { warn } from '../core/diagnostics';
 import { parseTriggerSubjectPairs } from '../core/parser';
 import { hasPlugin, needsPlugin, PLUGIN_DIRECTIVES } from '../core/plugins';
-import { rzStore } from '../directives/rz-store';
 import { APP_ROOT_SELECTOR } from '../core/constants';
 import {
   closestScope,
@@ -62,9 +62,11 @@ import type { DirectiveSlug, StandaloneDirective, VoidFn } from '../types';
 
 /** Each element's mounted standalone directives and their cleanups, by slug. */
 const mounted = new WeakMap<Element, Map<DirectiveSlug, VoidFn[]>>();
-
+/** Store scripts already declared, so a moved script doesn't re-seed its store. */
+const declaredScripts = new WeakSet<Element>();
 /** Every standalone slug any app registered, and a selector matching any of them. */
 const standaloneSlugs = new Set<DirectiveSlug>();
+
 let standaloneSelector = '';
 
 /** Adds `slug` to the selector that finds elements to tear down. */
@@ -168,9 +170,12 @@ export function mountSubtree(root: Element, app: RouseApp) {
     warnUnknownDirectives(root, app);
   }
 
-  forEachOwned<HTMLScriptElement>(root, rzStore.selector, app, (el) =>
-    rzStore.initialize(el, app),
-  );
+  forEachOwned(root, STORE_SELECTOR, app, (el) => {
+    if (!declaredScripts.has(el)) {
+      declaredScripts.add(el);
+      app.stores._declare(el);
+    }
+  });
 
   const ownerScope = closestScope(root, app);
 
@@ -205,9 +210,8 @@ export function mountSubtree(root: Element, app: RouseApp) {
  * owns them.
  */
 export function unmountSubtree(root: Element, app?: RouseApp) {
-  forEachOwned<HTMLScriptElement>(root, rzStore.selector, app, (el) =>
-    rzStore.teardown(el),
-  );
+  // Removing a script leaves its store registered. Only `stores.remove()` removes a store.
+  forEachOwned(root, STORE_SELECTOR, app, (el) => declaredScripts.delete(el));
 
   forEachOwned<HTMLElement>(root, SCOPE_SELECTOR, app, destroyInstance);
 

@@ -1,7 +1,8 @@
 /*
- * Core stores: the registry, `update()`, `deposit()`, `persist`, and the edit tracking
- * behind the `edit` trigger. Sync (baselines, dirty status, push and pull) belongs to the
- * sync plugin, reached only through `_hooks`. Don't read or write sync state here.
+ * Core stores: the registry, `update()`, `deposit()`, `persist`, the edit tracking behind
+ * the `edit` trigger, and `rz-store`. Sync (baselines, dirty status, push and pull)
+ * belongs to the sync plugin, reached only through `_hooks`. Don't read or write sync
+ * state here.
  *
  * Every framework write goes through `#frameworkWrite`, which keeps it out of `edit` and
  * calls exactly one hook: `reseeded`, `deposited`, or `patched`. A second hook for the
@@ -19,8 +20,9 @@ import { batch, reactive, untracked } from './reactivity/reactive';
 import { trackDirty } from './reactivity/tracking';
 import type { LifecycleEventMap, RouseResponse, StorePatchEvent, VoidFn } from './types';
 import type { RouseApp } from './app';
-import { fail, warn } from './core/diagnostics';
-import { hasDirective } from './core/elements';
+import { err, fail, warn } from './core/diagnostics';
+import { getDirectiveValue, hasDirective } from './core/elements';
+import { parseStoreValue } from './core/parser';
 import { needsPlugin } from './core/plugins';
 import { dispatchFrom } from './core/dispatch';
 import { isPlainObject } from './core/serializable';
@@ -357,12 +359,34 @@ export class StoreManager {
    *
    * @internal
    */
-  _declare(
-    el: Element,
-    storeName: string,
-    state: object | undefined,
-    declared: DeclaredSync,
-  ) {
+  _declare(el: Element) {
+    const parsed = parseStoreValue(getDirectiveValue(el, 'store'));
+    if (!parsed) {
+      if (__DEV__) {
+        warn(`rz-store: value is missing or empty.`, el);
+      }
+      return;
+    }
+
+    const { name: storeName, url } = parsed;
+    const declared: DeclaredSync = url ? { url } : {};
+    const textContent = el.textContent?.trim();
+
+    // Errors log in production since a rejected store leaves its bindings empty with no explanation
+    let state: object | undefined;
+    if (textContent) {
+      try {
+        state = JSON.parse(textContent);
+      } catch (error) {
+        err(`rz-store: invalid JSON in store '${storeName}'.`, el, error);
+        return;
+      }
+      if (!isPlainObject(state)) {
+        err(`rz-store: store '${storeName}' must be a JSON object.`, el);
+        return;
+      }
+    }
+
     const entry = this.#stores.get(storeName);
     if (!entry) {
       this._create(storeName, state ?? {}, declared, el);

@@ -10,6 +10,8 @@ export function directiveSelector(slug: DirectiveSlug, tag = ''): string {
 
 /** Matches a scope element. */
 export const SCOPE_SELECTOR = directiveSelector('scope');
+/** Matches a `<script>` that declares a store. */
+export const STORE_SELECTOR = directiveSelector('store', 'script');
 
 /** Returns the directive attribute value on `el`, or `null` if absent. */
 export function getDirectiveValue(el: Element, slug: DirectiveSlug): string | null {
@@ -23,8 +25,8 @@ export function hasDirective(el: Element, slug: DirectiveSlug): boolean {
 
 /** Checks whether `el` is disabled, by its own attributes or a disabled `<fieldset>`. */
 export function isDisabled(el: Element): boolean {
-  // `:disabled` covers controls inside a disabled `<fieldset>`. The attribute check covers
-  // elements that HTML can't disable.
+  // `:disabled` covers controls inside a disabled `<fieldset>`. The attribute check
+  // covers elements that HTML can't disable.
   return (
     el.matches(':disabled') ||
     el.hasAttribute('disabled') ||

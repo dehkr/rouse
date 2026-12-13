@@ -46,12 +46,12 @@ Directives are authored as `data-rz-<slug>` and named `rz-<slug>` everywhere els
 
 **A module's contract is in a header comment at the top of the file that owns it. Read it before changing the file** — it holds the rules that fail silently and the decisions not to reverse.
 
-- **`src/app.ts`** (`RouseApp`) and **`src/store.ts`** (stores, and the hooks sync attaches to) — compose the layers below.
+- **`src/app.ts`** (`RouseApp`) and **`src/store.ts`** (stores, `rz-store`, and the hooks sync attaches to) — compose the layers below.
 - **`src/plugin-api.ts`** — the private contract with plugins: `CoreApi`, version check, install, and dev-build stubs. **`src/core/plugins.ts`** names what each plugin owns, for missing-plugin diagnostics.
 - **`src/core/`** — the bottom layer, with no runtime imports from the layers above (lint-enforced). Element helpers and directive attribute access (`elements.ts`), parsers (`parser.ts`), diagnostics, constants, timing. State addressing is split by dependency weight: `path.ts` (dot paths) → `state.ts` (`clone`, `patchState`; a leaf) → `resolve.ts` (`@store` / `~item` / scope resolution).
 - **`src/dom/`** — scope lifecycle (`scope.ts`), binding, ownership, and the app-root registry (`binder.ts`, `getApp`), scan passes (`observer.ts`), trigger sources, `app.on`, and `rz-wake` gates (`events.ts`), key modifiers (`modifiers.ts`), rendering (`renderer.ts`), payload routing, placement.
 - **`src/net/`** — `request()` and interceptors (`request.ts`), `rz-request` and `rz-headers` reading (`config.ts`), the fetch engine (`fetch-engine.ts`), the request lifecycle (`lifecycle.ts`), `rz-send` payload collection (`send.ts`), payloads.
-- **`src/directives/`** — core's scanned directives: `BOUND_DIRECTIVES` and `STANDALONE_DIRECTIVES` in `index.ts`, a file per directive with logic of its own, and the one-value writers in `writers.ts`. Layout rules in the header of `index.ts`.
+- **`src/directives/`** — core's bound and standalone directives: `BOUND_DIRECTIVES` and `STANDALONE_DIRECTIVES` in `index.ts`, a file per directive with logic of its own, and the one-value writers in `writers.ts`. Layout rules in the header of `index.ts`.
 - **`src/reactivity/`** — thin wrappers around alien-signals.
 - **`src/plugins/`** — one directory per plugin (`sync/`, `sse/`), each its own build entry. A plugin imports only the stateless core helpers the lint allow-list names (`vite.config.ts`) and reaches everything else through `CoreApi`; a stateful module bundled into a plugin would run twice. Contract in the header of `src/plugin-api.ts`.
 - **`src/types.ts`** — shared interfaces.
