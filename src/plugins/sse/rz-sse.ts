@@ -83,4 +83,4 @@ function bindSsePairs(el: Element, app: RouseApp, pairs: TriggerSubjectPair[]): 
 export const rzSse = {
   slug: 'sse',
   mount: bindSsePairs,
-} as const satisfies StandaloneDirective;
+} satisfies StandaloneDirective;

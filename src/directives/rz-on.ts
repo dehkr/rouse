@@ -69,4 +69,4 @@ function bind(
 export const rzOn = {
   slug: 'on',
   bind,
-} as const satisfies BoundDirective;
+} satisfies BoundDirective;

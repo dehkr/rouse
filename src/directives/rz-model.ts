@@ -70,4 +70,4 @@ export const rzModel = {
   slug: 'model',
   singleValue: true,
   bind,
-} as const satisfies BoundDirective;
+} satisfies BoundDirective;

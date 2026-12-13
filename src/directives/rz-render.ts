@@ -45,7 +45,7 @@ export const rzRender = {
   slug: 'render',
   singleValue: true,
   bind,
-} as const satisfies BoundDirective;
+} satisfies BoundDirective;
 
 /** Reads the optional `rz-key` item path that gives each instance a stable identity. */
 function readKey(el: Element): string | null {

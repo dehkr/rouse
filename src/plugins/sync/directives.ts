@@ -10,12 +10,12 @@ type SyncOp = 'push' | 'pull';
 export const rzPush = {
   slug: 'push',
   mount: (el, app, pairs) => bindStorePairs('push', el, app, pairs),
-} as const satisfies StandaloneDirective;
+} satisfies StandaloneDirective;
 
 export const rzPull = {
   slug: 'pull',
   mount: (el, app, pairs) => bindStorePairs('pull', el, app, pairs),
-} as const satisfies StandaloneDirective;
+} satisfies StandaloneDirective;
 
 /**
  * Binds each trigger to a push or pull of the store it names, and returns the cleanups.

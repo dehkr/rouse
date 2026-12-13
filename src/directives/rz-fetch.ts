@@ -77,4 +77,4 @@ function bindFetchPairs(
 export const rzFetch = {
   slug: 'fetch',
   mount: bindFetchPairs,
-} as const satisfies StandaloneDirective;
+} satisfies StandaloneDirective;
