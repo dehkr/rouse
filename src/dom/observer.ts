@@ -60,7 +60,7 @@ import {
 } from './scope';
 import type { DirectiveSlug, MountedDirective, VoidFn } from '../types';
 
-/** Each element's mounted mounted directives and their cleanups, by slug. */
+/** Each element's mounted directives and their cleanups, by slug. */
 const mounted = new WeakMap<Element, Map<DirectiveSlug, VoidFn[]>>();
 /** Store scripts already declared, so a moved script doesn't re-seed its store. */
 const declaredScripts = new WeakSet<Element>();
@@ -102,7 +102,7 @@ function mountDirective(el: Element, app: RouseApp, directive: MountedDirective)
   record.set(slug, cleanups);
 }
 
-/** Runs the cleanups of every mounted directive mounted on `el`, in mount order. */
+/** Runs the cleanups of every mounted directive on `el`, in mount order. */
 function teardownMounted(el: Element) {
   const record = mounted.get(el);
   if (!record) {
