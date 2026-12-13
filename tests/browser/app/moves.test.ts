@@ -109,10 +109,10 @@ describe('an element moved to another app', () => {
   it('binds a bound element in the destination scope, destination started first', () =>
     moveBoundElement('destination'));
 
-  it('mounts a network directive in the destination app, source started first', () =>
+  it('mounts a mounted directive in the destination app, source started first', () =>
     moveFetchTrigger('source'));
 
-  it('mounts a network directive in the destination app, destination started first', () =>
+  it('mounts a mounted directive in the destination app, destination started first', () =>
     moveFetchTrigger('destination'));
 
   it('creates the scope from the destination registry, source started first', () =>

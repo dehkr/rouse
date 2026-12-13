@@ -8,7 +8,7 @@
  * inside brackets is data. A trigger's argument stays raw on `TriggerDef.arg`, never
  * among the modifiers. Its source's `fromArg` resolves it when the trigger attaches.
  *
- * Triggers are explicit on the network directives and `rz-on`. A value without a colon is
+ * Triggers are explicit on the mounted directives and `rz-on`. A value without a colon is
  * triggers only, with no subject, default trigger, or argument inferred. Only `rz-model`
  * infers a trigger, since the element type decides when its value changes. Don't add a
  * shared default-trigger table.

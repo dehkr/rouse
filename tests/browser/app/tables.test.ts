@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { RouseApp } from '../../../src/app';
 import type { TriggerSource } from '../../../src/dom/events';
-import type { DirectiveSlug, NetworkDirective, VoidFn } from '../../../src/types';
+import type { DirectiveSlug, MountedDirective, VoidFn } from '../../../src/types';
 import { mount, nextFrame } from '../helpers/mount';
 
-/** A network directive on a slug core doesn't mount, with one cleanup per element. */
+/** A mounted directive on a slug core doesn't mount, with one cleanup per element. */
 function probeDirective(slug: DirectiveSlug = 'close') {
   const cleanup = vi.fn();
   const directive = {
     slug,
     mount: vi.fn((): VoidFn[] => [cleanup]),
-  } satisfies NetworkDirective;
+  } satisfies MountedDirective;
   return { directive, cleanup };
 }
 
@@ -24,17 +24,17 @@ async function twoApps(html: string, extend: (app: RouseApp) => void) {
 }
 
 describe('per-app tables', () => {
-  it('mounts a network directive only in the app that added it', async () => {
+  it('mounts a mounted directive only in the app that added it', async () => {
     const { directive } = probeDirective();
     const { first, second } = await twoApps(PROBE, (app) => {
-      app._addNetworkDirective(directive);
+      app._addMountedDirective(directive);
     });
 
     expect(directive.mount).toHaveBeenCalledTimes(1);
     expect(directive.mount).toHaveBeenCalledWith(first.$('div'), first.app, [
       { trigger: { event: 'click', options: {} }, subject: 'a' },
     ]);
-    expect(second.app._networkDirectives.has('close')).toBe(false);
+    expect(second.app._mountedDirectives.has('close')).toBe(false);
   });
 
   it('attaches a trigger source only in the app that added it', async () => {
@@ -64,7 +64,7 @@ describe('per-app tables', () => {
   it('tears down a removed element without resolving its app', async () => {
     const { directive, cleanup } = probeDirective();
     const { $ } = await mount(`<section>${PROBE}</section>`, {
-      setup: (app) => app._addNetworkDirective(directive),
+      setup: (app) => app._addMountedDirective(directive),
     });
 
     // The removed subtree is detached when the observer runs, so it can't find its app
@@ -77,7 +77,7 @@ describe('per-app tables', () => {
   it('tears down a directive the app added when the app is destroyed', async () => {
     const { directive, cleanup } = probeDirective();
     const { app } = await mount(PROBE, {
-      setup: (app) => app._addNetworkDirective(directive),
+      setup: (app) => app._addMountedDirective(directive),
     });
 
     app.destroy();
@@ -85,9 +85,9 @@ describe('per-app tables', () => {
     expect(cleanup).toHaveBeenCalledOnce();
   });
 
-  it('tears down every network directive on a removed element, in mount order', async () => {
+  it('tears down every mounted directive on a removed element, in mount order', async () => {
     const torn: string[] = [];
-    const directive = (slug: DirectiveSlug): NetworkDirective => ({
+    const directive = (slug: DirectiveSlug): MountedDirective => ({
       slug,
       mount: () => [() => torn.push(slug)],
     });
@@ -95,8 +95,8 @@ describe('per-app tables', () => {
       '<section><div data-rz-close="click: a" data-rz-key="click: b"></div></section>',
       {
         setup: (app) => {
-          app._addNetworkDirective(directive('close'));
-          app._addNetworkDirective(directive('key'));
+          app._addMountedDirective(directive('close'));
+          app._addMountedDirective(directive('key'));
         },
       },
     );

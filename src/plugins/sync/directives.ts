@@ -1,7 +1,7 @@
 import type { RouseApp } from '../../app';
 import { warn } from '../../core/diagnostics';
 import { hasDirective, isDisabled } from '../../core/elements';
-import type { NetworkDirective, TriggerSubjectPair, VoidFn } from '../../types';
+import type { MountedDirective, TriggerSubjectPair, VoidFn } from '../../types';
 import { core } from '../core';
 import { syncFor } from './manager';
 
@@ -10,12 +10,12 @@ type SyncOp = 'push' | 'pull';
 export const rzPush = {
   slug: 'push',
   mount: (el, app, pairs) => bindStorePairs('push', el, app, pairs),
-} satisfies NetworkDirective;
+} satisfies MountedDirective;
 
 export const rzPull = {
   slug: 'pull',
   mount: (el, app, pairs) => bindStorePairs('pull', el, app, pairs),
-} satisfies NetworkDirective;
+} satisfies MountedDirective;
 
 /**
  * Binds each trigger to a push or pull of the store it names, and returns the cleanups.

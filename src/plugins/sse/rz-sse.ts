@@ -3,7 +3,7 @@ import { warn } from '../../core/diagnostics';
 import { getDirectiveValue } from '../../core/elements';
 import type {
   SseCloseReason,
-  NetworkDirective,
+  MountedDirective,
   TriggerDef,
   TriggerSubjectPair,
   VoidFn,
@@ -83,4 +83,4 @@ function bindSsePairs(el: Element, app: RouseApp, pairs: TriggerSubjectPair[]): 
 export const rzSse = {
   slug: 'sse',
   mount: bindSsePairs,
-} satisfies NetworkDirective;
+} satisfies MountedDirective;

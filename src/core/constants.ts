@@ -10,7 +10,7 @@ export const DIRECTIVE_SLUGS = [
   'render',
   'style',
   'text',
-  // Network: `directives/`, or the owning plugin
+  // Mounted: `directives/`, or the owning plugin
   'fetch',
   'pull',
   'push',

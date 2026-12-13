@@ -442,7 +442,10 @@ export type TriggerEvent<S extends string> = S extends keyof LifecycleEventMap
  */
 export type EventCallback<E> = ((ev: E) => void) | { handleEvent(ev: E): void };
 
-/** Bound to its scope's state, once per `key: value` segment. */
+/**
+ * Binds state to an element, once per `key: value` segment. Paths resolve against the
+ * nearest render item or awake scope; outside both, only `@store` paths resolve.
+ */
 export interface BoundDirective {
   /** The `rz-*` attribute name (prefix omitted) this directive handles. */
   slug: DirectiveSlug;
@@ -468,13 +471,17 @@ export interface BoundDirective {
   ) => VoidFn[];
 }
 
-/** Owned by the app, mounted once per element from its `[trigger]: [subject]` pairs. */
-export interface NetworkDirective {
+/**
+ * Acts on an element's `[trigger]: [subject]` pairs without binding to state, so it
+ * mounts once per element when the element appears, whether or not its scope is awake.
+ */
+export interface MountedDirective {
   /** The `rz-*` attribute name (prefix omitted) this directive handles. */
   slug: DirectiveSlug;
   /**
-   * Wires the element's parsed pairs and returns their cleanups, which run when the
-   * element leaves the DOM. Core calls it once per element, always with at least one pair.
+   * Attaches the element's triggers from its parsed pairs and returns their cleanups,
+   * which run when the element leaves the DOM. Core calls it once per element, always
+   * with at least one pair.
    */
   mount: (el: Element, app: RouseApp, pairs: TriggerSubjectPair[]) => VoidFn[];
 }

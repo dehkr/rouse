@@ -47,7 +47,7 @@ export interface TriggerContext {
   action: ActionFn;
   /**
    * Whether to cancel the element's link click or form submit before running the
-   * action. Defaults to `false`, matching `addEventListener`. The network directives
+   * action. Defaults to `false`, matching `addEventListener`. The mounted directives
    * pass `true`, since their request replaces the navigation. Any other trigger
    * cancels with the `prevent` modifier.
    */
