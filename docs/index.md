@@ -4,33 +4,42 @@
 
 ## Setup
 
-A Rouse app owns one region of the page, usually the whole document. You configure it once, register everything the markup will name, then start it. Starting scans the page and binds every directive.
+A Rouse app owns one region of your page—usually the whole document. Setting one up takes three steps: create the app, register what your markup and requests will need, then start it. `start()` scans the app region and binds every directive it finds.
 
 ```js
 import { rouse } from 'rousejs';
 
-// Creates the app with config; config is read-only after creation
+// 1. Create the app
 const app = rouse({
   baseUrl: '/api',
   headers: { 'X-Tenant': '42' },
 });
 
-app.scope('counter', () => { /* ... */ }); // defines the API inside data-rz-scope="counter"
-app.store('prefs', { theme: 'dark' });     // app-wide state, addressed as @prefs in HTML
-app.interceptor('request', addAuth);       // edits every request before it's sent
-app.on('rz:fetch:error', showToast);       // hears lifecycle events from the whole app
+// 2. Register everything before the first scan
+app.scope('counter', () => { /* ... */ }); // Scopes define the API inside an element
+app.store('prefs', { theme: 'dark' }); // Stores provide app-wide state
+app.interceptor('request', addAuth); // Interceptors hook requests, responses, and errors
+app.on('rz:fetch:error', showToast); // Listeners hear events from the whole app
 
-app.start(); // scans the root and binds directives
+// 3. Scan the root and bind directives
+app.start();
 ```
 
-`start()` scans the DOM once and then watches for added and removed nodes. A node moved within the app isn't torn down: scopes keep their state, `ready` triggers don't fire again, and bindings follow the scope the node lands in. Registration applies to DOM scanned afterward and never retroactively. `<script data-rz-store>` stores don't exist until `start()`. `destroy()` is terminal.
+A few lifecycle behaviors to keep in mind:
+
+- **Registration isn't retroactive:** A scope or store registered after `start()` applies only to DOM scanned afterward. A late interceptor or listener misses requests and events that already happened, such as a request from a `ready` trigger.
+- **Declarative stores wait for `start()`:** A `<script data-rz-store>` store doesn't exist until then.
+- **New markup is picked up:** After the first scan, Rouse watches for added and removed nodes, so HTML you insert later is bound for you.
+- **Moving a node keeps it alive:** A node moved within the app isn't torn down. Scopes keep their state, `ready` triggers don't fire again, and bindings follow the scope the node lands in.
+- **`destroy()` is terminal:** It tears down scopes and bindings, removes `app.on` listeners, and aborts in-flight requests. A destroyed app can't start again.
 
 ### Install
 
-Rouse ships as ES modules only, in a development build (`[Rouse]` authoring warnings) and a minified production build. Install with `npm install rousejs`, or import from a CDN in a `<script type="module">`.
+Rouse ships as ES modules only, in two builds: a development build that logs `[Rouse]` warnings about authoring mistakes, and a minified production build. Install it with `npm install rousejs`, or import it from a CDN in a `<script type="module">`.
 
-- npm: `rousejs` resolves to the minified build, and to the development build under a bundler's `development` condition (Vite sets it in dev; esbuild: `--conditions=development`). `rousejs/sync` and `rousejs/sse` resolve the same way.
-- CDN: `dist/rouse.js` (development) or `dist/rouse.min.js` (production), and `dist/sync[.min].js`, `dist/sse[.min].js` beside them. Pin one exact version in every URL, and load core and its plugins from the same version and build.
+**From npm**, `rousejs` resolves to the minified build. A bundler that sets the `development` condition picks the development build instead—Vite does this in dev, and esbuild needs `--conditions=development`. `rousejs/sync` and `rousejs/sse` resolve the same way.
+
+**From a CDN**, you choose the files: `dist/rouse.js` (development) or `dist/rouse.min.js` (production), with `dist/sync[.min].js` and `dist/sse[.min].js` beside them. Pin one exact version in every URL, and load core and its plugins from the same version and build. An import map keeps those URLs in one place:
 
 ```html
 <script type="importmap">
@@ -48,34 +57,38 @@ Rouse ships as ES modules only, in a development build (`[Rouse]` authoring warn
 </script>
 ```
 
-An import map states the version once. Subresource Integrity for these modules goes in the import map's `integrity` field; a `<script integrity>` covers only that script, not what it imports.
+For Subresource Integrity, use the import map's `integrity` field. A `<script integrity>` attribute covers only that script, not the modules it imports.
 
 ### Plugins
 
-Store sync and server-sent events are plugins. Core never loads them: pass each to every app that uses it.
+Store sync and server-sent events are packaged as opt-in plugins. Core never loads them automatically—you pass them explicitly into `rouse({ plugins: [...] })` for each app instance that needs them.
 
 | Plugin | Import | Adds |
 | --- | --- | --- |
 | `sync` | `import { sync } from 'rousejs/sync'` | `rz-push`, `rz-pull`, `@store::status`, a store endpoint and request options (`app.store()` config, `data-rz-store="name: /url"`, `rz-headers` and `rz-request` on a store script), and `app.stores` `status`, `isDirty`, `baseline`, `config`, `push`, `pull`, `revert`, `commit` |
 | `sse` | `import { sse } from 'rousejs/sse'` | `rz-sse`, `rz-close`, the `sse-[name]` trigger, `app.sse()` |
 
-- Without the plugin, its markup does nothing. The development build warns once per element (`::status` once per app), and its `app.stores` methods and `app.sse()` throw an install hint. The production build stays silent. In TypeScript the plugin's options and methods don't exist until its module is imported.
-- A plugin from a different version than core throws in `rouse()`, before the app claims its root.
-- Each app installs its own: a plugin in one app adds nothing to another on the same page.
+- **Each app installs its own:** A plugin passed to one app adds nothing to another on the same page.
+- **Versions must match:** A plugin from a different version than core makes `rouse()` throw before the app claims its root.
+- **Markup does nothing without its plugin:** The development build warns once per element (`::status` once per app), and calling the plugin's `app.stores` methods or `app.sse()` throws an install hint. The production build doesn't warn. Its methods don't exist there, so calling one throws a plain `TypeError`.
+- **Types follow the import:** In TypeScript, the plugin's options and methods don't exist until its module is imported.
 
 ### Config options
 
-Options passed to `rouse()`. Every key is optional.
+Options passed to `rouse()` are optional and become read-only once the app is created:
 
 | Config key | Default | Meaning |
 | --- | --- | --- |
 | `root` | `document.documentElement` | Element or selector the app owns |
-| `baseUrl` | `''` | Prefixed to relative URLs in `rz-fetch` and `app.fetch`, and in the plugins' sync and stream URLs |
-| `headers` | `{}` | Sent with every request; a `null` value removes a header |
-| `credentials` | browser's (`same-origin`) | `fetch` `credentials` for every request |
-| `timeout` | `0` (none) | Abort every request after this many ms; a per-request `timeout` overrides it |
+| `baseUrl` | `''` | Base for relative URLs in `rz-fetch`, `app.fetch`, and the plugins' sync and stream URLs |
+| `headers` | `{}` | Sent with every fetch, push, and pull; a `null` value removes a header |
+| `credentials` | browser's (`same-origin`) | `fetch` `credentials` for every fetch, push, and pull |
+| `timeout` | `0` (none) | Aborts a fetch, push, or pull after this many ms; a per-request `timeout` overrides it |
 | `wake` | `ready` | Default scope activation; `rz-wake` overrides it per scope |
 | `plugins` | `[]` | Plugins to install; see [Plugins](#plugins) |
+
+- **`baseUrl` acts like a directory, not a string prefix:** With `baseUrl: '/api'`, `users` requests `/api/users`, but a leading slash replaces the base path, so `/users` requests `/users`. A full `http(s)` URL ignores the base.
+- **Streams are separate:** `headers`, `credentials`, and `timeout` don't apply to `rz-sse` or `app.sse()`; see [Server-sent events](#server-sent-events).
 
 ## Syntax
 
