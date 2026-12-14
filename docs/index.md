@@ -448,7 +448,9 @@ Methods called from directives receive `{ el, e, render }` (`HandlerCtx`), with 
 
 ## Stores
 
-Stores hold what the whole app shares: state that outlives one region of the page, state the server needs to see, and behavior that doesn't belong to a single region. Any directive in the app reaches a store by its name prefixed with the `@` sigil (`@cart.items`, `click: @ui.openMenu`), including inside nested scopes. With the [sync plugin](#plugins), a store with an endpoint syncs with the server as a whole. A store is one flat reactive object: data, getters (cached computeds; keep them pure), and methods (`this` is the store). The root must be a plain object: an array, class instance, `Map`, or `Date` throws. Only JSON-serializable data syncs: getters and methods stay local and are never sent. A value with `toJSON()` syncs as its result (a `Date` as its ISO string), and any other non-plain object (`Map`, `Set`) as `{}`.
+Stores hold shared, app-wide state—anything that needs to outlive a single region of the page, sync with your server, or expose shared behavior across components. Any directive in your app can reach a store by prefixing its name with `@` (`@cart.items`, `click: @ui.openMenu`), even from inside nested scopes.
+
+Under the hood, a store is a flat reactive object containing plain data, getters (which act as cached computeds—keep them pure), and methods where `this` is the store, as in any JS method call.
 
 ```js
 const cart = app.store('cart', {
@@ -464,11 +466,11 @@ const cart = app.store('cart', {
 cart.items.push({ id: 1, price: 5 }); // local only; the store now reads dirty
 await app.stores.push('cart');        // PATCH /api/cart with the whole store
 
-// or save on every edit instead of calling push yourself:
+// Or autosave on every edit instead of calling push manually:
 app.on({ edit: 'cart' }, () => app.stores.push('cart'), { debounce: 500 });
 ```
 
-The `url`, `app.stores.push()`, and the `edit`-to-push pattern need the sync plugin. The same pattern in markup: a `<script>` declares the store and its endpoint, and `rz-push` saves it on edit or on click.
+Using `url`, `app.stores.push()`, and the `edit`-to-push pattern requires the [sync plugin](#plugins). If you prefer keeping things declarative, you can define the store and its endpoint in a `<script>` tag and let `rz-push` handle saving on edit or click:
 
 ```html
 <!-- Autosaves 500 ms after the last edit; the button saves on demand -->
@@ -486,72 +488,80 @@ The `url`, `app.stores.push()`, and the `edit`-to-push pattern need the sync plu
 <span data-rz-class="unsaved: @user::status.dirty">Unsaved changes</span>
 ```
 
-- `app.store(name, data, config?)` takes the endpoint as `config.url`, plus request options (`headers`, `timeout`, `credentials`, …), with the sync plugin. It returns the store itself, the same object `app.stores.get(name)` returns.
-- `config` takes `persist` and `persistKey` to keep the store in Web Storage; see [Persistence](#persistence). `remove()` and `destroy()` stop saving and leave the saved entry. `<script data-rz-store>` can't persist.
-- Server responses and deposits update data fields only. Getters and methods stay as defined.
-- A persisted store has no standing endpoint: with sync, `persist` with `url` throws, in `app.store()` and `app.stores.config()`. A one-off push or pull with its own URL (`app.stores.pull('prefs', { url: '/api/prefs' })`) still runs, applies its response like a deposit, and saves the result.
+### Configuration & serialization rules
+
+- **Return value & options:** `app.store(name, data, config?)` returns the reactive store itself (the exact same reference as `app.stores.get(name)`). With the sync plugin enabled, `config` accepts `url` along with standard request options like `headers`, `timeout`, and `credentials`.
+- **Plain objects & JSON sync:** The root state must be a plain object—passing an array, class instance, `Map`, or `Date` will throw. When syncing, only JSON-serializable data is sent over the wire; getters and methods stay local and untouched. Values with a `toJSON()` method serialize as their return value (e.g., `Date` becomes an ISO string), while other non-plain objects like `Map` or `Set` serialize as `{}`.
+- **Getters and methods survive updates:** Server responses and deposits change data fields only, so getters and methods stay as you defined them.
+- **Web Storage persistence:** You can pass `persist` and `persistKey` in `config` to back a store with Web Storage (see [Persistence](#persistence)). Calling `remove()` or `destroy()` stops future saves without wiping the existing storage entry. Note that `<script data-rz-store>` declarations cannot use persistence.
+- **Persisted stores don't use standing endpoints:** With sync, combining `persist` with `url` in `app.store()` or `app.stores.config()` throws, because the server and the saved copy would both claim the state on load. You can still run one-off syncs by passing an explicit URL—such as `app.stores.pull('prefs', { url: '/api/prefs' })`. The pull keeps unsaved edits, as any pull does, and the result is saved.
 
 ### Store sync
 
-Requires the sync plugin. A store with an endpoint syncs whole. Push (`rz-push`, `app.stores.push`) sends the store as `PATCH` with `Content-Type: application/merge-patch+json`. Pull (`rz-pull`, `app.stores.pull`) refreshes it with `GET`.
+With the [sync plugin](#plugins), any store configured with an endpoint syncs as a whole unit. **Pushing** (`rz-push`, `app.stores.push`) sends the store as a `PATCH` request with `Content-Type: application/merge-patch+json`, while **pulling** (`rz-pull`, `app.stores.pull`) refreshes it via `GET`.
 
-- `rz-push`, `rz-pull`, and `rz-deposit` always name their store, including on the store's own script (`<script data-rz-store="feed" data-rz-sse="ready: /feed" data-rz-deposit="@feed">`). A path (`@user.profile`) is rejected.
-- Server responses are applied as JSON Merge Patch (RFC 7396): absent keys stay, objects merge, arrays and primitives replace, `null` deletes the key.
-- A pull never overwrites a top-level key with unsaved edits. The key keeps its local value and reads dirty, and the server's value becomes its `revert()` target. To let the server win, call `app.stores.revert(name, key)` from an `rz:store:patch` listener. A rewrite of that key in `rz:store:patch:before` has no effect.
-- An `rz:store:patch:before` listener's rewrite applies to the store only. A key the listener rewrites or removes reads dirty while the store's value differs from what the server sent, and the next push sends the store's value.
-- A push in progress holds later pushes and sends one follow-up when it succeeds. A failed push changes no data: the store stays dirty and `status.error` is set. Roll back yourself: `app.on('rz:push:error', () => app.stores.revert('cart'))`. A held push's promise resolves once the store has nothing in flight and nothing left to send.
+A few important behaviors to keep in mind when syncing:
+
+- **Name the whole store:** `rz-push`, `rz-pull`, and `rz-deposit` must always reference the store name itself—even when placed directly on the store's own `<script>` tag (e.g., `<script data-rz-store="feed" data-rz-sse="ready: /feed" data-rz-deposit="@feed">`). Passing a nested path like `@user.profile` is rejected.
+- **JSON Merge Patch (RFC 7396):** Server responses merge into existing state—omitted keys stay intact, nested objects merge recursively, arrays and primitives replace wholesale, and `null` deletes a key.
+- **Local edits win during a pull:** A pull will never clobber a top-level key that has unsaved local edits. For edits made before the pull started, the key keeps its local value, remains dirty, and updates its `revert()` target to the incoming server value. If you want the server to win, call `app.stores.revert(name, key)` inside an `rz:store:patch` listener (rewriting that key in `rz:store:patch:before` won't override it).
+- **Edits made mid-request skip the response:** If you edit the store while a push or pull is in flight, Rouse skips the whole response and fires `rz:store:patch:skipped` instead of `rz:store:patch`.
+- **Listener rewrites:** An `rz:store:patch:before` rewrite applies to the store, not to the `revert()` baseline. A key the listener changes or removes reads dirty while the store differs from what the server sent, and the next push sends the store's value.
+- **Overlapping pushes:** A push made while a request is in flight waits. If that request succeeds and unsaved changes remain, Rouse sends a single follow-up push. If it fails, the follow-up is dropped. Held promises resolve once nothing is in flight or left to send.
+- **Failed pushes:** Your local state stays intact and dirty, and `status.error` captures the failure. To roll back automatically, listen for the error: `app.on('rz:push:error', () => app.stores.revert('cart'))`.
 
 ### Store status
 
-Requires the sync plugin. `@name::status` in markup, `app.stores.status(name)` in JavaScript. Reactive and read-only.
+When using the sync plugin, every store exposes a reactive, read-only status object via `@name::status` in markup or `app.stores.status(name)` in JavaScript.
 
 | Field | Value |
 | --- | --- |
-| `syncing` | `'push'` or `'pull'` while one is in flight, else `false` |
-| `error` | `{ code, message }` from the last failed push or pull, else `null`. Cleared when the next one starts |
-| `lastSync` | Timestamp (ms) of the last time the store took in server data, else `0` |
-| `dirty` | `true` while the store holds edits the server hasn't confirmed |
-| `dirtyRoots` | An object keyed by each top-level key with unsynced edits (`dirtyRoots.items`), not an array. List the keys with `Object.keys()` |
+| `syncing` | `'push'` or `'pull'` while a request is in flight, otherwise `false` |
+| `error` | `{ code, message }` from the last failed push or pull, or `null` (clears automatically when the next request starts) |
+| `lastSync` | Timestamp (`ms`) of the last time the store synced with the server, or `0` if it hasn't yet |
+| `dirty` | `true` whenever the store has local edits the server hasn't confirmed |
+| `dirtyRoots` | An object keyed by each dirty top-level property (e.g., `dirtyRoots.items`), rather than an array—use `Object.keys()` to list them |
 
 ### Declarative stores
 
-A `<script type="application/json" data-rz-store="name: /endpoint">` declares a store when it's scanned: at `start()`, or when inserted later. The body is the initial data and must be a JSON object; an empty body starts the store as `{}`. Invalid JSON logs an error, in production too, and creates no store.
-
-The script element is the store's declaration. Replacing it with a new script of the same name re-declares the store:
-
-- **Data.** The new body replaces the data and becomes the new `revert()` target. Unsaved edits are discarded, and the store reads clean.
-- **Config.** With sync, the endpoint, `rz-headers`, and `rz-request` options come from the new script. An option the new script leaves out is cleared, including a value set through `app.stores.config()`. Options markup can't set (`signal`, `mode`, …) are kept.
-- **Empty body.** The data is kept; only the config is replaced.
+You can declare a store directly in HTML using `<script type="application/json" data-rz-store="name: /endpoint">`. Rouse parses it during `app.start()`, or whenever a matching script is inserted into the DOM later. The script's text content provides the initial state and must be a JSON object (an empty body initializes the store as `{}`). Invalid JSON logs an error—even in production—and skips creating the store.
 
 ```html
-<!-- A server re-render swaps the script; the store re-seeds from the new body -->
+<!-- When a server re-render swaps this script, the store re-seeds from the new body -->
 <script type="application/json" data-rz-store="cart: /api/cart">
   { "items": [] }
 </script>
 ```
 
-- Removing the script leaves the store registered. Only `app.stores.remove(name)` deletes a store.
-- A second script with the same name, while the first is still in the page, is ignored with a dev warning. So is a script for a store created with `app.store()`.
-- Bindings follow the store, not the script: the same `@cart` paths keep updating across a re-declaration.
+Because the `<script>` element acts as the store's declaration, swapping it out with a new script of the same name re-declares the store in place:
+
+- **Data:** The new JSON body replaces the current state, becomes the new `revert()` target, discards any unsaved edits, and marks the store clean. (If the new script has an empty body, existing data is preserved and only the config updates.)
+- **Config:** With sync enabled, the endpoint, `rz-headers`, and `rz-request` options are read from the new script. Any option omitted from the new script is cleared—even if it was previously set via `app.stores.config()`—though JS-only options like `signal` and `mode` are preserved.
+
+A few lifecycle quirks to note:
+
+- Removing the `<script>` tag from the DOM does **not** delete the store; only `app.stores.remove(name)` does that.
+- If a second `<script>` with the same name is added while the original is still on the page (or if the store was already created via `app.store()`), Rouse ignores it and logs a dev warning.
+- Directives bind to the store instance rather than the `<script>` element, so existing `@cart` bindings keep working seamlessly across a re-declaration.
 
 ### Store manager methods
 
-`app.stores` manages every store by name. It's a manager, not a record of stores. The sync plugin adds the methods marked *sync*.
+`app.stores` is a manager object—not a plain dictionary of stores—used to inspect, sync, and manipulate stores by name. Methods marked *sync* require the sync plugin.
 
 | Method | Returns | Notes |
 | --- | --- | --- |
-| `get(name)` | The store, or `undefined` | The same reactive object `@name` reads in markup and `app.store()` returns. Writes through it update bindings and mark the store dirty. A `<script data-rz-store>` store exists only after `start()` |
-| `status(name)` *sync* | The store's status, or `undefined` | The same reactive object as `@name::status`; see [Store status](#store-status) |
-| `isDirty(name, root?)` *sync* | `true` if the store, or one top-level key, has unsynced edits | `root` is a top-level key (`'items'`), not a path. Updates a microtask after an edit |
-| `snapshot(name)` | Plain, non-reactive deep copy of the current data | Data fields only: getters and methods are dropped. A value with `toJSON()` becomes its result (a `Date` its ISO string), and any other non-plain object (`Map`, `Set`) becomes `{}` with a dev warning. Safe to serialize |
-| `baseline(name)` *sync* | Plain, non-reactive deep copy of the last synced data | What `revert()` restores and dirty checks compare against. Same copy rules as `snapshot()` |
-| `push(name)` / `pull(name)` *sync* | `Promise<void>`; never rejects | Syncs now; check `status(name).error` for the outcome. A push during another push waits and sends once |
-| `revert(name, path?)` *sync* | `true` if anything changed | Restores the last synced data. With `path`, restores one field or branch |
-| `commit(name)` *sync* | | Marks the current data synced; sends nothing. Use it when the data reached the server another way |
-| `update(name, state)` | The store | Replaces the data. With sync, it becomes the new `revert()` target and the store reads clean, so use it for data the server already holds, such as a server render. Sends nothing |
-| `deposit(name, payload)` | `false` if the store is missing or a listener canceled | Merges a payload as JSON Merge Patch, the way `rz-deposit` does. With sync, the payload's keys become synced; other unsaved edits stay |
-| `config(name, partial)` *sync* | | Merges `partial` into the sync config (`url`, `headers`, `timeout`, …). Throws on `url` for a persisted store |
-| `remove(name)` | | Deletes the store. Existing references keep working but stop syncing and firing `edit` triggers |
+| `get(name)` | The store, or `undefined` | Returns the same reactive object that `@name` reads in markup and `app.store()` returns. Mutating it updates bindings and marks the store dirty. Declarative `<script>` stores become available once `start()` runs. |
+| `status(name)` *sync* | The store's status, or `undefined` | Returns the same reactive object as `@name::status` (see [Store status](#store-status)). |
+| `isDirty(name, root?)` *sync* | `boolean` | Returns `true` if the store—or a specific top-level `root` key like `'items'` (not a nested path)—has unsynced edits. Updates on the microtask after an edit. |
+| `snapshot(name)` | Plain deep copy of current data | Strips reactivity, getters, and methods so the result is safe to serialize. Calls `toJSON()` where available (`Date` → ISO string) and converts other non-plain objects (`Map`, `Set`) to `{}` with a dev warning. |
+| `baseline(name)` *sync* | Plain deep copy of last synced data | The reference state that `revert()` restores and dirty checks compare against. Follows the same serialization rules as `snapshot()`. |
+| `push(name)` / `pull(name)` *sync* | `Promise<void>` (never rejects) | Syncs the store; inspect `status(name).error` to check for failures. `push()` waits for any request in flight (see [Store sync](#store-sync)). `pull()` does nothing during a push. |
+| `revert(name, path?)` *sync* | `boolean` (`true` if anything changed) | Rolls back to the last synced baseline, or restores a single field/branch when `path` is provided. |
+| `commit(name)` *sync* | `void` | Marks the current local state as synced without making a network request. Useful when data reached the server out-of-band. |
+| `update(name, state)` | The store | Replaces the store's data without sending a request. With sync, the new data becomes the `revert()` baseline and reads clean, so autosave never sends it. Use it only for data the server already holds, such as a server render. |
+| `deposit(name, payload)` | `boolean` (`false` if missing or canceled) | Merges `payload` using JSON Merge Patch, matching `rz-deposit`. With sync, deposited keys are marked clean while any other unsaved edits stay dirty. |
+| `config(name, partial)` *sync* | `void` | Merges `partial` into the store's sync options (`url`, `headers`, `timeout`, etc.). Throws if `url` is set on a persisted store. |
+| `remove(name)` | `void` | Unregisters the store. Existing JS references continue working locally, but stop syncing and no longer fire `edit` triggers. |
 
 ## Render
 

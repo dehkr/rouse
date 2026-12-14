@@ -63,7 +63,13 @@ Four directive groups, each with one registration mechanism:
 - **Structural** (`rz-store`, `rz-scope`): fixed steps in `dom/observer.ts`, since every other directive resolves against them.
 - **Config**: a `read<Slug>` function in the module that reads it, with no registration. `DIRECTIVE_SLUGS` (`core/constants.ts`) is grouped by kind and says where each group lives.
 
-**[docs/index.md](docs/index.md)** is the user-facing reference, written for LLMs: one dense page covering syntax, the trigger grammar, events, and silent pitfalls. Keep it dense. A change to user-visible behavior updates it.
+**[docs/index.md](docs/index.md)** is the user-facing reference for developers and coding agents: one page covering syntax, the trigger grammar, events, and silent pitfalls. A change to user-visible behavior updates it. Write it as an approachable developer guide:
+
+- Introduce what a feature is for and how to use it before edge cases and constraints.
+- Use natural prose with varied sentence length, not clipped spec fragments. Em-dashes are fine.
+- Group edge cases under subheadings with bold lead-ins.
+- Explain why a rule exists when that helps a developer predict behavior.
+- Keep every guarantee, type, and failure mode. An easier read is no less precise.
 
 ## Design rules
 
