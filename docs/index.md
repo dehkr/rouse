@@ -92,7 +92,9 @@ Options passed to `rouse()` are optional and become read-only once the app is cr
 
 ## Syntax
 
-Rouse markup is plain HTML. Directives are ordinary `data-*` attributes with an `rz-` prefix, so any server template that can write an attribute can write Rouse. A value names something (a piece of state, a method, a trigger) and never computes anything. Logic stays in JavaScript, where it can be tested and typed.
+Rouse markup is plain HTML. Directives are ordinary `data-*` attributes with an `rz-` prefix, so any server template that can write an attribute can write Rouse.
+
+A directive's value *names* something—a piece of state, a method, a trigger—and never computes it. Logic stays in JavaScript, where you can test and type it.
 
 ```html
 <div data-rz-scope="profile">
@@ -111,14 +113,21 @@ Rouse markup is plain HTML. Directives are ordinary `data-*` attributes with an 
 </div>
 ```
 
-- Every directive is an attribute with the `data-rz-` prefix: `data-rz-on`, `data-rz-scope`. Bare `rz-on` is ignored.
-- Values are literal text: no expressions, interpolation, or call arguments. `save(1)` is looked up as a literal key and matches nothing. Put logic in a getter or method and name it.
-- Per-element parameters go in ordinary `data-*` attributes, read as `el.dataset` in a handler or `host.dataset` in a setup.
-- Pairs are separated by a comma **plus whitespace** (`, `); key and value by a colon **plus whitespace** (`: `). Quote a value containing `, ` or `: ` (`'color: red'`). `rz-disable` and `rz-indicator` are the exceptions: each takes its whole value as one selector list, so `data-rz-disable="#e1, #e2"` needs no quotes.
+### Writing directive values
+
+- **The prefix is required:** Write `data-rz-on` or `data-rz-scope`. These docs shorten the names to `rz-on` and `rz-scope`, but an attribute spelled that way is ignored.
+- **Values are literal text:** There are no expressions, interpolation, or call arguments. Writing `save(1)` looks up a literal key named `"save(1)"` and matches nothing. Instead, define a getter or method in JavaScript and reference it by name.
+- **Pass parameters via `data-*` attributes:** When a handler or scope needs a value from the markup, use an ordinary attribute such as `data-id="7"`. A handler reads it with `el.dataset` from the element carrying the directive. A scope setup reads it with `host.dataset` from the `rz-scope` element.
+
+Many directives accept a list of `key: value` pairs, and the separators are strict:
+
+- **The space matters:** Pairs split on a comma plus whitespace (`, `). A key splits from its value on a colon plus whitespace (`: `).
+- **Quote text that contains a separator:** In `data-rz-style="'color: red': hasError"`, the quotes keep the CSS declaration in one piece. Separators inside brackets, as in inline JSON, need no quotes.
+- **Selector lists are the exception:** `rz-disable` and `rz-indicator` each take the whole value as one selector list, so `data-rz-disable="#e1, #e2"` works as written.
 
 ### Addressing
 
-How a directive value names state.
+A bare path reads from the nearest scope. Add a prefix to look elsewhere: `@` for a store, or `~` for the item being rendered. Paths use dot notation, for arrays too: `user.name`, `@names.list.0`. Bracket syntax isn't supported, so write `list.0`, not `list[0]`.
 
 | Form | Resolves to | Example |
 | --- | --- | --- |
@@ -130,11 +139,11 @@ How a directive value names state.
 | `~item.path` | A field on the current item | `~item.title` |
 | `~item::index`, `~item::position` | The item's zero-based and one-based position | `~item::position` |
 
-- Paths are dot paths and may index arrays: `user.name`, `@names.list.0`.
-
 ## Directives
 
-Directives are how server-rendered HTML declares its behavior. Each one does a single job: bind state to the DOM, handle an event, make a request, or route its response. An element combines several rather than relying on one that does everything.
+Directives are how server-rendered HTML declares its behavior. Each one does a single job—bind state to the DOM, handle an event, make a request, or route its response—and an element combines several rather than relying on one that does everything.
+
+A todo form shows how they fit together. It submits without a page load, and each behavior is its own attribute:
 
 ```html
 <!--
@@ -163,37 +172,43 @@ HTML to #todo-list. The fieldset is disabled while the request runs.
 
 ### All directives
 
-Every directive, its job, and a typical value.
+Every directive, its job, and a typical value. Those marked *sync* or *sse* need that [plugin](#plugins).
 
-| Directive | Purpose | Example |
+| Directive | What it does | Example |
 | --- | --- | --- |
-| `rz-scope` | Bind a registered scope to a region; empty value = anonymous boundary | `data-rz-scope="search"` |
-| `rz-wake` | Defer scope activation until **all** listed triggers fire (AND) | `data-rz-wake="intersect timeout-[2s]"` |
-| `rz-text` | Write state as text | `data-rz-text="@user.name"` |
-| `rz-html` | Write state as HTML (unsanitized) | `data-rz-html="previewHtml"` |
-| `rz-attr` | Set attributes; `false`/null removes, `true` sets empty; on `aria-*`, booleans write `"true"`/`"false"`. Not `class` or `style`: use `rz-class` / `rz-style` | `data-rz-attr="href: profileUrl, aria-expanded: open"` |
-| `rz-prop` | Set DOM properties, type preserved | `data-rz-prop="checked: done, items: @cart.items"` |
-| `rz-class` | Toggle the classes on the left by the state on the right, or write a class string or `{ class: bool }` object from a bare path | `data-rz-class="active selected: isChosen"`, `data-rz-class="themeClass"` |
-| `rz-style` | Toggle a quoted declaration, set one property, or write a declaration string or object from a bare path | `data-rz-style="'color: red; font-weight: bold': hasError, background: @theme.color"` |
-| `rz-model` | Two-way bind an input, textarea, select (`multiple` gives an array), checkbox, radio, or `contenteditable`. Default trigger, resolved at bind: `input` for text, textarea, and `contenteditable`; `change` for select, checkbox, and radio. Custom elements bind `.value` and need an explicit trigger | `data-rz-model="query"`, `data-rz-model="value-changed: @names.list.0"` |
-| `rz-on` | Call the method at a path (scope, `@store`, or `~item`) on a trigger | `data-rz-on="click: save, submit: @cart.checkout"` |
-| `rz-render` | On a `<template>`, or a `<defs>` inside `<svg>`: render an array (per item), number (n copies), object (once), or boolean (if) | `<template data-rz-render="@todos.items">`, `<defs data-rz-render="routes">` |
-| `rz-key` | Stable key for `rz-render` lists that reorder or refetch | `data-rz-key="id"` |
-| `rz-fetch` | Request on a trigger; subject is `[METHOD] URL` (default GET), either part optional (`submit: PUT` keeps the form's `action`) | `data-rz-fetch="click: POST /todos"` |
-| `rz-place` | Where an HTML response goes: `position: selector`, a selector, a position, or `null`. Default: host `innerHTML` | `data-rz-place="beforeend: #log"` |
-| `rz-deposit` | Where a JSON response goes: whole stores, merged as JSON Merge Patch | `data-rz-deposit="@results"` |
-| `rz-send` | Payload: scope paths, `@store`/`@store.field`, `~item`/`~item.field`, inline JSON, `selector: <css>` | `data-rz-send='query, @filters, {"page": 2}'` |
-| `rz-headers` | Request headers for a fetch, or on a store script for its sync; `null` removes | `data-rz-headers="X-Tenant: 42"` |
-| `rz-request` | Request options for a fetch, or on a store script for its sync: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache` | `data-rz-request="timeout: 5s, keepalive"` |
-| `rz-indicator` | Elements that get the `rouse-request` class in flight (default: the trigger; `null` = none) | `data-rz-indicator="#spinner"` |
-| `rz-disable` | Elements disabled in flight; empty = the host. A `<form>` can't be disabled: name its `<fieldset>` | `data-rz-disable` |
-| `rz-store` | On `<script type="application/json">`: declare a store, optional sync endpoint (sync plugin) | `data-rz-store="cart: /api/cart"` |
-| `rz-push` *sync* | Send the whole store (`PATCH`, JSON Merge Patch body) | `data-rz-push="click: @cart"` |
-| `rz-pull` *sync* | Refresh the whole store (`GET`) | `data-rz-pull="ready interval-[30s]: @cart"` |
-| `rz-sse` *sse* | Open an `EventSource`; one stream per element | `data-rz-sse="ready: /events"` |
-| `rz-close` *sse* | Triggers that close that element's stream (OR) | `data-rz-close="sse-[done]"` |
+| `rz-scope` | Binds a registered scope to a region. An empty value starts an anonymous scope with no state, so bare paths inside it don't reach an outer scope | `data-rz-scope="search"` |
+| `rz-wake` | Defers scope activation until **all** listed triggers fire | `data-rz-wake="intersect timeout-[2s]"` |
+| `rz-text` | Writes state as text | `data-rz-text="@user.name"` |
+| `rz-html` | Writes state as HTML. Unsanitized: don't bind user input to it | `data-rz-html="previewHtml"` |
+| `rz-attr` | Sets attributes. `false` or `null` removes one, `true` sets it empty, and `aria-*` booleans write `"true"` or `"false"`. For `class` and `style`, use `rz-class` and `rz-style` | `data-rz-attr="href: profileUrl, aria-expanded: open"` |
+| `rz-prop` | Sets DOM properties, keeping the value's type | `data-rz-prop="checked: done, items: @cart.items"` |
+| `rz-class` | Toggles the classes on the left by the state on the right. A path on its own writes a class string or `{ class: bool }` object | `data-rz-class="active selected: isChosen"`, `data-rz-class="themeClass"` |
+| `rz-style` | Toggles a quoted declaration or sets one property. A path on its own writes a declaration string or object | `data-rz-style="'color: red; font-weight: bold': hasError, background: @theme.color"` |
+| `rz-model` | Two-way binds a form control or `contenteditable`. See below for value types and default triggers | `data-rz-model="query"`, `data-rz-model="value-changed: @names.list.0"` |
+| `rz-on` | Calls a method on the scope, a store, or `~item` when a trigger fires | `data-rz-on="click: save, submit: @cart.checkout"` |
+| `rz-render` | On a `<template>`, or a `<defs>` inside `<svg>`: renders an array (per item), number (n copies), object (once), or boolean (if). See [Render](#render) | `<template data-rz-render="@todos.items">`, `<defs data-rz-render="routes">` |
+| `rz-key` | Gives list items a stable identity. Add it when a list reorders or refetches | `data-rz-key="id"` |
+| `rz-fetch` | Sends a request on a trigger. The value is `[METHOD] URL`, and either part is optional. See below | `data-rz-fetch="click: POST /todos"` |
+| `rz-send` | Chooses a fetch's payload: scope paths, `@store` or `@store.field`, `~item` or `~item.field`, inline JSON, and `selector: <css>` | `data-rz-send='query, @filters, {"page": 2}'` |
+| `rz-headers` | Sets headers for a fetch, or on a store script for its sync. `null` removes one | `data-rz-headers="X-Tenant: 42"` |
+| `rz-request` | Sets options for a fetch, or on a store script for its sync: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache` | `data-rz-request="timeout: 5s, keepalive"` |
+| `rz-indicator` | Names the elements that get the `rouse-request` class while in flight. Default: the triggering element. `null` means none | `data-rz-indicator="#spinner"` |
+| `rz-disable` | Disables elements while in flight. An empty value means this element. A `<form>` can't be disabled, so name its `<fieldset>` | `data-rz-disable` |
+| `rz-place` | Places an HTML response: `position: selector`, a selector, a position, or `null` for nowhere. Default: this element's `innerHTML` | `data-rz-place="beforeend: #log"` |
+| `rz-deposit` | Merges a JSON response into whole stores as a JSON Merge Patch | `data-rz-deposit="@results"` |
+| `rz-store` | On `<script type="application/json">`: declares a store. Its optional endpoint needs the sync plugin | `data-rz-store="cart: /api/cart"` |
+| `rz-push` *sync* | Sends the whole store (`PATCH`, JSON Merge Patch body) | `data-rz-push="click: @cart"` |
+| `rz-pull` *sync* | Refreshes the whole store (`GET`) | `data-rz-pull="ready interval-[30s]: @cart"` |
+| `rz-sse` *sse* | Opens an `EventSource`. One stream per element | `data-rz-sse="ready: /events"` |
+| `rz-close` *sse* | Closes that element's stream when **any** listed trigger fires | `data-rz-close="sse-[done]"` |
 
-`rz-headers` and `rz-request` apply to fetch triggers and store scripts, and `rz-send` to fetch triggers only. The method is only ever in the `rz-fetch` subject (or a form's `method` / a button's `formmethod`).
+**`rz-model` values and triggers.** A checkbox gives a boolean, a `<select multiple>` gives an array, and `number` and `range` inputs give a number (`undefined` when empty). The default trigger is chosen when the element binds:
+
+- Checkboxes, radios, and selects use `change`.
+- Other inputs, textareas, and `contenteditable` use `input`.
+- Custom elements have no default. They bind `.value`, and you name the trigger, as in `value-changed: @names.list.0`.
+
+**`rz-fetch` URL and method.** Without a URL, the request uses the element's `href` or `action`, or a button's `formaction`, so `submit: PUT` keeps the form's `action`. Method precedence: button `formmethod` -> `rz-fetch` value -> form `method` -> `GET`. No other directive sets it.
 
 ## Trigger grammar
 
@@ -566,7 +581,7 @@ A few lifecycle quirks to note:
 | `get(name)` | The store, or `undefined` | Returns the same reactive object that `@name` reads in markup and `app.store()` returns. Mutating it updates bindings and marks the store dirty. Declarative `<script>` stores become available once `start()` runs. |
 | `status(name)` *sync* | The store's status, or `undefined` | Returns the same reactive object as `@name::status` (see [Store status](#store-status)). |
 | `isDirty(name, root?)` *sync* | `boolean` | Returns `true` if the store—or a specific top-level `root` key like `'items'` (not a nested path)—has unsynced edits. Updates on the microtask after an edit. |
-| `snapshot(name)` | Plain deep copy of current data | Strips reactivity, getters, and methods so the result is safe to serialize. Calls `toJSON()` where available (`Date` → ISO string) and converts other non-plain objects (`Map`, `Set`) to `{}` with a dev warning. |
+| `snapshot(name)` | Plain deep copy of current data | Strips reactivity, getters, and methods so the result is safe to serialize. Calls `toJSON()` where available (a `Date` becomes an ISO string) and converts other non-plain objects (`Map`, `Set`) to `{}` with a dev warning. |
 | `baseline(name)` *sync* | Plain deep copy of last synced data | The reference state that `revert()` restores and dirty checks compare against. Follows the same serialization rules as `snapshot()`. |
 | `push(name)` / `pull(name)` *sync* | `Promise<void>` (never rejects) | Syncs the store; inspect `status(name).error` to check for failures. `push()` waits for any request in flight (see [Store sync](#store-sync)). `pull()` does nothing during a push. |
 | `revert(name, path?)` *sync* | `boolean` (`true` if anything changed) | Rolls back to the last synced baseline, or restores a single field/branch when `path` is provided. |
@@ -1071,7 +1086,7 @@ Every `rz:*` event, when it fires, and its `detail`.
 | `rz:sse:error` *sse* | Connection lost. **Cancelable**: prevented, no reconnect | `{ config, attempt }` |
 | `rz:sse:close` *sse* | Stream closed | `{ config, reason }` |
 
-- Request order is always `:config` → `:start` → one of `:success` / `:error` / `:abort` → `:end`, and the request's outcome fires before any destination event (`rz:push:success` before `rz:store:patch:before`).
+- Request order is always `:config` -> `:start` -> one of `:success` / `:error` / `:abort` -> `:end`, and the request's outcome fires before any destination event (`rz:push:success` before `rz:store:patch:before`).
 - `:config`, `:start`, `:abort`, and `:end` carry the same `config` object. Only `:config` listeners edit it: the others type it read-only.
 - Destination events fire only when something changed, so failures appear only on the request events.
 - Only real network operations fire request events. `update()` and triggers dropped by a guard (disconnected, disabled or inside a disabled `<fieldset>`, a sync already running, a write in flight) fire nothing.
@@ -1184,7 +1199,7 @@ Import these with `import type { … } from 'rousejs'`.
 | `Selection<Key>` | What `selection()` returns; `Key` types `keys` and `set()` |
 | `SelectionOptions` | `selection()`'s options: `multiple`, `key`, `clearOn` |
 | `LifecycleEvent` | Union of every lifecycle event name |
-| `LifecycleEventMap` | Lifecycle event name → `detail` type |
+| `LifecycleEventMap` | Lifecycle event name to `detail` type |
 | `RousePlugin` | A plugin passed to `rouse({ plugins })` |
 | `StoreOptions` | `app.store()` options a plugin adds; the sync plugin adds `url` and request options |
 
