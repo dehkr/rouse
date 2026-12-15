@@ -212,7 +212,9 @@ Every directive, its job, and a typical value. Those marked *sync* or *sse* need
 
 ## Trigger grammar
 
-Rouse doesn't guess when something should happen: triggers are written out on every event-driven directive except `rz-model`. One grammar covers DOM events, timers, viewport and media changes, store edits, and server events, so `when: what` reads the same everywhere. `rz-on`, `rz-fetch`, `rz-push`, `rz-pull`, `rz-sse`, and `rz-model` take it.
+Rouse doesn't guess when something should happen. Every event-driven directive spells out its triggers, and one grammar covers all of them: DOM events, timers, viewport and media changes, store edits, and server events. Whatever the source, it reads `when: what`. The one exception is `rz-model`, which infers its trigger from the element type, since the type decides when a value changes.
+
+`rz-on`, `rz-fetch`, `rz-push`, `rz-pull`, `rz-sse`, and `rz-model` take the grammar.
 
 ```html
 <!-- Call save on click -->
@@ -228,15 +230,27 @@ Rouse doesn't guess when something should happen: triggers are written out on ev
 <a href="/panel" data-rz-on="pointerover focusin: preload">Panel</a>
 ```
 
-- `data-rz-on="click: save"`: comma-space separates pairs, space separates triggers sharing a subject (`data-rz-on="pointerover focusin: preload"` fires on either).
-- One `|` separates the event from dot-separated modifiers: `click|once.prevent`, `input|debounce-[300ms]: search`.
-- A bracketed argument follows `-[`: `debounce-[300ms]`, `key-[enter]`, `timeout-[5s]`, `media-[(min-width: 640px)]`. One argument only; commas inside brackets are data.
-- A trigger is any DOM or custom event name, including Rouse's lifecycle events (`data-rz-on="rz:fetch:success: stamp"`) and an event a server sends with `Rouse-Trigger`. Colons inside a name are fine, because only colon plus whitespace ends the trigger. Any trigger works on any of these directives: `data-rz-fetch="edit-[@filters]|debounce-[400ms]: /search"`.
-- Triggers are always explicit, except on `rz-model`. A colon-less value on the network directives and `rz-on` is triggers only (`data-rz-fetch="click"` takes its URL from `href`/`action`).
-- A network directive's trigger (`rz-fetch`, `rz-push`, `rz-pull`, `rz-sse`) on a link's `click` or a form's `submit` cancels the native navigation, since its request replaces it. Any other trigger, `app.on` included, cancels only with `prevent`: `data-rz-on="click|prevent: open"`. A trigger that listens elsewhere (`outside`, `window`, `document`, `root`) hears other elements' events, so it cancels nothing by default.
-- A link click with Ctrl, Cmd, Shift, or Alt held stays with the browser (new tab, new window, or download) when a trigger on the link cancels its navigation, by default or with `prevent`. Name a modifier to handle it, as in `click|ctrl`.
-- A second `|` (`click|a|b`), an empty segment (`click||once`), or a leading `|` warns and skips the trigger. An unknown modifier warns. An argument on an event that takes none is ignored.
-- `rz-wake` and `rz-close` take a trigger list: the whole value is space-separated triggers, no subject. A comma there warns.
+### Writing triggers
+
+Each value is a list of `triggers: subject` pairs. The triggers say when, and the subject says what happens: a method for `rz-on`, a request for `rz-fetch`, a stream URL for `rz-sse`, a store for `rz-push` and `rz-pull`, or a state path for `rz-model`. The rules below cover how to write them.
+
+- **Pairs and shared subjects:** A comma and a space separate pairs. Within a pair, space-separated triggers share the subject after the colon, so `data-rz-on="pointerover focusin: preload"` fires on either.
+- **Modifiers:** One `|` separates the event from its dot-separated modifiers, as in `click|once.prevent` or `input|debounce-[300ms]: search`.
+- **Arguments:** A bracketed argument follows `-[` on a modifier (`debounce-[300ms]`, `key-[enter]`) or a trigger name (`timeout-[5s]`, `media-[(min-width: 640px)]`). Each takes one argument, and commas inside the brackets are literal data.
+- **Any event name:** A trigger can be any DOM or custom event, including Rouse's lifecycle events (`data-rz-on="rz:fetch:success: stamp"`) and an event a server sends with `Rouse-Trigger`. Colons inside event names are safe because only a colon followed by whitespace (`: `) terminates the trigger.
+- **Any trigger, any directive:** Every trigger works on every directive that takes the grammar, as in `data-rz-fetch="edit-[@filters]|debounce-[400ms]: /search"`.
+- **No colon means triggers only:** On `rz-on` and the network directives, a value without a colon has no subject. `data-rz-fetch="click"` takes its URL from `href` or `action`.
+- **Trigger-only directives:** `rz-wake` and `rz-close` take a space-separated list of triggers with no subject—including a comma there logs a warning.
+- **Malformed triggers are skipped:** A second `|` (`click|a|b`), an empty segment (`click||once`), or a leading `|` warns and skips the trigger. An unknown modifier warns, and an argument on an event that takes none is ignored.
+
+### Links and forms
+
+A trigger on a link's `click` or a form's `submit` runs alongside the browser's own navigation, so Rouse has to decide who cancels it.
+
+- **Network directives cancel it:** A trigger on `rz-fetch`, `rz-push`, `rz-pull`, or `rz-sse` cancels the navigation, since its request takes the navigation's place.
+- **Everything else needs `prevent`:** Any other trigger, `app.on` included, cancels only with `prevent`, as in `data-rz-on="click|prevent: open"`.
+- **Listening elsewhere cancels nothing by default:** A trigger on `outside`, `window`, `document`, or `root` hears other elements' events, so it doesn't cancel this element's navigation.
+- **Modified link clicks stay with the browser:** Ctrl, Cmd, Shift, or Alt held on a link click (new tab, new window, or download) goes to the browser whenever a trigger on that link cancels its navigation, by default or with `prevent`. Name a modifier to handle the click yourself, as in `click|ctrl`.
 
 ### Modifiers
 
@@ -244,52 +258,50 @@ Modifiers follow the `|` and chain with dots. They filter a trigger, time it, or
 
 | Modifier | Effect | Example |
 | --- | --- | --- |
-| `once` | Remove after the first fire that passes the filters | `click\|once` |
-| `prevent` | `preventDefault()` | `submit\|prevent` |
-| `stop` | `stopPropagation()` | `click\|stop` |
-| `stop-immediate` | `stopImmediatePropagation()` | `click\|stop-immediate` |
-| `capture` | Listen in the capture phase | `focus\|capture` |
-| `passive` | Passive listener | `scroll\|passive` |
-| `self` | Only when the element itself is the target | `click\|self` |
-| `outside` | Only for events from outside the element (listens on `document`) | `click\|outside` |
-| `window` | Listen on `window`; filters still apply to the element | `resize\|window` |
-| `document` | Listen on `document` | `visibilitychange\|document` |
-| `root` | Listen on `app.root` | `rz:fetch:success\|root` |
-| `debounce`, `debounce-[wait]` | Fire after events stop for `wait` (default 300 ms) | `input\|debounce-[300ms]` |
-| `throttle`, `throttle-[wait]` | Fire at most once per `wait` (default 150 ms) | `scroll\|throttle-[100]` |
-| `leading` | Fire on the leading edge | `click\|throttle.leading` |
-| `trailing` | Fire on the trailing edge | `click\|debounce.leading.trailing` |
-| `key-[key]` | Match a `KeyboardEvent.key`, lowercase; repeatable | `keydown\|key-[enter]` |
-| `ctrl`, `alt`, `shift`, `meta` | Require the key held | `keydown\|ctrl.key-[s]` |
-| `loose` | Allow held keys the trigger didn't name | `keydown\|key-[enter].loose` |
+| `once` | Removes the trigger after the first fire that passes the filters | `click\|once` |
+| `prevent` | Calls `preventDefault()` | `submit\|prevent` |
+| `stop` | Calls `stopPropagation()` | `click\|stop` |
+| `stop-immediate` | Calls `stopImmediatePropagation()` | `click\|stop-immediate` |
+| `capture` | Listens in the capture phase | `focus\|capture` |
+| `passive` | Adds a passive listener | `scroll\|passive` |
+| `self` | Fires only when the element itself is the target | `click\|self` |
+| `outside` | Fires only for events from outside the element (listens on `document`) | `click\|outside` |
+| `window` | Listens on `window`. Filters still apply to the element | `resize\|window` |
+| `document` | Listens on `document` | `visibilitychange\|document` |
+| `root` | Listens on `app.root` | `rz:fetch:success\|root` |
+| `debounce`, `debounce-[wait]` | Fires after events stop for `wait` (default 300 ms). Fires on the trailing edge by default | `input\|debounce-[300ms]` |
+| `throttle`, `throttle-[wait]` | Fires at most once per `wait` (default 150 ms). Fires on both edges by default | `scroll\|throttle-[100]` |
+| `leading` | Fires on the leading edge. Naming it replaces the timing's default edges, so `click\|throttle.leading` fires on the leading edge only | `click\|throttle.leading` |
+| `trailing` | Fires on the trailing edge. Naming it replaces the default edges too, so add both for both | `click\|debounce.leading.trailing` |
+| `key-[key]` | Matches a `KeyboardEvent.key` in lowercase (`key-[arrowup]`, `key-[/]`), and can repeat. Use `key-[space]` for the spacebar. A literal `[`, `(`, `{`, `"`, or `'` can't be written, and an unbalanced one swallows the rest of the value | `keydown\|key-[enter]` |
+| `ctrl`, `alt`, `shift`, `meta` | Require that key held. On a keyboard event, one alone matches nothing. On a mouse event, it filters | `keydown\|ctrl.key-[s]` |
+| `loose` | Allows held keys the trigger didn't name | `keydown\|key-[enter].loose` |
 
-- Waits: `-[300]` is ms; units `ms`, `s`, `m`.
-- An unreadable `wait` (`debounce-[3oo]`) warns and uses the default.
-- Edges: debounce fires trailing, throttle both. Naming `leading` or `trailing` replaces the defaults: `click|throttle.leading` is leading only, `click|debounce.leading.trailing` both.
-- `key-[…]` takes any `KeyboardEvent.key` in lowercase (`key-[enter]`, `key-[arrowup]`, `key-[/]`); `key-[space]` for the spacebar. `[ ( { " '` can't be written; an unbalanced one swallows the rest of the value.
-- Key matching is exact once a key or held flag is named: `keydown|key-[enter]` ignores Shift+Enter; write `keydown|shift.key-[enter]` for that. A bare `keydown` sees every key.
-- A held flag alone matches nothing on a keyboard event (`keydown|meta`) and filters a mouse event (`click|ctrl`).
-- Modifier keys don't auto-repeat on macOS. For "while held", pair `keydown|key-[alt]` with `keyup|key-[alt]`.
+**Durations.** A `wait` or a source's `delay` is milliseconds (`300`) or a number with a unit: `ms`, `s`, or `m`. An unreadable `debounce` or `throttle` wait (`debounce-[3oo]`) warns and uses the default.
+
+**Exact key matching.** Once a trigger names a key or a held flag, matching is exact: `keydown|key-[enter]` ignores Shift+Enter, so write `keydown|shift.key-[enter]` for that. A bare `keydown` sees every key.
+
+**Holding a modifier key.** Modifier keys don't auto-repeat on macOS. For "while held", pair `keydown|key-[alt]` with `keyup|key-[alt]`.
 
 ### Trigger sources
 
-Triggers that aren't DOM events:
+In addition to DOM events, Rouse provides built-in reactive and lifecycle trigger sources:
 
 | Source | Fires | Example |
 | --- | --- | --- |
-| `ready` | Once the app is up; immediately for anything bound later | `ready: @cart` |
-| `wake` | When the enclosing scope activates (see `rz-wake`), and on each reconnect | `wake: /panel` |
+| `ready` | Once the app is up, or immediately for anything bound later | `ready: @cart` |
+| `wake` | When the enclosing scope activates (see `rz-wake`), and again on each reconnect. Requires an enclosing scope | `wake: /panel` |
 | `timeout-[delay]` | Once, after `delay` | `timeout-[5s]` |
 | `interval-[delay]` | Every `delay` | `interval-[30s]` |
 | `media-[query]` | When the media query matches, now or later | `media-[(min-width: 640px)]` |
-| `intersect`, `intersect-[ratio]` | Each time the element enters the viewport, at least `ratio` visible (0–1, default 0) | `intersect-[0.5]\|once` |
-| `interact` | On each `pointerover` or `focusin` on the element; add `once` for the first only | `interact\|once` |
+| `intersect`, `intersect-[ratio]` | Each time the element enters the viewport with at least `ratio` visible (0 to 1, default 0) | `intersect-[0.5]\|once` |
+| `interact` | On each `pointerover` or `focusin` on the element. Add `once` for the first only | `interact\|once` |
 | `idle` | Once, when the browser is idle | `idle` |
-| `page-visible`, `page-hidden` | Each time the page is shown or hidden (tab switch, minimize). Not at start: pair with `ready` | `ready page-visible: @feed` |
-| `edit-[@store]`, `edit-[@store.key]` | When your code (handlers, effects, timers) or `rz-model` edits the store, or that top-level key. Sync responses, deposits, `update()`, and `revert()` don't count. To follow every change, use `effect` | `edit-[@cart]\|debounce-[500ms]` |
-| `sse-[name]` *sse* | On a server-sent event named `name` from this element's stream or its descendants'; `sse-[message]` for unnamed messages | `sse-[done]`, `sse-[tick]\|root` |
+| `page-visible`, `page-hidden` | Each time the page is shown or hidden (tab switch, minimize). Neither fires at start, so pair with `ready` | `ready page-visible: @feed` |
+| `edit-[@store]`, `edit-[@store.key]` | Once for all the writes in a tick, when your code (handlers, effects, timers) or `rz-model` edits the store, or that top-level key. Sync responses, deposits, `update()`, and `revert()` don't count. To follow every change, use `effect` | `edit-[@cart]\|debounce-[500ms]` |
+| `sse-[name]` *sse* | On a server-sent event named `name` from this element's stream or its descendants'. Use `sse-[message]` for unnamed messages | `sse-[done]`, `sse-[tick]\|root` |
 
-On a source only `once`, timing, and its argument apply (`sse` also takes `root`); other modifiers are ignored without a warning.
+When using a built-in trigger source, only `once`, timing modifiers (`debounce`, `throttle`, `leading`, `trailing`), and the source's own bracketed argument apply (`sse-[…]` also supports `root`); other modifiers are ignored without a warning.
 
 ## Reactivity
 
