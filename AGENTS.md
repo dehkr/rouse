@@ -67,9 +67,15 @@ Four directive groups, each with one registration mechanism:
 
 - Introduce what a feature is for and how to use it before edge cases and constraints.
 - Use natural prose with varied sentence length, not clipped spec fragments. Em-dashes are fine.
-- Group edge cases under subheadings with bold lead-ins.
+- Join related points into paragraphs that follow cause, sequence, or contrast. Don't split them into one bullet or one short paragraph each.
+- Don't let prose pile into a wall of text. After two or three paragraphs, rest the eye with a subheading, a code example, a list, or a table. Choose the one that helps the reader with what comes next, not one added for decoration.
+- Use a bullet list for parallel items a reader scans or compares.
+- Keep a reference list in one table, with each row's caveats in its cells. Put only the long notes below it.
+- Group edge cases under subheadings. Add a bold lead-in only where a reader would jump straight to that paragraph.
 - Explain why a rule exists when that helps a developer predict behavior.
 - Keep every guarantee, type, and failure mode. An easier read is no less precise.
+- Include a detail only if it changes what a reader writes, what their code can rely on, or how they find a problem Rouse won't report. Say that a mistake warns or throws, not how often it warns or which error class comes back.
+- Don't use `→`; the docs font has no glyph for it. Write chains with `->`.
 
 ## Design rules
 
