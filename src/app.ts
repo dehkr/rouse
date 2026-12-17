@@ -63,7 +63,10 @@ import { StoreManager, type StoreOptions } from './store';
 export interface RouseConfig {
   /** Element or selector where the app mounts. Defaults to `document.documentElement`. */
   root?: string | HTMLElement;
-  /** Prepended to relative URLs in `rz-fetch`, `app.fetch()`, and `sync`/`sse` plugins. */
+  /**
+   * Base for relative URLs in `rz-fetch`, `app.fetch()`, and the `sync` and `sse`
+   * plugins. It works like a directory, and a URL with a leading slash replaces its path.
+   */
   baseUrl?: string;
   /** Default headers for every request. A `null` value removes the header. */
   headers?: Record<string, string | null>;
