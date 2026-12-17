@@ -6,25 +6,92 @@ const html = (body: string, headers: Record<string, string> = {}) =>
   new HttpResponse(body, { headers: { 'Content-Type': 'text/html', ...headers } });
 
 describe('response headers', () => {
-  it('dispatches a Rouse-Trigger event from the trigger after success', async () => {
+  it('dispatches a Rouse-Trigger event from the trigger after placing the response', async () => {
     worker.use(
-      http.post('/api/save', () => html('', { 'Rouse-Trigger': 'entry-added' })),
+      http.post('/api/save', () =>
+        html('<li>new</li>', { 'Rouse-Trigger': 'entry-added' }),
+      ),
     );
     const order: string[] = [];
-    const refresh = vi.fn(() => order.push('entry-added'));
+    const refresh = vi.fn(() => order.push(`entry-added ${$('ul').children.length}`));
     const { $ } = await mount(
       `<div data-rz-scope="s" data-rz-on="entry-added: refresh">
-        <button data-rz-fetch="click: POST /api/save" data-rz-place="null">Save</button>
+        <ul></ul>
+        <button data-rz-fetch="click: POST /api/save" data-rz-place="beforeend: ul">Save</button>
       </div>`,
       {
         scopes: { s: () => ({ refresh }) },
-        setup: (a) => a.on('rz:fetch:success', () => order.push('success')),
+        setup: (a) => {
+          a.on('rz:fetch:success', () => order.push('success'));
+          a.on('rz:dom:place', () => order.push('place'));
+          a.on('rz:fetch:end', () => order.push('end'));
+        },
       },
     );
     $('button').click();
-    await expect.poll(() => refresh.mock.calls.length).toBe(1);
-    expect(order).toEqual(['success', 'entry-added']);
+    await expect.poll(() => order).toContain('end');
+    expect(order).toEqual(['success', 'place', 'entry-added 1', 'end']);
   });
+
+  it('dispatches a Rouse-Trigger event after depositing the response', async () => {
+    worker.use(
+      http.get('/api/user', () =>
+        HttpResponse.json(
+          { name: 'Ada' },
+          { headers: { 'Rouse-Deposit': '@user', 'Rouse-Trigger': 'user-loaded' } },
+        ),
+      ),
+    );
+    const seen = vi.fn();
+    const { app } = await mount('', {
+      stores: { user: { name: '' } },
+      setup: (a) => a.on('user-loaded', () => seen(app.stores.get('user')!.name)),
+    });
+    await app.fetch('/api/user');
+    expect(seen).toHaveBeenCalledWith('Ada');
+  });
+
+  it('dispatches a Rouse-Trigger event when a listener cancels the placement', async () => {
+    worker.use(
+      http.get('/api/item', () => html('<b>new</b>', { 'Rouse-Trigger': 'item-ready' })),
+    );
+    const triggered = vi.fn();
+    const { $ } = await mount(
+      `<div id="target">kept</div>
+      <button data-rz-fetch="click: /api/item" data-rz-place="#target">Load</button>`,
+      {
+        setup: (a) => {
+          a.on('rz:dom:place:before', (e) => e.preventDefault());
+          a.on('item-ready', triggered);
+        },
+      },
+    );
+    $('button').click();
+    await expect.poll(() => triggered.mock.calls.length).toBe(1);
+    expect($('#target').textContent).toBe('kept');
+  });
+
+  it.each([
+    ['replaces', 'outerHTML', '<li id="item">saved</li>'],
+    ['removes', 'delete', ''],
+  ])(
+    'dispatches a Rouse-Trigger event from the ancestors of a trigger the response %s',
+    async (_, position, body) => {
+      worker.use(
+        http.post('/api/item', () =>
+          html(body, { 'Rouse-Place': position, 'Rouse-Trigger': 'item-saved' }),
+        ),
+      );
+      const heard: EventTarget[] = [];
+      const { $ } = await mount(
+        `<section><ul><li id="item" data-rz-fetch="click: POST /api/item">draft</li></ul></section>`,
+      );
+      $('section').addEventListener('item-saved', (e) => heard.push(e.target!));
+      $('#item').click();
+      await expect.poll(() => heard.length).toBe(1);
+      expect(heard[0]).toBe($('ul'));
+    },
+  );
 
   it('routes an error body into a store with Rouse-Deposit', async () => {
     worker.use(

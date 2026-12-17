@@ -13,9 +13,11 @@
  * Across the three event axes (request, destination, connection): a destination event
  * fires only when a destination changed, so failures belong to the request axis and
  * there's no patch or place `:error`. The request's terminal event fires before any
- * destination event. Request events fire for network operations only; a write that
- * sends nothing (`update()`, a guard-dropped trigger) emits none. SSE is not a request
- * family and must not be fitted to this contract: it has no terminal.
+ * destination event. A `Rouse-Trigger` event fires after them, once `run` returns, so
+ * a family must apply the response inside `run`. Request events fire for network
+ * operations only; a write that sends nothing (`update()`, a guard-dropped trigger)
+ * emits none. SSE is not a request family and must not be fitted to this contract: it
+ * has no terminal.
  *
  * Indicators are counted per element rather than owned by one request. An owner token
  * would handle one element firing twice but break two triggers sharing one indicator.
@@ -113,11 +115,12 @@ export async function runRequestLifecycle(
   };
 
   let settled = false;
+  let serverEvent: (() => void) | undefined;
 
   /**
-   * Classifies the settled response into `:abort`, `:error`, or `:success`, then
-   * dispatches any `Rouse-Trigger` header. Idempotent. Releases disabled elements
-   * first so listeners can focus them or start follow-up requests.
+   * Classifies the settled response into `:abort`, `:error`, or `:success`, and holds
+   * any `Rouse-Trigger` event until `run` returns. Idempotent. Releases disabled
+   * elements first so listeners can focus them or start follow-up requests.
    */
   const settle = (result: RouseResponse) => {
     if (settled) {
@@ -140,7 +143,12 @@ export async function runRequestLifecycle(
 
     const trigger = ownOriginHeaders(result)?.['rouse-trigger'];
     if (trigger) {
-      dispatchFrom(el, root, trigger, result);
+      // Captured before the response is applied, since placing it can remove `el`
+      const path = pathWithin(el, root);
+      serverEvent = () => {
+        const from = path.find((node) => root.contains(node)) ?? root;
+        dispatchFrom(from, root, trigger, result);
+      };
     }
   };
 
@@ -158,8 +166,26 @@ export async function runRequestLifecycle(
   } finally {
     trackInFlight(indicators, -1);
     release();
+    // New markup the response placed binds on the observer's microtask, so it doesn't
+    // hear this event. Calling `flushMutations()` first would bind it now, but would
+    // also run its scope setup and `ready` requests before this request's `:end`.
+    serverEvent?.();
     dispatchFrom(el, root, `${prefix}:end`, configDetail);
   }
+}
+
+/**
+ * Returns `el` and its ancestors below `root`, nearest first. Empty once `el` has left `root`.
+ */
+function pathWithin(el: Element, root: Element): Element[] {
+  if (!root.contains(el)) {
+    return [];
+  }
+  const path: Element[] = [];
+  for (let node: Element | null = el; node && node !== root; node = node.parentElement) {
+    path.push(node);
+  }
+  return path;
 }
 
 /**

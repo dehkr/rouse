@@ -146,6 +146,8 @@ export async function runFetch(
       finalOptions.indicator = null;
     }
 
+    let redirect: string | null = null;
+
     const outcome = await runRequestLifecycle({
       el: hostEl,
       root: app.root,
@@ -164,7 +166,9 @@ export async function runFetch(
         }
 
         try {
-          return await sendAndRoute(finalOptions, app, handle);
+          const sent = await sendAndRoute(finalOptions, app, handle);
+          redirect = sent.redirect;
+          return sent.result;
         } finally {
           if (marked) {
             writes.delete(marked);
@@ -172,6 +176,11 @@ export async function runFetch(
         }
       },
     });
+
+    // After `:end`, so every listener runs before the page starts to unload
+    if (redirect) {
+      window.location.assign(redirect);
+    }
 
     return outcome === PREVENTED
       ? errorResponse(finalOptions, {
@@ -190,14 +199,15 @@ export async function runFetch(
 }
 
 /**
- * Sends the request, follows `Rouse-Redirect` and `Rouse-Replace-Url`, and routes the
- * payload. Throws settle as `INTERNAL_ERROR` in `runRequestLifecycle`.
+ * Sends the request, follows `Rouse-Replace-Url`, and routes the payload. Returns any
+ * `Rouse-Redirect` URL for the caller to navigate to once the lifecycle ends. Throws
+ * settle as `INTERNAL_ERROR` in `runRequestLifecycle`.
  */
 async function sendAndRoute(
   options: ResolvedRequest,
   app: RouseApp,
   handle: LifecycleHandle,
-): Promise<RouseResponse> {
+): Promise<{ result: RouseResponse; redirect: string | null }> {
   const result = await request(options, app);
   const rouseHeaders = extractRouseHeaders(ownOriginHeaders(result));
 
@@ -206,8 +216,7 @@ async function sendAndRoute(
   const redirect = navigableUrl(rouseHeaders.redirect);
   if (redirect) {
     handle.settle(result);
-    window.location.assign(redirect);
-    return result;
+    return { result, redirect };
   }
 
   replacePageUrl(rouseHeaders.replaceUrl);
@@ -224,7 +233,7 @@ async function sendAndRoute(
   if (result.response && result.error?.code !== 'CANCELED') {
     routePayload(app, result, 'fetch');
   }
-  return result;
+  return { result, redirect: null };
 }
 
 type QueryParams = NonNullable<FetchRequest['params']>;

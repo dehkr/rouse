@@ -327,6 +327,95 @@ describe('store pull', () => {
   });
 });
 
+describe('Rouse-Trigger on push and pull', () => {
+  it('dispatches after the pull response patches the store', async () => {
+    worker.use(
+      http.get('/api/profile', () =>
+        HttpResponse.json({ name: 'Grace' }, { headers: { 'Rouse-Trigger': 'pulled' } }),
+      ),
+    );
+    const order: string[] = [];
+    const { app } = await mount('', {
+      setup: (a) => {
+        a.store('profile', { name: 'Ada' }, { url: '/api/profile' });
+        a.on('rz:pull:success', () => order.push('success'));
+        a.on('rz:store:patch', () => order.push('patch'));
+        a.on('pulled', () => order.push(`pulled ${app.stores.get('profile')!.name}`));
+        a.on('rz:pull:end', () => order.push('end'));
+      },
+    });
+    await app.stores.pull('profile');
+
+    expect(order).toEqual(['success', 'patch', 'pulled Grace', 'end']);
+  });
+
+  it('dispatches when a rz:store:patch:before listener cancels the patch', async () => {
+    worker.use(
+      http.get('/api/profile', () =>
+        HttpResponse.json({ name: 'Grace' }, { headers: { 'Rouse-Trigger': 'pulled' } }),
+      ),
+    );
+    const pulled = vi.fn();
+    const { app } = await mount('', {
+      setup: (a) => {
+        a.store('profile', { name: 'Ada' }, { url: '/api/profile' });
+        a.on('rz:store:patch:before', (e) => e.preventDefault());
+        a.on('pulled', pulled);
+      },
+    });
+    await app.stores.pull('profile');
+
+    expect(app.stores.get('profile')!.name).toBe('Ada');
+    expect(pulled).toHaveBeenCalledOnce();
+  });
+
+  it('dispatches for a push that a newer request superseded', async () => {
+    worker.use(
+      http.patch('/api/doc', async () => {
+        await delay(50);
+        return HttpResponse.json({}, { headers: { 'Rouse-Trigger': 'saved' } });
+      }),
+      http.get('/api/doc', () => HttpResponse.json({})),
+    );
+    const order: string[] = [];
+    const { app } = await mount('', {
+      setup: (a) => {
+        a.store('doc', { text: 'a' }, { url: '/api/doc' });
+        a.on('saved', () => order.push('saved'));
+        a.on('rz:push:end', () => order.push('push end'));
+      },
+    });
+    app.stores.get('doc')!.text = 'b';
+    const push = app.stores.push('doc');
+    await app.stores.pull('doc');
+    await push;
+
+    expect(order).toEqual(['saved', 'push end']);
+  });
+
+  it('skips a canceled pull', async () => {
+    worker.use(
+      http.get('/api/doc', async () => {
+        await delay(50);
+        return HttpResponse.json({}, { headers: { 'Rouse-Trigger': 'pulled' } });
+      }),
+    );
+    const pulled = vi.fn();
+    const { app } = await mount('', {
+      setup: (a) => {
+        a.store('doc', { text: 'a' }, { url: '/api/doc' });
+        a.on('pulled', pulled);
+      },
+    });
+    const first = app.stores.pull('doc');
+    await app.stores.pull('doc');
+    await first;
+
+    // The newer pull aborts the first, so only one response arrives
+    expect(pulled).toHaveBeenCalledOnce();
+  });
+});
+
 describe('a payload rewritten in rz:store:patch:before', () => {
   const dirtyRoots = (app: { stores: { status(name: string): any } }, name: string) =>
     Object.keys(app.stores.status(name)!.dirtyRoots);

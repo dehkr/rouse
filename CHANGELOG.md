@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking:** Bind directives outside a scope before scopes when adding markup to a running app, matching initial load, so `rz-on` catches scope and request events and `ready` requests read `rz-model` values. A store created in a scope's `setup` no longer resolves for those outer directives; register it with `app.store()` before `start()`.
+- **Breaking:** Dispatch the `Rouse-Trigger` event after a fetch, push, or pull applies its response, right before `:end`, so listeners see the placed HTML and the updated store. A trigger element that the response replaces or removes dispatches it from its nearest remaining ancestor.
 - **Breaking:** Fail a request with an unserializable body or an invalid header as `INVALID_REQUEST`, which now runs `error` interceptors. Match `error.code === 'INVALID_REQUEST'` instead of `INTERNAL_ERROR`.
 - **Breaking:** Ignore `Rouse-*` response headers on cross-origin responses; only the app's own server can direct Rouse.
 - **Breaking:** Throw when `app.store()` or `app.stores.update()` receives a class instance, `Map`, `Date`, or other non-plain object, which previously created a store that never updated the DOM.
