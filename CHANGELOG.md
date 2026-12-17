@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Bind markup passed to the scope `scan()` when called from `connect()`, an `rz:scope:connect` listener, or a handler that runs while the scope mounts, instead of ignoring the call.
+- Bind an element once when a trigger that fires during binding, such as `ready`, calls `scan()` on a subtree containing it, preventing stack-overflow recursion.
+- Preserve bindings created by `scan()` inside an `effect()` across effect re-runs.
 - Refuse `Rouse-Redirect` URLs that aren't `http:` or `https:`, preventing `javascript:` URLs from executing.
 - Ignore `__proto__` keys in store data, so parsed JSON can no longer replace an object's prototype (in a store or its saved copies) or merge fields into a store without re-running effects.
 - Report a cancellation, timeout, or dropped connection during response body download as `CANCELED`, `TIMEOUT`, or `NETWORK_ERROR` instead of `PARSE_ERROR`, so replaced requests fire `:abort`.

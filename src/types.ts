@@ -782,7 +782,11 @@ export type ScopeCtx<E extends Element = HTMLElement> = {
    * `app.sse`, or `app.interceptor` to end what they start along with the scope.
    */
   term: AbortSignal;
-  /** Scans a newly added DOM subtree for directives and initializes them. */
+  /**
+   * Binds the directives in a subtree you inserted without waiting for Rouse to notice it.
+   * Request directives such as `rz-fetch`, and nested scopes, still wait. Does nothing
+   * during setup, since the whole region is bound when setup returns.
+   */
   scan: (newNode: Element) => void;
 };
 

@@ -10,6 +10,7 @@
 import { effectScope } from 'alien-signals';
 import type { RouseApp } from '../app';
 import { err, fail, warn } from '../core/diagnostics';
+import { untracked } from '../reactivity/reactive';
 import type { ScopeCtx, ScopeSetup, VoidFn, TriggerDef } from '../types';
 import { bindScope } from './binder';
 import { attachWakeStrategies } from './events';
@@ -103,10 +104,7 @@ export function teardownScopeNode(el: HTMLElement, removedNode: Element) {
 function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
   let instance: any;
   let isDestroyed = false;
-  let binding: {
-    scan: (el: Element) => void;
-    teardown: (el: Element) => void;
-  } | null = null;
+  let binding: ReturnType<typeof bindScope> | null = null;
 
   const cleanups: VoidFn[] = [];
   const abortCtrl = new AbortController();
@@ -121,7 +119,8 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
     cleanups.reverse().forEach((fn) => fn());
   };
 
-  const scan = (node: Element) => binding?.scan(node);
+  // Untracked, or bindings made inside a caller's `effect()` would stop when it re-runs
+  const scan = (node: Element) => untracked(() => binding?.scan(node));
 
   const context: ScopeCtx = {
     host: el,
@@ -155,9 +154,10 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
 
   if (!setupFailed) {
     const stopBindingScope = effectScope(() => {
-      const { unbindDom, scan, teardown } = bindScope(el, instance, app);
-      binding = { scan, teardown };
-      cleanups.push(unbindDom);
+      // Assigned before mounting, so `scan` works from `connect()`
+      binding = bindScope(el, instance, app);
+      cleanups.push(binding.unbindDom);
+      binding.mount();
     });
 
     cleanups.push(stopBindingScope);
