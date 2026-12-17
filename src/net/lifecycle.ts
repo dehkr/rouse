@@ -166,9 +166,8 @@ export async function runRequestLifecycle(
   } finally {
     trackInFlight(indicators, -1);
     release();
-    // New markup the response placed binds on the observer's microtask, so it doesn't
-    // hear this event. Calling `flushMutations()` first would bind it now, but would
-    // also run its scope setup and `ready` requests before this request's `:end`.
+    // Markup the response placed can hear this: the observer's microtask binds it during
+    // the `await` above. Don't dispatch synchronously after applying the response.
     serverEvent?.();
     dispatchFrom(el, root, `${prefix}:end`, configDetail);
   }

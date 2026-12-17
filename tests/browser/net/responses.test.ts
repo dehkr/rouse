@@ -71,6 +71,30 @@ describe('response headers', () => {
     expect($('#target').textContent).toBe('kept');
   });
 
+  it('dispatches a Rouse-Trigger event to markup the response placed', async () => {
+    worker.use(
+      http.get('/api/item', () =>
+        html(
+          `<p data-rz-on="item-added|root: inOuter">a</p>
+          <p data-rz-scope="row" data-rz-on="item-added|root: inOwn">b</p>`,
+          { 'Rouse-Trigger': 'item-added' },
+        ),
+      ),
+    );
+    const inOuter = vi.fn();
+    const inOwn = vi.fn();
+    const { $ } = await mount(
+      `<div data-rz-scope="list">
+        <div id="log"></div>
+        <button data-rz-fetch="click: /api/item" data-rz-place="#log">Load</button>
+      </div>`,
+      { scopes: { list: () => ({ inOuter }), row: () => ({ inOwn }) } },
+    );
+    $('button').click();
+    await expect.poll(() => inOuter.mock.calls.length).toBe(1);
+    expect(inOwn).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ['replaces', 'outerHTML', '<li id="item">saved</li>'],
     ['removes', 'delete', ''],
