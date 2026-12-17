@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import {
   parseDeclarations,
   parseDirectiveValue,
@@ -9,10 +9,6 @@ import {
   safeJSONParse,
   stripQuotes,
 } from '../../../src/core/parser';
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 const silenceWarn = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 

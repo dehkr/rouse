@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import { delay, HttpResponse, http, worker } from '../helpers/network';
 import { mount } from '../helpers/mount';
 import { sync } from '../../../src/plugins/sync';
+import type { ErrorInterceptor } from '../../../src/types';
 
 describe('interceptors', () => {
   it('lets an async request interceptor add a header', async () => {
@@ -65,6 +66,64 @@ describe('interceptors', () => {
     expect(error?.message).toBe('Try again later.');
     expect(seen).toHaveBeenCalledWith('Try again later.');
   });
+
+  it('keeps the error when an error interceptor returns nothing', async () => {
+    worker.use(
+      http.get('/api/fail', () =>
+        HttpResponse.html('<p>Server error</p>', { status: 500 }),
+      ),
+    );
+    const seen = vi.fn();
+    const events: string[] = [];
+    const { $ } = await mount(
+      `<button data-rz-fetch="click: /api/fail" data-rz-place="#out">Load</button>
+      <div id="out">Before</div>`,
+      {
+        setup: (a) => {
+          a.interceptor('error', (error) => {
+            error.message = 'Logged';
+          });
+          a.interceptor('error', (error) => {
+            seen(error);
+            return error;
+          });
+          for (const phase of ['success', 'error']) {
+            a.on(`rz:fetch:${phase}`, () => events.push(phase));
+          }
+        },
+      },
+    );
+
+    $('button').click();
+    await expect.poll(() => events).toEqual(['error']);
+
+    expect(seen).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 500, message: 'Logged' }),
+    );
+    expect($('#out').textContent).toBe('Before');
+  });
+
+  // The type allows only an error, a response, or nothing; plain JavaScript returns anything
+  it.each([null, false, 0, '', 1, 'logged'])(
+    'keeps the error when an error interceptor returns %o',
+    async (value) => {
+      worker.use(http.get('/api/fail', () => new HttpResponse(null, { status: 503 })));
+      const events: string[] = [];
+      const { app } = await mount('', {
+        setup: (a) => {
+          a.interceptor('error', (() => value) as unknown as ErrorInterceptor);
+          for (const phase of ['success', 'error']) {
+            a.on(`rz:fetch:${phase}`, () => events.push(phase));
+          }
+        },
+      });
+
+      const { error } = await app.fetch('/api/fail');
+
+      expect(error).toMatchObject({ code: 503 });
+      expect(events).toEqual(['error']);
+    },
+  );
 
   it('fails the request as NETWORK_ERROR when a request interceptor throws', async () => {
     const boom = new Error('no token');

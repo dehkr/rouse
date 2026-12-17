@@ -19,7 +19,6 @@ function track(fn: () => unknown) {
 
 afterEach(() => {
   stops.splice(0).forEach((stop) => stop());
-  vi.restoreAllMocks();
 });
 
 describe('batch()', () => {

@@ -73,6 +73,26 @@ describe('store push', () => {
     expect(cart.count).toBe(0);
   });
 
+  it('stays dirty after a failure when an error interceptor returns nothing', async () => {
+    worker.use(http.patch('/api/cart', () => new HttpResponse(null, { status: 500 })));
+    const events: string[] = [];
+    const { app } = await mount('', {
+      setup: (a) => {
+        a.store('cart', { count: 0 }, { url: '/api/cart' });
+        a.interceptor('error', () => {});
+        for (const phase of ['success', 'error']) {
+          a.on(`rz:push:${phase}`, () => events.push(phase));
+        }
+      },
+    });
+    app.stores.get('cart')!.count = 5;
+    await app.stores.push('cart');
+
+    expect(events).toEqual(['error']);
+    expect(app.stores.isDirty('cart')).toBe(true);
+    expect(app.stores.status('cart')!.error?.code).toBe(500);
+  });
+
   it('holds a push made during another and sends one follow-up', async () => {
     const bodies: unknown[] = [];
     worker.use(

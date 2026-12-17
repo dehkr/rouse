@@ -60,6 +60,7 @@ describe('error interceptor resend', () => {
       ),
     );
     const events: string[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { app } = await mount('', {
       setup: (a) => {
         a.interceptor('error', retry(3));
@@ -76,6 +77,63 @@ describe('error interceptor resend', () => {
     expect(status).toBe(200);
     expect(data).toEqual({ v: 2 });
     expect(events).toEqual(['start', 'success', 'end']);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns when an interceptor discards a successful resend', async () => {
+    let served = 0;
+    worker.use(
+      http.get('/api/flaky', () =>
+        ++served === 1
+          ? new HttpResponse(null, { status: 503 })
+          : HttpResponse.json({ v: 2 }),
+      ),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { app } = await mount('', {
+      setup: (a) =>
+        a.interceptor('error', async (_error, _config, { resend }) => {
+          await resend();
+        }),
+    });
+
+    const { error } = await app.fetch('/api/flaky');
+
+    expect(served).toBe(2);
+    expect(error?.code).toBe(503);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("didn't return the successful response from 'resend()'"),
+    );
+  });
+
+  it("doesn't warn when an interceptor falls back to the first error after a failed resend", async () => {
+    let served = 0;
+    worker.use(
+      http.get(
+        '/api/down',
+        () => new HttpResponse(null, { status: ++served === 1 ? 503 : 500 }),
+      ),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const retried = new WeakSet<object>();
+    const { app } = await mount('', {
+      setup: (a) =>
+        a.interceptor('error', async (error, config, { resend }) => {
+          if (retried.has(config)) {
+            return error;
+          }
+          retried.add(config);
+          const result = await resend();
+          return result.error ? error : result;
+        }),
+    });
+
+    const { error } = await app.fetch('/api/down');
+
+    expect(served).toBe(2);
+    expect(error?.code).toBe(503);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('runs the error chain on every failed attempt until the interceptor stops', async () => {

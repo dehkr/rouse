@@ -1,10 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { RouseApp } from '../../../src/app';
 import { resolveRequestConfig } from '../../../src/net/config';
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 const app = {
   config: { timeout: 8000, credentials: 'same-origin', headers: {} },

@@ -4,10 +4,6 @@ import { isPlainObject } from '../../../src/core/serializable';
 import { clone, hasAccessor, patchState } from '../../../src/core/state';
 import { reactive } from '../../../src/reactivity/reactive';
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 describe('clone', () => {
   it('copies nested data without sharing references', () => {
     const src = { a: { b: [1, { c: 2 }] } };

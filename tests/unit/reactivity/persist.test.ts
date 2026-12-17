@@ -33,7 +33,6 @@ beforeEach(() => {
 afterEach(() => {
   stops.splice(0).forEach((stop) => stop());
   vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 // Report latches and claim warnings are page-wide, so every test uses its own keys

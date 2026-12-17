@@ -18,7 +18,10 @@
  * failure can reach the error chain and kept across attempts. Otherwise the key would
  * be free during a backoff: a newer keyed request wouldn't cancel the retries, and the
  * resend would abort that newer request. An error interceptor ends the request only by
- * returning a `resend()` result. Any other return replaces the error.
+ * returning a `resend()` result. Returning anything but an object keeps the error. A
+ * falsy `error` reads as success downstream, where a fetch would route the error body
+ * and a push would advance the store's baseline. A truthy primitive has no `code` or
+ * `message`. Any other object replaces the error.
  *
  * A claim never aborts a write: the newer request is canceled instead. Enforce that at
  * the claim, where the key and method are final. The fetch engine's earlier drop can't
@@ -210,21 +213,39 @@ async function runErrorInterceptors(
   flight: Flight,
 ): Promise<RequestError | RouseResponse> {
   const signal = cancelSignal(config, app, flight);
+  let resendSucceeded = false;
 
   const resend = async (): Promise<RouseResponse> => {
     const result = signal.aborted
       ? errorResponse(config, mapCatchError(signal.reason, 'CANCELED'))
       : await attempt(config, app, flight);
     resent.add(result);
+    if (__DEV__) {
+      resendSucceeded ||= !result.error;
+    }
     return result;
   };
 
   for (const fn of app._interceptors.error) {
+    if (__DEV__) {
+      resendSucceeded = false;
+    }
     const result = await fn(error, config, { resend, signal });
     if (isResent(result)) {
       return result;
     }
-    if (__DEV__ && result != null && typeof result === 'object' && 'config' in result) {
+    // Only a discarded success warns: falling back to the first error after a failed
+    // resend can be deliberate
+    if (__DEV__ && resendSucceeded) {
+      warn(
+        "An error interceptor didn't return the successful response from 'resend()', so the request still fails. Return the result of 'resend()' to end the request with it.",
+        ...(config.triggerEl ? [config.triggerEl] : []),
+      );
+    }
+    if (typeof result !== 'object' || result === null) {
+      continue;
+    }
+    if (__DEV__ && 'config' in result) {
       warn(
         "An error interceptor returned a response that 'resend()' didn't produce, so it's treated as the error. Return the result of 'resend()' to end the request with it.",
         ...(config.triggerEl ? [config.triggerEl] : []),
@@ -272,6 +293,7 @@ function cancelSignal(
   return AbortSignal.any([flight.controller.signal, app._bindSignal(config.signal)]);
 }
 
-function isResent(outcome: RequestError | RouseResponse): outcome is RouseResponse {
-  return resent.has(outcome);
+function isResent(outcome: unknown): outcome is RouseResponse {
+  // `WeakSet.has` returns false for a primitive rather than throwing
+  return resent.has(outcome as object);
 }

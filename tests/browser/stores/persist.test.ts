@@ -16,7 +16,6 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.clear();
-  vi.restoreAllMocks();
 });
 
 describe('persisted reactive() in a scope', () => {

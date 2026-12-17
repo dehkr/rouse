@@ -113,6 +113,9 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: false },
   },
   test: {
+    // Restores `vi.spyOn` spies before each test, so a `console` spy can't mute warnings
+    // or carry call counts into later tests
+    restoreMocks: true,
     projects: [
       {
         extends: true,

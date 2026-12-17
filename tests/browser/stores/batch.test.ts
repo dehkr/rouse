@@ -22,7 +22,6 @@ function track(fn: () => unknown) {
 afterEach(() => {
   stops.splice(0).forEach((stop) => stop());
   localStorage.clear();
-  vi.restoreAllMocks();
 });
 
 const mountAbc = () =>

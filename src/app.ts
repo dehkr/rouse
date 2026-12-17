@@ -340,9 +340,10 @@ export class RouseApp {
   /**
    * Registers a function that runs on every fetch, push, and pull, in registration order.
    *
-   * A `request` interceptor may edit `config` in place. `response` and `error`
-   * interceptors must return a value, or `data` or `error` becomes `undefined`. Pass
-   * `signal: term` inside a scope, or the interceptor lasts as long as the app.
+   * A `request` or `error` interceptor may edit its argument in place and return
+   * nothing. A `response` interceptor must return a value, or `data` becomes
+   * `undefined`. Pass `signal: term` inside a scope, or the interceptor lasts as long
+   * as the app.
    *
    * @returns A function that removes the interceptor.
    *

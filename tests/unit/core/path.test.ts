@@ -1,14 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import {
   getNestedVal,
   getPathParts,
   getPathRoot,
   setNestedVal,
 } from '../../../src/core/path';
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 describe('getNestedVal', () => {
   it('reads a top-level and a nested key', () => {

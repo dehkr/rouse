@@ -687,8 +687,9 @@ export type ResponseInterceptor = (
 ) => any | Promise<any>;
 
 /**
- * Runs when a request fails. Return a modified error to override what propagates, or
- * return the result of `request.resend()` to end the request with that response.
+ * Runs when a request fails. Edit the error in place and return nothing, return a
+ * replacement error, or return the result of `resend()` to end the request with that
+ * response.
  */
 export type ErrorInterceptor = (
   error: RequestError,
@@ -705,7 +706,7 @@ export type ErrorInterceptor = (
      */
     signal: AbortSignal;
   },
-) => RequestError | RouseResponse | Promise<RequestError | RouseResponse>;
+) => RequestError | RouseResponse | void | Promise<RequestError | RouseResponse | void>;
 
 /** The three points in the request lifecycle where interceptors can be registered. */
 export type InterceptorPhase = 'request' | 'response' | 'error';
