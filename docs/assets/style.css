@@ -24,7 +24,7 @@
   --subtle: light-dark(#f8f8f8, #262D35);
   --code: light-dark(#eeeeee, #313B46);
   --highlight: light-dark(#ffffff, #465464);
-  --border: light-dark(#e8e8e8, #363E47);
+  --border: light-dark(#f0f0f0, #30343E);
   --link: light-dark(#0969da, #4493f8);
   --flash: light-dark(#F8EFE2, #4B443B);
   --tok-comment: light-dark(#637080, #8296aa);
@@ -100,6 +100,12 @@
   box-sizing: border-box;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -123,7 +129,8 @@ main {
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   line-height: 1.25;
   margin: 1.75em 0 0.5em;
   font-weight: 600;
@@ -149,6 +156,10 @@ h3 {
   font-size: 1.3em;
 }
 
+h4 {
+  font-size: 1.1em;
+}
+
 p,
 ul,
 ol,
@@ -156,6 +167,10 @@ blockquote,
 pre,
 table {
   margin: 0.5em 0 1.75em;
+}
+
+p:last-child {
+  margin-bottom: 0;
 }
 
 h2 + p {
@@ -172,7 +187,7 @@ li {
 }
 
 li + li {
-  margin-top: 0.6em;
+  margin-top: 0.4em;
 }
 
 a {
@@ -184,13 +199,41 @@ a:hover {
   text-decoration: underline;
 }
 
-blockquote {
-  margin-left: 0;
-  margin-bottom: 3rem;
+#introduction + p {
+  margin-bottom: 2rem;
   font-size: 1.4em;
   line-height: 1.6;
   letter-spacing: -0.2px;
+  /* color: var(--muted); */
+}
+
+/* Blockquotes render as info banners */
+blockquote {
+  position: relative;
+  margin-left: 0;
+  padding: 1rem 1rem 1rem 3rem;
+  /* font-size: 1.4em; */
+  line-height: 1.6;
+  letter-spacing: -0.2px;
   color: var(--muted);
+  background: color-mix(in srgb, var(--link) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--link) 35%, transparent);
+  border-radius: 5px;
+}
+
+blockquote::before {
+  content: '';
+  position: absolute;
+  top: calc(1rem + 0.8em - 9px);
+  left: 1rem;
+  width: 18px;
+  height: 18px;
+  background: var(--link);
+  mask: url('/assets/icons/info.svg') center / contain no-repeat;
+}
+
+blockquote p {
+  margin: 0;
 }
 
 code,
@@ -204,7 +247,6 @@ code {
   padding: 0 0.2em 0.08em;
   border-radius: 3px;
   overflow-wrap: anywhere;
-  border: 1px solid var(--border);
 }
 
 pre > code {
@@ -212,11 +254,12 @@ pre > code {
   padding: 0;
   font-size: inherit;
   line-height: 1.6;
-  border: none;
 }
 
 :not(pre) > code {
   white-space: break-spaces;
+  border: 1px solid var(--border);
+  color: var(--muted)
 }
 
 pre {
@@ -225,7 +268,7 @@ pre {
   padding-top: 2rem;
   margin-inline: -1.75rem;
   margin-block: 2.5rem;
-  border-radius: 12px;
+  border-radius: 5px;
 }
 
 /* Scroll the code, not the pre, so the language badge can overhang the pre's edge */
@@ -297,7 +340,7 @@ td:last-child {
 th {
   font-weight: 500;
   font-size: 0.92em;
-  min-width: 150px;
+  min-width: 180px;
   padding-bottom: 8px;
   code {
     font: inherit;
@@ -312,6 +355,7 @@ td {
 
 td:first-child {
   font-weight: 500;
+  min-width: 190px;
   & em {
     font-family: var(--font-mono);
     font-weight: 400;
