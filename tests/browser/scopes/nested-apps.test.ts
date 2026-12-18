@@ -95,6 +95,23 @@ describe('nested app inside an outer scope', () => {
     expect($('b').textContent).toBe('inner');
   });
 
+  it("doesn't fire the outer app's ready trigger", async () => {
+    const readyStates: boolean[] = [];
+    await mount(MARKUP, {
+      scopes: { outer: () => ({}) },
+      stores: outerStores([]),
+      setup: (app) => {
+        app.on('ready', () => readyStates.push(app.isReady));
+        // Started first, so it's ready before the outer app is
+        labelApp(app.root.querySelector('#inner')!, 'inner', []).start();
+      },
+    });
+    // `mount` resolves on the first `rz:app:ready` to reach the root, the nested one
+    await nextFrame();
+
+    expect(readyStates).toEqual([true]);
+  });
+
   it("doesn't fire its wake trigger when the outer scope connects", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const hits: string[] = [];

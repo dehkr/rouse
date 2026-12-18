@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stop a nested app's `rz:app:ready` from firing the outer app's `ready` triggers, which ran early and then never ran when the outer app became ready.
 - Bind markup passed to the scope `scan()` when called from `connect()`, an `rz:scope:connect` listener, or a handler that runs while the scope mounts, instead of ignoring the call.
 - Bind an element once when a trigger that fires during binding, such as `ready`, calls `scan()` on a subtree containing it, preventing stack-overflow recursion.
 - Keep the error when an `error` interceptor returns anything but an object, instead of ending the failed request as a success or replacing the error with that value. A logging interceptor no longer places an error body in the page or marks a failed push as saved.
