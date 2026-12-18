@@ -573,7 +573,7 @@ export interface FetchConfig extends BaseRequestConfig {
   submitter?: HTMLElement | null;
 }
 
-/** The final unified options object for a fetch. */
+/** Options for `app.fetch`: any `RequestInit` field, plus Rouse's own. */
 export type FetchRequest = Omit<RequestInit, 'body' | 'headers'> & FetchConfig;
 
 /**
@@ -624,7 +624,7 @@ export interface SseOptions {
  */
 export type RouseSse = (resource: string, options?: SseOptions) => VoidFn;
 
-/** The enhanced response object returned by `app.fetch` and `request()`. */
+/** The result of a request: the parsed body, any error, and the HTTP details. */
 export interface RouseResponse<T = any> {
   /**
    * Parsed response body. On a 4xx or 5xx response it's the error body, also on
@@ -677,8 +677,8 @@ export type RequestInterceptor = (
 ) => FetchRequest | void | Promise<FetchRequest | void>;
 
 /**
- * Runs after a successful response is received. Return a modified value to override
- * response data.
+ * Runs after a successful response is received. The return value replaces the response
+ * data, so returning nothing sets it to `undefined`.
  */
 export type ResponseInterceptor = (
   data: any,

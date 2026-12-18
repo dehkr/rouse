@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `page-visible` and `page-hidden` trigger sources that fire when the page becomes visible or hidden.
 - Add `resend()` and `signal` to `error` interceptors for retrying a failed fetch, push, or pull.
 - Support `rz-request` on store scripts, applying its options to every push and pull of the store.
+- Export the `FetchRequest`, `RouseResponse`, `RequestError`, `RequestInterceptor`, `ResponseInterceptor`, and `ErrorInterceptor` types from `rousejs`.
 
 ### Changed
 

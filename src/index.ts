@@ -11,10 +11,16 @@ export type { EffectOptions } from './reactivity/effect';
 export type { PersistStorage, ReactiveOptions } from './reactivity/reactive';
 export type {
   BindableValue,
+  ErrorInterceptor,
+  FetchRequest,
   HandlerCtx,
   LifecycleEvent,
   LifecycleEventMap,
   RenderHandlerCtx,
+  RequestError,
+  RequestInterceptor,
+  ResponseInterceptor,
+  RouseResponse,
   RouseSse,
   ScopeCtx,
   ScopeSetup,
