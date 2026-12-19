@@ -2,9 +2,9 @@
 
 ## Introduction
 
-Rouse is a JavaScript reactivity and state sync layer for server-rendered HTML. Keep the server as your source of truth and still get rich client-side state, without the overhead of a full SPA. HTML attributes wire things up while logic stays in reusable, testable JavaScript. Server updates and client reactivity share one system and one syntax, giving you a versatile tool to build anything from simple CRUD apps to live dashboards or interactive games.
+Rouse is a JavaScript library for reactive UI and server-driven HTML. Keep the server as your source of truth and still get rich client-side state, without the overhead of a full SPA. HTML attributes wire things up while logic stays in reusable, testable JavaScript. Server updates and client reactivity share one system and one syntax, giving you a versatile tool to build anything from simple CRUD apps to live dashboards or interactive games.
 
-> **Rouse is pre-release software.** This documentation covers Rouse version 0.18.0. The source is on [GitHub](https://github.com/dehkr/rouse), and the package is available on [npm](https://www.npmjs.com/package/rousejs).
+> **Rouse is pre-release software.** This documentation covers Rouse version 0.19.0. The source is on [GitHub](https://github.com/dehkr/rouse), and the package is available on [npm](https://www.npmjs.com/package/rousejs).
 
 ### Features
 
@@ -44,8 +44,8 @@ const app = rouse({ plugins: [sync, sse] });
 <script type="importmap">
   {
     "imports": {
-      "rousejs": "https://cdn.jsdelivr.net/npm/rousejs@0.18.0/dist/rouse.min.js",
-      "rousejs/sync": "https://cdn.jsdelivr.net/npm/rousejs@0.18.0/dist/sync.min.js"
+      "rousejs": "https://cdn.jsdelivr.net/npm/rousejs@0.19.0/dist/rouse.min.js",
+      "rousejs/sync": "https://cdn.jsdelivr.net/npm/rousejs@0.19.0/dist/sync.min.js"
     }
   }
 </script>
@@ -684,6 +684,22 @@ A pull never clobbers a top-level key that has unsaved local edits. When those e
 Edits made while a push or pull is in flight go further: Rouse skips the whole response and fires `rz:store:patch:skipped` instead of `rz:store:patch`.
 
 An `rz:store:patch:before` rewrite applies to the store, not to the `revert()` baseline. A key the listener changes or removes reads dirty while the store differs from what the server sent, and the next push sends the store's value.
+
+Unlike a pull, a deposit doesn't protect unsaved edits. `rz-deposit`, `Rouse-Deposit`, stream messages, and `app.stores.deposit()` overwrite them in the keys they carry and mark those keys synced. To keep a user's draft when a live update arrives, drop those keys before they apply:
+
+```js
+app.on('rz:store:patch:before', (e) => {
+  const { storeName, operation, payload } = e.detail;
+  if (operation !== 'sse') {
+    return;
+  }
+  for (const key of Object.keys(payload)) {
+    if (app.stores.isDirty(storeName, key)) {
+      delete payload[key];
+    }
+  }
+});
+```
 
 #### Concurrent and failed requests
 
