@@ -21,6 +21,7 @@
 import type { RouseApp } from '../../app';
 import { bindToSignal } from '../../core/abort';
 import { dispatchFrom } from '../../core/dispatch';
+import { isPlainObject } from '../../core/serializable';
 import type {
   LifecycleEventMap,
   SseCloseReason,
@@ -222,7 +223,7 @@ function onMessage(entry: StreamEntry, event: string, e: MessageEvent) {
   // Named messages are events for `sse-[name]` triggers, never payloads
   const routable = event === DEFAULT_EVENT;
   // A body that didn't parse to an object or array routes as HTML, as sent
-  const payload = Array.isArray(data) || core.isPlainObject(data) ? data : raw;
+  const payload = Array.isArray(data) || isPlainObject(data) ? data : raw;
 
   for (const ref of entry.refs) {
     // Route before dispatch, so a message listener sees the DOM already placed

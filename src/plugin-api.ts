@@ -20,7 +20,6 @@ import { hasPlugin, needsPlugin, type PluginName } from './core/plugins';
 import { parseTriggers, safeJSONParse } from './core/parser';
 import { parseStoreName } from './core/resolve';
 import { getNestedVal, getPathRoot, setNestedVal } from './core/path';
-import { isPlainObject } from './core/serializable';
 import { clone, hasAccessor, patchState } from './core/state';
 import { dispatchTrigger } from './dom/events';
 import { resolveListenerTarget } from './dom/modifiers';
@@ -43,7 +42,6 @@ export interface CoreApi {
   getNestedVal: typeof getNestedVal;
   getPathRoot: typeof getPathRoot;
   hasAccessor: typeof hasAccessor;
-  isPlainObject: typeof isPlainObject;
   parseStoreName: typeof parseStoreName;
   parseTriggers: typeof parseTriggers;
   patchState: typeof patchState;
@@ -85,7 +83,6 @@ const core: CoreApi = {
   getNestedVal,
   getPathRoot,
   hasAccessor,
-  isPlainObject,
   parseStoreName,
   parseTriggers,
   patchState,
