@@ -19,16 +19,16 @@ function warnDuplicateOnce(name: string): void {
 // `app.scope()` is the only way in, and it validates the setup. Calling it inside a setup
 // registers again for each instance, which only the duplicate warning catches.
 export class ScopeRegistry {
-  private scopes = new Map<string, ScopeSetup<any>>();
+  #scopes = new Map<string, ScopeSetup<any>>();
 
   register(name: string, setup: ScopeSetup<any>) {
-    if (__DEV__ && this.scopes.has(name)) {
+    if (__DEV__ && this.#scopes.has(name)) {
       warnDuplicateOnce(name);
     }
-    this.scopes.set(name, setup);
+    this.#scopes.set(name, setup);
   }
 
   get(name: string): ScopeSetup<any> | undefined {
-    return this.scopes.get(name);
+    return this.#scopes.get(name);
   }
 }

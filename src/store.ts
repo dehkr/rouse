@@ -128,7 +128,7 @@ function assertStoreState(storeName: string, state: unknown) {
  * Manages an app's stores by name (`app.stores`). Scoped per app so stores stay isolated.
  */
 export class StoreManager {
-  private app: RouseApp;
+  #app: RouseApp;
 
   /**
    * Resolvers for `@store::name` reads, keyed by namespace and registered by plugins.
@@ -153,7 +153,7 @@ export class StoreManager {
   #isPatching = false;
 
   constructor(app: RouseApp) {
-    this.app = app;
+    this.#app = app;
   }
 
   /**
@@ -205,11 +205,11 @@ export class StoreManager {
     detail: LifecycleEventMap[E],
     options?: CustomEventInit,
   ): CustomEvent<LifecycleEventMap[E]> {
-    const target = entry.el ?? this.app.root;
+    const target = entry.el ?? this.#app.root;
 
     return dispatchFrom(
       target,
-      this.app.root,
+      this.#app.root,
       eventName,
       detail as any,
       options,
