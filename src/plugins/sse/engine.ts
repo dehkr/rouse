@@ -19,6 +19,7 @@
  */
 
 import type { RouseApp } from '../../app';
+import { bindToSignal } from '../../core/abort';
 import { dispatchFrom } from '../../core/dispatch';
 import type {
   LifecycleEventMap,
@@ -149,13 +150,11 @@ export function openBoundStream(
 
   // Aborting is the owner going away; the returned closer is the caller choosing to
   // stop early. The reasons are reported separately so a listener can tell them apart.
-  const onAbort = () => release('teardown');
-  signal.addEventListener('abort', onAbort, { once: true });
-
-  return () => {
-    signal.removeEventListener('abort', onAbort);
-    release('released');
-  };
+  return bindToSignal(
+    signal,
+    () => release('teardown'),
+    () => release('released'),
+  );
 }
 
 /**

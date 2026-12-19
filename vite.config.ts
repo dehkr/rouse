@@ -101,6 +101,7 @@ export default defineConfig({
                 {
                   group: [
                     '../../**',
+                    '!../../core/abort',
                     '!../../core/constants',
                     '!../../core/diagnostics',
                     '!../../core/dispatch',

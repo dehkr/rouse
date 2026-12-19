@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { sync } from '../../../src/plugins/sync';
 import { delay, HttpResponse, http, worker } from '../helpers/network';
 import { mount } from '../helpers/mount';
@@ -106,5 +106,31 @@ describe('destroy() and in-flight requests', () => {
     app.destroy();
     await pending;
     expect(heard).toEqual(['abort']);
+  });
+});
+
+describe('destroy() and closed listeners', () => {
+  it('leaves nothing attached to the app signal for an app.on closed early', async () => {
+    const { app } = await mount('');
+    const target = new EventTarget();
+    const removed = vi.spyOn(target, 'removeEventListener');
+
+    const close = app.on(target, 'ping', () => {});
+    close();
+    expect(removed).toHaveBeenCalledTimes(1);
+
+    app.destroy();
+    expect(removed).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes an app.on listener on destroy()', async () => {
+    const { app } = await mount('');
+    const target = new EventTarget();
+    const heard = vi.fn();
+
+    app.on(target, 'ping', heard);
+    app.destroy();
+    target.dispatchEvent(new Event('ping'));
+    expect(heard).not.toHaveBeenCalled();
   });
 });

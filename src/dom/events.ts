@@ -17,6 +17,7 @@
  */
 
 import type { RouseApp } from '../app';
+import { bindToSignal } from '../core/abort';
 import { getDirectiveValue } from '../core/elements';
 import { STORE_PREFIX } from '../core/constants';
 import { warn } from '../core/diagnostics';
@@ -214,9 +215,7 @@ export function on(
     { el: target as Element, app, arg, action },
   );
 
-  signal?.addEventListener('abort', cleanup, { once: true });
-
-  return cleanup;
+  return bindToSignal(signal, cleanup);
 }
 
 /**

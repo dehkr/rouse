@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-No unreleased changes.
+### Fixed
+
+- Release the abort-signal listener of an `app.on` listener removed through its returned function, preventing a memory leak on the app's signal until `destroy()`.
 
 ## [0.19.0] - 2026-12-19
 

@@ -49,6 +49,7 @@ import type {
   TriggerDef,
   VoidFn,
 } from './types';
+import { bindToSignal } from './core/abort';
 import { APP_ROOT_SELECTOR } from './core/constants';
 import { fail, info, warn } from './core/diagnostics';
 import { dispatchFrom } from './core/dispatch';
@@ -389,14 +390,9 @@ export class RouseApp {
     // Wrap per call so two registrations of the same function get distinct Set entries
     // and tear down independently.
     const entry = (...args: any[]) => fn(...args);
-    const remove = () => set.delete(entry);
     set.add(entry);
-    signal.addEventListener('abort', remove, { once: true });
 
-    return () => {
-      signal.removeEventListener('abort', remove);
-      remove();
-    };
+    return bindToSignal(signal, () => set.delete(entry));
   }
 
   /**
