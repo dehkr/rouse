@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Rouse is a JavaScript library for reactive UI and server-driven HTML. Keep the server as your source of truth and still get rich client-side state, without the overhead of a full SPA. HTML attributes wire things up while logic stays in reusable, testable JavaScript. Server updates and client reactivity share one system and one syntax, giving you a versatile tool to build anything from simple CRUD apps to live dashboards or interactive games.
+Rouse is a JavaScript library for reactive UI and server-driven HTML. Keep rendering HTML on your server and still get rich client-side state, without the overhead of a full SPA. HTML attributes wire things up while logic stays in reusable, testable JavaScript. Server updates and client reactivity share one system and one syntax, giving you a versatile tool to build anything from simple CRUD apps to live dashboards or interactive games.
 
 > **Rouse is pre-release software.** This documentation covers Rouse version 0.19.0. The source is on [GitHub](https://github.com/dehkr/rouse), and the package is available on [npm](https://www.npmjs.com/package/rousejs).
 
