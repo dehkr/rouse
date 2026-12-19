@@ -204,7 +204,6 @@ a:hover {
   font-size: 1.4em;
   line-height: 1.6;
   letter-spacing: -0.2px;
-  /* color: var(--muted); */
 }
 
 /* Blockquotes render as info banners */
@@ -243,7 +242,7 @@ pre {
 code {
   padding: 0 0.2em 0.08em;
   border-radius: 3px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 pre > code {
@@ -261,7 +260,9 @@ pre > code {
 
 h2 code,
 h3 code,
-h4 code {
+h4 code,
+th code,
+strong code {
   color: var(--fg);
 }
 
@@ -320,6 +321,11 @@ pre.language-http::before {
 pre.language-event-stream::before {
   content: 'Event stream';
   --badge-bg: light-dark(#ddd6fe, #4c1d95);
+}
+
+pre.language-bash::before {
+  content: 'Terminal';
+  --badge-bg: light-dark(#bbf7d0, #14532d);
 }
 
 table {
@@ -383,7 +389,7 @@ td:first-child code {
   background: none;
   border: none;
   padding: 0;
-  font-size: 0.95em;
+  /* font-size: 0.95em; */
 }
 
 /* Prism tokens from @11ty/eleventy-plugin-syntaxhighlight */
