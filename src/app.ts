@@ -124,7 +124,7 @@ export class RouseApp {
   /** The options passed to `rouse()`, with defaults filled in. */
   public readonly config: Readonly<ResolvedConfig>;
   /** The app's stores, accessed and managed by name. */
-  public stores: StoreManager;
+  public readonly stores: StoreManager;
   /** @internal */
   public _registry: ScopeRegistry;
   /**
@@ -133,8 +133,6 @@ export class RouseApp {
    * @internal
    */
   public readonly _wakeTriggers: TriggerDef[];
-  /** `true` once `rz:app:ready` has fired. */
-  public isReady: boolean;
 
   /**
    * Makes a network request using the app's configuration. Registered interceptors,
@@ -146,7 +144,7 @@ export class RouseApp {
    * const { data, error } = await app.fetch('/api/user');
    * const { data } = await app.fetch('/api/search', { signal: term });
    */
-  public fetch: RouseFetch;
+  public readonly fetch: RouseFetch;
 
   /**
    * Adds an event listener that is auto-removed when the app is destroyed. Listens
@@ -161,7 +159,7 @@ export class RouseApp {
    * app.on({ interval: '30s' }, refresh);
    * app.on(host, 'input', search, { signal: term });
    */
-  public on: BoundOn;
+  public readonly on: BoundOn;
 
   /**
    * Mounted directives mounted by this app, keyed by slug in mount order. Core
@@ -187,6 +185,7 @@ export class RouseApp {
   };
 
   #hasStarted = false;
+  #isReady = false;
   #destroyed = false;
   #abortController: AbortController;
 
@@ -242,7 +241,6 @@ export class RouseApp {
     this.stores = new StoreManager(this);
     this._registry = new ScopeRegistry();
     MOUNTED_DIRECTIVES.forEach((directive) => this._addMountedDirective(directive));
-    this.isReady = false;
 
     // Release any enclosing app's bindings before marking root, while `getApp` still
     // resolves these elements to the parent.
@@ -283,6 +281,11 @@ export class RouseApp {
 
     // Last, so a plugin extends a fully wired app
     installPlugins(this, plugins);
+  }
+
+  /** `true` once `rz:app:ready` has fired. */
+  get isReady(): boolean {
+    return this.#isReady;
   }
 
   /**
@@ -443,7 +446,7 @@ export class RouseApp {
       if (this.#destroyed) {
         return;
       }
-      this.isReady = true;
+      this.#isReady = true;
       dispatchFrom(this.root, this.root, 'rz:app:ready', { app: this });
     });
   }
