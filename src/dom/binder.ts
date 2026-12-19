@@ -231,13 +231,7 @@ export function teardownGlobalBindings(
       continue;
     }
 
-    const cleanups = globalBindings.get(el);
-    if (!cleanups) {
-      continue;
-    }
-
-    globalBindings.delete(el);
-    runCleanups(el, cleanups);
+    runRegistered(globalBindings, el);
   }
 }
 
@@ -282,6 +276,21 @@ export function runCleanups(el: Element, cleanups: VoidFn[]): void {
 }
 
 /**
+ * Removes `el`'s entry from `registry` and runs its cleanups. Removing first keeps a
+ * cleanup that reaches `el` again from running the entry twice.
+ */
+function runRegistered(
+  registry: Map<Element, VoidFn[]> | WeakMap<Element, VoidFn[]>,
+  el: Element,
+): void {
+  const cleanups = registry.get(el);
+  if (cleanups) {
+    registry.delete(el);
+    runCleanups(el, cleanups);
+  }
+}
+
+/**
  * Invokes a scope lifecycle hook, isolating a throw so the surrounding mount or
  * teardown still completes.
  */
@@ -312,14 +321,11 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
   const elementCleanups = new Map<Element, VoidFn[]>();
 
   function runCleanup(el: Element) {
-    const cleanups = elementCleanups.get(el);
-    if (!cleanups) {
-      return;
+    // Only this scope's elements: a removed subtree can hold a nested scope's
+    if (elementCleanups.has(el)) {
+      scopeBindings.delete(el);
+      runRegistered(elementCleanups, el);
     }
-
-    elementCleanups.delete(el);
-    scopeBindings.delete(el);
-    runCleanups(el, cleanups);
   }
 
   function bindNode(el: Element) {
@@ -350,19 +356,11 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
   }
 
   function teardown(removedEl: Element) {
-    if (elementCleanups.has(removedEl)) {
-      runCleanup(removedEl);
-    }
+    runCleanup(removedEl);
 
     const walker = document.createTreeWalker(removedEl, NodeFilter.SHOW_ELEMENT);
-    let node = walker.nextNode();
-
-    while (node !== null) {
-      const el = node as Element;
-      if (elementCleanups.has(el)) {
-        runCleanup(el);
-      }
-      node = walker.nextNode();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      runCleanup(node as Element);
     }
   }
 
