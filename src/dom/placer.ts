@@ -205,7 +205,7 @@ function resolvePlacements(
  * Resolves a placement selector against every match within `root`, including `root`
  * itself. An invalid selector matches nothing. Shared by `rz-place` and `app.place()`.
  */
-export function queryPlaceTargets(
+function queryPlaceTargets(
   root: Element,
   selector: string,
   hostEl?: Element,
