@@ -25,6 +25,16 @@ const depsFor = (name: string): PackUserConfig['deps'] =>
     ? { onlyBundle: ['alien-signals'] }
     : { onlyBundle: [], neverBundle: ['rousejs'] };
 
+// alien-signals' MIT notice has to travel with the builds that bundle it, including a
+// copy loaded from a CDN. `/*!` keeps the comment through minification.
+const bannerFor = (name: string) =>
+  name === 'rouse'
+    ? {
+        banner:
+          '/*! Includes alien-signals (MIT), Copyright (c) 2024-present Johnson Chu. See THIRD-PARTY-NOTICES. */',
+      }
+    : {};
+
 const base: PackUserConfig = {
   format: ['esm'],
   platform: 'browser',
@@ -148,6 +158,7 @@ export default defineConfig({
       deps: depsFor(name),
       define: DEV_DEFINES,
       outExtensions: () => ({ js: '.js', dts: '.d.ts' }),
+      outputOptions: { ...base.outputOptions, ...bannerFor(name) },
       dts: true,
       clean: i === 0,
       minify: false,
@@ -158,7 +169,10 @@ export default defineConfig({
       deps: depsFor(name),
       define: { __DEV__: 'false', __VERSION__: VERSION },
       outExtensions: () => ({ js: '.min.js' }),
-      outputOptions: { comments: { legal: true, annotation: false, jsdoc: false } },
+      outputOptions: {
+        comments: { legal: true, annotation: false, jsdoc: false },
+        ...bannerFor(name),
+      },
       dts: false,
       clean: false,
       minify: true,
