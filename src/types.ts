@@ -785,7 +785,7 @@ export type ScopeCtx<E extends Element = HTMLElement> = {
   term: AbortSignal;
   /**
    * Binds the directives in a subtree you inserted without waiting for Rouse to notice it.
-   * Request directives such as `rz-fetch`, and nested scopes, still wait. Does nothing
+   * Network directives such as `rz-fetch`, and nested scopes, still wait. Does nothing
    * during setup, since the whole region is bound when setup returns.
    */
   scan: (newNode: Element) => void;
