@@ -2,60 +2,34 @@
 
 [![npm](https://img.shields.io/npm/v/rousejs)](https://www.npmjs.com/package/rousejs)
 
-**JavaScript reactivity and state sync for server-rendered HTML.**
+**JavaScript library for reactive UI and server-driven HTML.**
 
 > [!WARNING]
 > **Pre-release software:** Rouse is currently in active development, unstable, and not intended for production use. Breaking changes will occur without a deprecation cycle.
 
 ## Introduction
 
-Rouse is for applications that render HTML on the server but need rich client-side state without adopting a full SPA architecture. It brings server-driven updates and client-side reactivity into one system: requests, events, and state share the same syntax, and a response can place markup, update a store, or both. Whether the server or the client drives an interaction is a per-feature decision, not an architectural commitment.
+Rouse is for applications that render HTML on the server but need rich client-side state without adopting a full SPA architecture. It brings server-driven updates and client-side reactivity into one system: requests, events, and state share the same syntax, and a response can place markup or update a store. Whether the server or the client drives an interaction is a per-feature decision, not an architectural commitment.
 
 - **No backend contract** – Pairs with any language or framework via standard HTTP and HTML/JSON responses.
 - **Direct DOM binding** – Works with server-rendered HTML. No virtual DOM, hydration step, or client-side copy of the page.
 - **Strict CSP compliance** – Directive values are names, never evaluated code. No `unsafe-eval` required.
 - **Buildless or bundled** – Load directly from a CDN or install from npm with bundled TypeScript definitions.
-- **Zero runtime dependencies** – 19.9 KB gzipped with reactivity, networking, and stores. Store sync (3.4 KB) and server-sent events (1.8 KB) are optional plugins.
+- **Zero runtime dependencies** – 20.5 KB gzipped with reactivity (built on [alien-signals](https://github.com/stackblitz/alien-signals), bundled in), networking, and stores. Sync (3.3 KB) and server-sent events (1.7 KB) are optional plugins.
 
-## Features
+## Documentation
 
-### Reactive state
+See [rousejs.com](https://rousejs.com).
 
-Model UI state in local scopes and app-wide stores. Stores are reactive by default, while scopes opt in with a reactive proxy and signal primitives (built on [alien-signals](https://github.com/stackblitz/alien-signals), bundled in). Updates are fine-grained: only the bindings that read a changed value re-run.
-
-### Native client rendering
-
-Render dynamic lists and conditional views from reactive state with `<template>` elements. Keyed reconciliation reuses and reorders DOM instead of rebuilding it. Built-in selection tracking marks selected items without writing UI state into your data, and updates only the affected bindings.
-
-### Networking
-
-Fetch HTML fragments or JSON on any event, straight from attributes. Response headers let the server steer targeting, issue redirects, update stores, and trigger client-side events, error responses included. With the `sse` plugin, server-sent event streams work the same way: each message places HTML, updates a store, or fires a named event.
-
-### State synchronization
-
-With the `sync` plugin, give a store an endpoint and keep it in sync with your server over plain HTTP, with dirty tracking and protection for edits made mid-request.
-
-### Local scopes, deferred activation
-
-Turn any element into a scope using a setup function that returns the state and methods for the directives inside. Defer activation until the scope is needed: on visibility, user interaction, browser idle time, a media query match, or any DOM or custom event. Lifecycle hooks and built-in teardown give your code and third-party libraries a clean mount and unmount.
-
-### Isolated apps
-
-Create multiple apps on one page, side by side or nested. Each has its own stores, scopes, interceptors, and listeners, so micro-frontends and embedded widgets can't reach each other's state.
-
-### Wiring in HTML, logic in JavaScript
-
-Directive values are declarative: they describe paths, triggers, and targets. Logic stays in plain JavaScript, where it can be organized, typed, tested, and reused. Attributes and the JavaScript API share the same engine: start in markup and drop into code where you need it.
+It's one page, easy for humans to scan and coding agents to read. Agents can fetch the Markdown source directly from [rousejs.com/index.md](https://rousejs.com/index.md).
 
 ## Why Rouse?
 
-Rouse builds on ideas from several influential tools:
+The goal is a cohesive, performant, CSP-safe library that covers the common needs of server-rendered apps in the browser. Rouse was inspired by and builds on ideas from several tools:
 
-- **[htmx](https://htmx.org)** showed that the server can drive the UI over plain HTTP and HTML. Rouse keeps that model and adds client-side state for interactions where it helps.
+- **[htmx](https://htmx.org)** showed that the server can drive the UI over plain HTTP and HTML. Rouse keeps that model and adds client-side state for rich, SPA-like interactions.
 - **[Stimulus](https://stimulus.hotwired.dev)** showed that markup can wire behavior to organized, testable JavaScript. Rouse takes the same approach with scopes, and adds stores and server sync so state doesn't need a separate library.
-- **[Alpine](https://alpinejs.dev)** showed how natural reactivity can feel when declared in markup. Rouse keeps reactive bindings in HTML and moves the logic to JavaScript, so strict CSP works out of the box.
-
-The goal is a single, fast, CSP-safe library that covers the common needs of server-rendered apps in the browser.
+- **[Alpine](https://alpinejs.dev)** showed how natural reactivity can feel when declared in markup. Rouse keeps reactive bindings in HTML but moves the logic to JavaScript, so markup stays readable and your code is easy to type and reuse. Because code doesn't live in attributes, Rouse also works under a strict CSP out of the box.
 
 ## Installation
 
@@ -79,14 +53,14 @@ Types are bundled. No additional setup for TypeScript necessary.
 
 ### From a CDN
 
-An import map states the version once. Load core and every plugin from the same version:
+An import map keeps the URLs in one place. Load core and every plugin from the same version:
 
 ```html
 <script type="importmap">
   {
     "imports": {
-      "rousejs": "https://cdn.jsdelivr.net/npm/rousejs@0.18.0/dist/rouse.js",
-      "rousejs/sync": "https://cdn.jsdelivr.net/npm/rousejs@0.18.0/dist/sync.js"
+      "rousejs": "https://cdn.jsdelivr.net/npm/rousejs@0.19.0/dist/rouse.js",
+      "rousejs/sync": "https://cdn.jsdelivr.net/npm/rousejs@0.19.0/dist/sync.js"
     }
   }
 </script>
@@ -146,7 +120,3 @@ Directives are standard `data-*` attributes with the `rz-` prefix:
 <input data-rz-model="@user.name">
 <button data-rz-push="click: @user">Save</button>
 ```
-
-## Documentation
-
-The full reference is one dense page, easy for humans to scan and for coding agents to read: [rousejs.com](https://rousejs.com). Agents can fetch the Markdown source directly from [rousejs.com/index.md](https://rousejs.com/index.md).

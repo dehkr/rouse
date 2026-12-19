@@ -1,7 +1,7 @@
 {
   "name": "rousejs",
-  "version": "0.18.0",
-  "description": "JavaScript reactivity and state sync for server-rendered HTML",
+  "version": "0.19.0",
+  "description": "Reactive UI and server-driven HTML",
   "keywords": [
     "hypermedia",
     "server-rendered",
@@ -11,6 +11,7 @@
     "reactivity",
     "reactive",
     "signals",
+    "alien-signals",
     "state-management",
     "state-sync",
     "sse",
@@ -35,7 +36,8 @@
     "url": "git+https://github.com/dehkr/rouse.git"
   },
   "files": [
-    "dist"
+    "dist",
+    "THIRD-PARTY-NOTICES"
   ],
   "type": "module",
   "main": "./dist/rouse.min.js",

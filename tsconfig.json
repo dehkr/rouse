@@ -12,8 +12,8 @@
     "module": "preserve",
     "moduleResolution": "bundler",
     "noUncheckedSideEffectImports": true,
-    // Plugins name core by its package name, so their .d.ts files import and augment
-    // `rousejs` rather than a copy of core's types
+    // Plugins import from `rousejs`, so their published .d.ts files augment the user's
+    // core types instead of bundling a second copy. This maps the name to source here.
     "paths": { "rousejs": ["./src/index.ts"] },
     "resolveJsonModule": true,
 
@@ -21,16 +21,11 @@
     "noEmit": true,
     "stripInternal": true,
 
-    /* JavaScript Support */
-    /* Editor Support */
-
     /* Interop Constraints */
     "erasableSyntaxOnly": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
-
-    /* Backwards Compatibility */
     
     /* Language and Environment */
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
@@ -38,15 +33,8 @@
     "target": "es2024",
     "useDefineForClassFields": true,
 
-    /* Compiler Diagnostics */
-    /* Projects */
-    /* Output Formatting */
-
     /* Completeness */
     "skipLibCheck": true
-
-    /* Command Line */
-    /* Watch Options */
   },
   "include": ["src"]
 }

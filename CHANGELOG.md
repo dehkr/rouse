@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+No unreleased changes.
+
+## [0.19.0] - 2026-12-19
+
 ### Added
 
 - Support `rz-render` on `<defs>` inside `<svg>`, rendering instances as SVG elements after `<defs>` in document order.
@@ -22,12 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Fail a request with an unserializable body or an invalid header as `INVALID_REQUEST`, which now runs `error` interceptors. Match `error.code === 'INVALID_REQUEST'` instead of `INTERNAL_ERROR`.
 - **Breaking:** Ignore `Rouse-*` response headers on cross-origin responses; only the app's own server can direct Rouse.
 - **Breaking:** Throw when `app.store()` or `app.stores.update()` receives a class instance, `Map`, `Date`, or other non-plain object, which previously created a store that never updated the DOM.
-- **Breaking:** Clear `rz-request` options omitted by a re-declared store script (including values set via `app.stores.config()`), matching endpoint and header behavior.
+- **Breaking:** Clear request options set with `app.stores.config()`, such as `timeout`, when a re-declared store script omits them, matching endpoint and header behavior.
+- **Breaking:** Keep unsaved top-level edits when a pull arrives instead of overwriting them. The store stays dirty and `revert()` restores the server's value; to discard local edits, call `app.stores.revert(name)` before `pull()`.
 - Fall back to `HTTP <status>` instead of `Request failed` for HTTP error messages when the response has no status text (such as HTTP/2 and HTTP/3).
 - Match placement positions case-insensitively in `rz-place`, `Rouse-Place`, and `app.place()`, and skip unknown positions with a development warning instead of replacing `innerHTML`.
 - Apply `abortKey` to requests that fail before sending (such as `INVALID_REQUEST` or a throwing `request` interceptor), replacing any older request with the same key.
 - Fail a request as `INTERNAL_ERROR` when a `response` or `error` interceptor throws, skipping the `error` phase so it can't rerun the chain or retry a successful response.
-- Keep unsaved top-level edits when a pull arrives. The store keeps the local value and stays dirty while updating its baseline to the server's value, so the next push sends the local edit and `revert()` restores the server's.
 
 ### Removed
 
@@ -38,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Stop a nested app's `rz:app:ready` from firing the outer app's `ready` triggers, which ran early and then never ran when the outer app became ready.
-- Bind markup passed to the scope `scan()` when called from `connect()`, an `rz:scope:connect` listener, or a handler that runs while the scope mounts, instead of ignoring the call.
+- Bind markup passed to a scope's `scan()` when called from `connect()`, an `rz:scope:connect` listener, or a handler that runs while the scope mounts, instead of ignoring the call.
 - Bind an element once when a trigger that fires during binding, such as `ready`, calls `scan()` on a subtree containing it, preventing stack-overflow recursion.
 - Keep the error when an `error` interceptor returns anything but an object, instead of ending the failed request as a success or replacing the error with that value. A logging interceptor no longer places an error body in the page or marks a failed push as saved.
 - Preserve bindings created by `scan()` inside an `effect()` across effect re-runs.
@@ -46,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ignore `__proto__` keys in store data, so parsed JSON can no longer replace an object's prototype (in a store or its saved copies) or merge fields into a store without re-running effects.
 - Report a cancellation, timeout, or dropped connection during response body download as `CANCELED`, `TIMEOUT`, or `NETWORK_ERROR` instead of `PARSE_ERROR`, so replaced requests fire `:abort`.
 - Use the default wait when a `debounce` or `throttle` wait can't be read, instead of turning the strategy off.
-- Keep the app `timeout` when an `rz-request` `timeout` can't be read, instead of disabling the timeout for that fetch or store.
+- Keep the app `timeout` when an `rz-request` `timeout` can't be read, instead of disabling the timeout for that fetch.
 - Scope `abortKey` to the app, so a request doesn't cancel or block a request with the same key in another app on the page.
 - Fix `rz-push` on an `edit` trigger dropping an edit made during an in-flight push when the edit returns the store to its pre-push data.
 - Pass reactive items to both arguments of a `toSorted()` comparator and to the first accumulator of `reduce()` or `reduceRight()` without an initial value, so effects and computeds re-run when any item changes.
