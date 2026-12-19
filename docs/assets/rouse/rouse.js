@@ -1,3 +1,5 @@
+/*! Includes alien-signals (MIT), Copyright (c) 2024-present Johnson Chu. See THIRD-PARTY-NOTICES. */
+
 // node_modules/.pnpm/alien-signals@3.2.1/node_modules/alien-signals/esm/system.mjs
 function createReactiveSystem({ update, notify, unwatched }) {
 	return {
@@ -172,7 +174,7 @@ let notifyIndex = 0;
 let queuedLength = 0;
 let activeSub;
 const queued = [];
-const { link, unlink, propagate, checkDirty, shallowPropagate } = createReactiveSystem({
+const { link: link$1, unlink, propagate, checkDirty, shallowPropagate } = createReactiveSystem({
 	update(node) {
 		if ("getter" in node) return updateComputed(node);
 		if ("currentValue" in node) return updateSignal(node);
@@ -251,7 +253,7 @@ function effect$1(fn) {
 	};
 	const prevSub = setActiveSub(e);
 	if (prevSub !== void 0) {
-		link(e, prevSub, 0);
+		link$1(e, prevSub, 0);
 		prevSub.flags |= HasChildEffect;
 	}
 	try {
@@ -274,7 +276,7 @@ function effectScope(fn) {
 	};
 	const prevSub = setActiveSub(e);
 	if (prevSub !== void 0) {
-		link(e, prevSub, 0);
+		link$1(e, prevSub, 0);
 		prevSub.flags |= HasChildEffect;
 	}
 	try {
@@ -402,7 +404,7 @@ function computedOper() {
 		}
 	}
 	const sub = activeSub;
-	if (sub !== void 0) link(this, sub, cycle);
+	if (sub !== void 0) link$1(this, sub, cycle);
 	return this.value;
 }
 function signalOper(...value) {
@@ -423,7 +425,7 @@ function signalOper(...value) {
 			}
 		}
 		const sub = activeSub;
-		if (sub !== void 0) link(this, sub, cycle);
+		if (sub !== void 0) link$1(this, sub, cycle);
 		return this.currentValue;
 	}
 }
@@ -529,8 +531,9 @@ const PLACE_POSITIONS = [
 	"delete"
 ];
 const DEFAULT_PLACE_POSITION = "innerHTML";
-function isPlacePosition(key) {
-	return PLACE_POSITIONS.includes(key);
+function toPlacePosition(value) {
+	const lower = value.toLowerCase();
+	return PLACE_POSITIONS.find((position) => position.toLowerCase() === lower) ?? null;
 }
 const PERSIST_STORAGES = ["local", "session"];
 function isPersistStorage(val) {
@@ -594,51 +597,27 @@ const SYNC_METHODS = [
 ];
 
 // src/core/parser.ts
-const closers = {
-	")": "(",
-	"}": "{",
-	"]": "["
-};
-const openers = new Set(Object.values(closers));
-const isCloser = (char) => Object.hasOwn(closers, char);
-const isOpener = (char) => openers.has(char);
+const OPENERS = "([{";
+const CLOSERS = ")]}";
+const isSpaceAt = (text, i) => /\s/.test(text.charAt(i));
+const charIs = (char) => (text, i) => text[i] === char;
+const commaSpace = (text, i) => text[i] === "," && (i + 1 === text.length || isSpaceAt(text, i + 1));
+const colonSpace = (text, i) => text[i] === ":" && isSpaceAt(text, i + 1);
 function parseDirectiveValue(value) {
-	let cleanedValue = value?.trim();
-	if (!cleanedValue) return [];
-	if (cleanedValue.endsWith(",")) cleanedValue = cleanedValue.slice(0, -1).trim();
-	const parsed = [];
-	let start = 0;
-	const scanResult = forEachSafeChar(cleanedValue, (i, char) => {
-		if (char === "," && hasTrailingWhitespace(cleanedValue, i)) {
-			parseSegment(cleanedValue.slice(start, i), parsed);
-			start = i + 1;
-		}
-		return false;
-	});
-	if (!scanResult.mismatched && (scanResult.depth > 0 || scanResult.quote)) warn(`Malformed directive value: '${value}'.`);
-	parseSegment(cleanedValue.slice(start), parsed);
-	return parsed;
+	const text = value?.trim();
+	if (!text) return [];
+	warnUnbalanced(text);
+	return split(text, commaSpace).flatMap(parsePair);
 }
-function parseSegment(segment, pairs) {
+function parsePair(segment) {
 	const trimmed = segment.trim();
-	if (!trimmed) return;
-	let splitIndex = -1;
-	forEachSafeChar(trimmed, (i, char) => {
-		if (char === ":" && hasTrailingWhitespace(trimmed, i)) {
-			splitIndex = i;
-			return true;
-		}
-		return false;
-	});
-	if (splitIndex !== -1) {
-		const key = stripQuotes(trimmed.slice(0, splitIndex).trim());
-		const val = stripQuotes(trimmed.slice(splitIndex + 1).trim());
-		if (key) pairs.push([key, val]);
-	} else if (trimmed.endsWith(":")) warn(`Ignoring '${trimmed}': trailing colon has no value.`);
-	else {
-		const key = stripQuotes(trimmed);
-		if (key) pairs.push([key, null]);
+	const [rawKey = "", rawValue] = split(trimmed, colonSpace, 1);
+	if (rawValue === void 0 && trimmed.endsWith(":")) {
+		warn(`Ignoring '${trimmed}': trailing colon has no value.`);
+		return [];
 	}
+	const key = stripQuotes(rawKey.trim());
+	return key ? [[key, rawValue === void 0 ? null : stripQuotes(rawValue.trim())]] : [];
 }
 function parseTriggerSubjectPairs(value) {
 	return parseDirectiveValue(value).flatMap(([keyStr, subjectStr]) => {
@@ -681,23 +660,30 @@ function normalizeModifiers(tokens, trigger) {
 	return options;
 }
 function parseTriggers(value) {
-	let raw = value?.trim();
+	const raw = value?.trim();
 	if (!raw) return [];
-	raw = stripQuotes(raw);
-	if (splitOnSafeDelimiter(raw, ",").length > 1) {
+	warnUnbalanced(raw);
+	let hasComma = false;
+	const triggers = split(raw, (text, i) => {
+		if (text[i] === ",") {
+			hasComma = true;
+			return true;
+		}
+		return isSpaceAt(text, i);
+	});
+	if (hasComma) {
 		warn(`Separate multi-trigger values by spaces, not commas: '${raw}'.`);
 		return [];
 	}
-	const triggers = splitOnSafeDelimiter(raw, (char) => /\s/.test(char));
 	const parsed = [];
 	for (const trigger of triggers) {
 		if (!trigger) continue;
-		const [event = "", modifierGroup, ...extraGroups] = splitOnSafeDelimiter(trigger, "|");
+		const [event = "", modifierGroup, ...extraGroups] = split(trigger, charIs("|"));
 		if (!event || modifierGroup === "" || extraGroups.length > 0) {
 			warn(`Malformed trigger: '${trigger}'. Use a single '|' after the event, followed by dot-separated modifiers.`);
 			continue;
 		}
-		const modifiers = modifierGroup ? splitOnSafeDelimiter(modifierGroup, ".").filter(Boolean) : [];
+		const modifiers = modifierGroup ? split(modifierGroup, charIs(".")).filter(Boolean) : [];
 		const argToken = parseArgToken(event);
 		const def = {
 			event: argToken ? argToken[0] : event,
@@ -728,74 +714,44 @@ function parseStoreValue(value) {
 		url: url || null
 	};
 }
-function parseDataSourcePath(value) {
-	const path = value.slice(1);
-	const nsIndex = path.indexOf("::");
-	if (nsIndex !== -1) {
-		const rest = path.slice(nsIndex + 2);
-		const dot = rest.indexOf(".");
-		return {
-			source: path.slice(0, nsIndex),
-			namespace: dot === -1 ? rest : rest.slice(0, dot),
-			nestedPath: dot === -1 ? "" : rest.slice(dot + 1)
-		};
-	}
-	const dotIndex = path.indexOf(".");
-	if (dotIndex === -1) return {
-		source: path,
-		namespace: null,
-		nestedPath: ""
-	};
-	return {
-		source: path.slice(0, dotIndex),
-		namespace: null,
-		nestedPath: path.slice(dotIndex + 1)
-	};
-}
-function parseStoreRef(ref, slug) {
-	const { source, namespace, nestedPath } = parseDataSourcePath(ref);
-	if (namespace) {
-		warn(`${slug ? `rz-${slug}: ` : ""}'${ref}' references the '${namespace}' namespace. Use '@${source}' to reference store data.`);
-		return null;
-	}
-	return {
-		source,
-		nestedPath
-	};
-}
-function parseStoreName(ref, slug, el, label) {
-	const parsed = ref.startsWith("@") ? parseStoreRef(ref, slug) : void 0;
-	if (parsed === null) return null;
-	const lead = label ?? `rz-${slug}`;
-	if (!parsed?.source) {
-		warn(`${lead}: '${ref}' isn't a store reference. Use '@name'.`, el);
-		return null;
-	}
-	if (parsed.nestedPath) {
-		warn(`${lead}: '${ref}' names a path. Use the whole store, '@${parsed.source}'.`, el);
-		return null;
-	}
-	return parsed.source;
-}
 function parseDeclarations(decl) {
-	return splitOnSafeDelimiter(decl, ";").map((d) => {
-		const [prop = "", ...rest] = splitOnSafeDelimiter(d, ":");
-		return [prop.trim(), rest.join(":").trim()];
+	return split(decl, charIs(";")).map((d) => {
+		const [prop = "", value = ""] = split(d, charIs(":"), 1);
+		return [prop.trim(), value.trim()];
 	}).filter(([prop]) => prop);
 }
-function splitOnSafeDelimiter(text, delimiter) {
-	const isDelimiter = typeof delimiter === "string" ? (c) => c === delimiter : delimiter;
+function split(text, isDelimiter, limit = Infinity) {
 	const parts = [];
 	let start = 0;
-	forEachSafeChar(text, (i, char) => {
-		if (isDelimiter(char)) {
+	let depth = 0;
+	let quote = "";
+	for (let i = 0; i < text.length && parts.length < limit; i++) {
+		const char = text.charAt(i);
+		if (quote) {
+			if (char === quote) quote = "";
+		} else if (char === "'" || char === "\"") quote = char;
+		else if (OPENERS.includes(char)) depth++;
+		else if (CLOSERS.includes(char)) depth = Math.max(0, depth - 1);
+		else if (!depth && isDelimiter(text, i)) {
 			parts.push(text.slice(start, i));
 			start = i + 1;
 		}
-		return false;
-	});
+	}
 	parts.push(text.slice(start));
 	return parts;
+}
+function warnUnbalanced(text) {
+	if (!isBalanced(text)) warn(`Unbalanced quotes or brackets in '${text}'.`);
+}
+function isBalanced(text) {
+	const open = [];
+	let quote = "";
+	for (const char of text) if (quote) {
+		if (char === quote) quote = "";
+	} else if (char === "'" || char === "\"") quote = char;
+	else if (OPENERS.includes(char)) open.push(char);
+	else if (CLOSERS.includes(char) && open.pop() !== OPENERS[CLOSERS.indexOf(char)]) return false;
+	return !quote && !open.length;
 }
 function safeJSONParse(text) {
 	return JSON.parse(text, (key, value) => {
@@ -805,47 +761,6 @@ function safeJSONParse(text) {
 		}
 		return value;
 	});
-}
-function forEachSafeChar(text, callback) {
-	const depths = {
-		"(": 0,
-		"{": 0,
-		"[": 0
-	};
-	let totalDepth = 0;
-	let quote = null;
-	let mismatched = false;
-	for (let i = 0; i < text.length; i++) {
-		const char = text[i];
-		const prev = text[i - 1];
-		if (quote) {
-			if (char === quote && prev !== "\\") quote = null;
-		} else if (char === "'" || char === "\"") quote = char;
-		else if (isOpener(char)) {
-			depths[char]++;
-			totalDepth++;
-		} else if (isCloser(char)) {
-			const opener = closers[char];
-			if (depths[opener] > 0) {
-				depths[opener]--;
-				totalDepth--;
-			} else {
-				mismatched = true;
-				warn(`Mismatched bracket '${char}' in value: '${text}'.`);
-			}
-		} else if (totalDepth === 0) {
-			if (callback(i, char)) return {
-				depth: totalDepth,
-				quote,
-				mismatched
-			};
-		}
-	}
-	return {
-		depth: totalDepth,
-		quote,
-		mismatched
-	};
 }
 function isInQuotes(val) {
 	if (val.length < 2) return false;
@@ -857,9 +772,6 @@ function stripQuotes(val) {
 	if (isInQuotes(val)) return val.slice(1, -1).trim();
 	return val;
 }
-function hasTrailingWhitespace(text, index) {
-	return index + 1 < text.length && /\s/.test(text.charAt(index + 1));
-}
 
 // src/core/elements.ts
 const PREFIX = "data-rz-";
@@ -867,6 +779,7 @@ function directiveSelector(slug, tag = "") {
 	return `${tag}[${PREFIX}${slug}]`;
 }
 const SCOPE_SELECTOR = directiveSelector("scope");
+const STORE_SELECTOR = directiveSelector("store", "script");
 function getDirectiveValue(el, slug) {
 	return el.getAttribute(`${PREFIX}${slug}`);
 }
@@ -874,7 +787,7 @@ function hasDirective(el, slug) {
 	return el.hasAttribute(`${PREFIX}${slug}`);
 }
 function isDisabled(el) {
-	return el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true";
+	return el.matches(":disabled") || el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true";
 }
 function unknownDirectiveNames(el) {
 	return el.getAttributeNames().filter((name) => name.startsWith(PREFIX) && !isDirectiveSlug(name.slice(8)));
@@ -952,109 +865,9 @@ function getPathParts(path) {
 	return parts;
 }
 
-// src/core/timing.ts
-const DEFAULT_DEBOUNCE_MS = 300;
-const DEFAULT_THROTTLE_MS = 150;
-const TIME_REGEX = /^(\d*\.?\d+)(ms|s|m)?$/;
-function getTimingConfig(options) {
-	const { debounce: debounceOpt, throttle: throttleOpt } = options;
-	const strategy = debounceOpt !== void 0 ? "debounce" : throttleOpt !== void 0 ? "throttle" : null;
-	if (!strategy) return null;
-	const value = debounceOpt ?? throttleOpt;
-	const wait = (value === void 0 || value === true ? void 0 : parseTime(value)) ?? (strategy === "throttle" ? DEFAULT_THROTTLE_MS : DEFAULT_DEBOUNCE_MS);
-	const named = options.leading !== void 0 || options.trailing !== void 0;
-	return {
-		strategy,
-		wait,
-		leading: named ? !!options.leading : strategy === "throttle",
-		trailing: named ? !!options.trailing : true
-	};
-}
-function debounce(fn, { wait, leading, trailing }) {
-	let timer;
-	let lastArgs;
-	const debounced = (...args) => {
-		lastArgs = args;
-		if (timer === void 0) {
-			if (leading) {
-				fn(...args);
-				lastArgs = void 0;
-			}
-		} else clearTimeout(timer);
-		timer = setTimeout(() => {
-			timer = void 0;
-			if (trailing && lastArgs) {
-				fn(...lastArgs);
-				lastArgs = void 0;
-			}
-		}, wait);
-	};
-	debounced.cancel = () => {
-		clearTimeout(timer);
-		timer = lastArgs = void 0;
-	};
-	return debounced;
-}
-function throttle(fn, { wait, leading, trailing }) {
-	let lastRun = 0;
-	let timer;
-	let lastArgs;
-	const run = (args) => {
-		fn(...args);
-		lastRun = Date.now();
-		clearTimeout(timer);
-		timer = lastArgs = void 0;
-	};
-	const throttled = (...args) => {
-		const elapsed = Date.now() - lastRun;
-		lastArgs = args;
-		if (elapsed >= wait) {
-			if (leading) run(args);
-			else if (trailing && !timer) timer = setTimeout(() => run(lastArgs), wait);
-		} else if (trailing && !timer) timer = setTimeout(() => run(lastArgs), wait - elapsed);
-	};
-	throttled.cancel = () => {
-		clearTimeout(timer);
-		timer = lastArgs = void 0;
-	};
-	return throttled;
-}
-function applyTiming(fn, options) {
-	const config = getTimingConfig(options);
-	if (!config) return null;
-	return config.strategy === "debounce" ? debounce(fn, config) : throttle(fn, config);
-}
-function parseTime(val) {
-	if (!val) return 0;
-	if (typeof val === "number") return val;
-	const match = val.trim().toLowerCase().match(TIME_REGEX);
-	if (!match) {
-		warn(`Invalid time value: '${val}'.`);
-		return 0;
-	}
-	const [, amountStr = "0", unit] = match;
-	const amount = parseFloat(amountStr);
-	if (unit === "m") return amount * 6e4;
-	return unit === "s" ? amount * 1e3 : amount;
-}
-
-// src/core/dispatch.ts
-function dispatch(el, name, detail = {}, options = {}) {
-	const event = new CustomEvent(name, {
-		bubbles: true,
-		cancelable: false,
-		...options,
-		detail
-	});
-	el.dispatchEvent(event);
-	return event;
-}
-function dispatchFrom(el, root, name, detail, options) {
-	return dispatch(root.contains(el) ? el : root, name, detail, options);
-}
-
 // src/core/serializable.ts
 function isOwnDataProp(obj, key) {
+	if (key === "__proto__") return false;
 	const desc = Object.getOwnPropertyDescriptor(obj, key);
 	if (!desc) return false;
 	if (desc.get || desc.set) return false;
@@ -1072,6 +885,82 @@ function toJSONValue(val) {
 	return typeof toJSON === "function" ? toJSON.call(val) : val;
 }
 
+// src/reactivity/tracking.ts
+const reporters = /* @__PURE__ */ new WeakMap();
+const parents = /* @__PURE__ */ new WeakMap();
+const contents = /* @__PURE__ */ new WeakMap();
+function trackDirty(target, callback) {
+	reporters.set(getRaw(target), callback);
+}
+function propagateTracker(target, key, child, desc) {
+	if (isTracked(target) && desc?.enumerable !== false) link(child, target, key);
+}
+function reportEdit(target, key, value, desc) {
+	contents.delete(target);
+	if (isTracked(target)) {
+		report$1(target, key);
+		if (proxiable(value) && desc?.enumerable !== false) link(value, target, key);
+	}
+}
+function reportArrayEdit(raw, args) {
+	contents.delete(raw);
+	if (isTracked(raw)) {
+		report$1(raw);
+		for (const arg of args) if (proxiable(arg)) link(arg, raw);
+	}
+}
+function isTracked(raw) {
+	return reporters.has(raw) || parents.has(raw);
+}
+function link(child, parent, key) {
+	const raw = getRaw(child);
+	const isNew = !isTracked(raw);
+	let links = parents.get(raw);
+	if (!links) parents.set(raw, links = /* @__PURE__ */ new Map());
+	let keys = links.get(parent);
+	if (!keys) links.set(parent, keys = /* @__PURE__ */ new Set());
+	if (key !== void 0 && !Array.isArray(parent)) keys.add(key);
+	if (isNew && Array.isArray(raw)) {
+		for (const item of raw) if (proxiable(item)) link(item, raw);
+	}
+}
+function report$1(raw, key) {
+	const found = /* @__PURE__ */ new Map();
+	collectRoots(raw, key, found, /* @__PURE__ */ new Set());
+	found.forEach((rootKeys, callback) => rootKeys.forEach((rootKey) => callback(rootKey)));
+}
+function collectRoots(raw, key, found, seen) {
+	const callback = reporters.get(raw);
+	if (callback && key !== void 0) {
+		let rootKeys = found.get(callback);
+		if (!rootKeys) found.set(callback, rootKeys = /* @__PURE__ */ new Set());
+		rootKeys.add(String(key));
+	}
+	const links = parents.get(raw);
+	if (seen.has(raw) || !links) return;
+	seen.add(raw);
+	for (const [parent, keys] of links) {
+		if (Array.isArray(parent)) {
+			if (holds(parent, raw)) collectRoots(parent, void 0, found, seen);
+			else links.delete(parent);
+			continue;
+		}
+		for (const parentKey of keys) if (getRaw(parent[parentKey]) === raw) collectRoots(parent, parentKey, found, seen);
+		else keys.delete(parentKey);
+		if (!keys.size) links.delete(parent);
+	}
+	if (!links.size) parents.delete(raw);
+}
+function holds(array, raw) {
+	let items = contents.get(array);
+	if (items === void 0) {
+		contents.set(array, null);
+		return array.some((item) => getRaw(item) === raw);
+	}
+	if (items === null) contents.set(array, items = new Set(array.map(getRaw)));
+	return items.has(raw);
+}
+
 // src/reactivity/arrays.ts
 const methodIntercepts = {};
 const DATA_ARG_METHODS = /* @__PURE__ */ new Set([
@@ -1086,10 +975,21 @@ function runOnRaw(proxy, method, args, wrapResult = false) {
 	const thisArg = isReduce ? proxy : args[1] ?? proxy;
 	const wrappedArgs = args.map((arg) => {
 		if (isData || typeof arg !== "function") return arg;
-		return isReduce ? (acc, item, index) => arg.call(thisArg, acc, reactive(item), index, proxy) : (item, index) => arg.call(thisArg, reactive(item), index, proxy);
+		if (method === "toSorted") return (a, b) => arg(toReactive(a), toReactive(b));
+		if (isReduce) {
+			let accIsItem = args.length < 2;
+			return (acc, item, index) => {
+				if (accIsItem) {
+					accIsItem = false;
+					acc = toReactive(acc);
+				}
+				return arg.call(thisArg, acc, toReactive(item), index, proxy);
+			};
+		}
+		return (item, index) => arg.call(thisArg, toReactive(item), index, proxy);
 	});
 	const result = raw[method](...wrappedArgs);
-	if (wrapResult && Array.isArray(result)) return result.map((item) => reactive(item));
+	if (wrapResult && Array.isArray(result)) return result.map((item) => toReactive(item));
 	return result;
 }
 function trackedRaw(proxy) {
@@ -1113,12 +1013,7 @@ for (const key of [
 		const result = raw[key].apply(raw, args);
 		getSignal(raw, "length")(raw.length);
 		trigger(getSignal(raw, ITERATION_KEY));
-		const tracker = dirtyTrackers.get(raw);
-		if (tracker) {
-			const rootKey = objectRootKeys.get(raw);
-			tracker(rootKey);
-			for (const arg of args) if (proxiable(arg)) adoptTracker(arg, tracker, rootKey);
-		}
+		reportArrayEdit(raw, args);
 		return result === raw ? this : result;
 	});
 };
@@ -1143,7 +1038,7 @@ const ITERATORS = [
 ];
 for (const key of ITERATORS) methodIntercepts[key] = function* () {
 	const iterator = trackedRaw(this)[key]();
-	for (const val of iterator) yield reactive(val);
+	for (const val of iterator) yield toReactive(val);
 };
 for (const key of [
 	"at",
@@ -1158,7 +1053,7 @@ for (const key of [
 	"some"
 ]) methodIntercepts[key] = function(...args) {
 	const result = runOnRaw(this, key, args);
-	return reactive(result);
+	return toReactive(result);
 };
 for (const key of [
 	"concat",
@@ -1194,7 +1089,7 @@ const handlers = {
 		const desc = Object.getOwnPropertyDescriptor(target, key);
 		if (desc?.get) {
 			const comp = getComputed(target, key, desc.get, receiver)();
-			return reactive(comp);
+			return toReactive(comp);
 		}
 		let value;
 		if (isArray && isIndex(key)) {
@@ -1202,9 +1097,8 @@ const handlers = {
 			value = Reflect.get(target, key);
 		} else value = getSignal(target, key)();
 		if (proxiable(value)) {
-			const parentTracker = dirtyTrackers.get(target);
-			if (parentTracker) propagateTracker(target, key, value, parentTracker, desc);
-			return reactive(value);
+			propagateTracker(target, key, value, desc);
+			return toReactive(value);
 		}
 		return value;
 	},
@@ -1213,23 +1107,22 @@ const handlers = {
 		if (desc?.get || desc?.set) return Reflect.set(target, key, value, receiver);
 		const hadKey = Object.hasOwn(target, key);
 		const oldValue = target[key];
+		const isArray = Array.isArray(target);
+		const oldLength = isArray ? target.length : 0;
 		value = getRaw(value);
 		const result = Reflect.set(target, key, value, receiver);
-		if (value !== oldValue) {
+		if (value !== oldValue) batch(() => {
 			const sig = getSignal(target, key);
 			if (value !== untracked(sig)) sig(value);
 			else trigger(sig);
-			const tracker = dirtyTrackers.get(target);
-			if (tracker) {
-				tracker(getRootKey(target, key));
-				if (proxiable(value)) propagateTracker(target, key, value, tracker, desc);
-			}
-			if (!hadKey || Array.isArray(target)) trigger(getSignal(target, ITERATION_KEY));
-		}
+			if (isArray && target.length !== oldLength) getSignal(target, "length")(target.length);
+			reportEdit(target, key, value, desc);
+			if (!hadKey || isArray) trigger(getSignal(target, ITERATION_KEY));
+		});
 		return result;
 	},
 	ownKeys(target) {
-		getSignal(target, Array.isArray(target) ? "length" : ITERATION_KEY)();
+		getSignal(target, ITERATION_KEY)();
 		return Reflect.ownKeys(target);
 	},
 	deleteProperty(target, key) {
@@ -1238,8 +1131,7 @@ const handlers = {
 		if (result && hadKey) {
 			getSignal(target, key)(void 0);
 			trigger(getSignal(target, ITERATION_KEY));
-			const tracker = dirtyTrackers.get(target);
-			if (tracker) tracker(getRootKey(target, key));
+			reportEdit(target, key);
 		}
 		return result;
 	},
@@ -1276,21 +1168,6 @@ function propsOf(cache, target) {
 		cache.set(target, props);
 	}
 	return props;
-}
-function propagateTracker(target, key, child, tracker, desc) {
-	if (desc?.enumerable !== false) adoptTracker(child, tracker, getRootKey(target, key));
-}
-function adoptTracker(child, tracker, rootKey) {
-	const raw = getRaw(child);
-	if (dirtyTrackers.has(raw)) return;
-	dirtyTrackers.set(raw, tracker);
-	objectRootKeys.set(raw, rootKey);
-	if (Array.isArray(raw)) {
-		for (const item of raw) if (proxiable(item)) adoptTracker(item, tracker, rootKey);
-	}
-}
-function getRootKey(target, key) {
-	return objectRootKeys.get(target) ?? String(key);
 }
 
 // src/core/state.ts
@@ -1330,7 +1207,7 @@ function patchState(target, source, action = "replace", shape) {
 			if (!Object.hasOwn(source, key)) delete target[key];
 		}
 		for (const key of Object.keys(source)) {
-			if (hasAccessor(target, key)) continue;
+			if (key === "__proto__" || hasAccessor(target, key)) continue;
 			target[key] = source[key];
 		}
 		return;
@@ -1363,7 +1240,7 @@ const warnedClaims = /* @__PURE__ */ new Set();
 function resolvePersist(options) {
 	const { persist, persistKey } = options ?? {};
 	if (persist === void 0 && persistKey === void 0) return;
-	if (!isPersistStorage(persist) || typeof persistKey !== "string" || !persistKey) fail(`'persist' takes 'local' or 'session' and requires a non-empty 'persistKey' string.`);
+	if (!isPersistStorage(persist) || typeof persistKey !== "string" || !persistKey) fail(`'persist' needs 'local' or 'session' and a 'persistKey'.`);
 	return {
 		storage: persist,
 		key: persistKey
@@ -1446,20 +1323,30 @@ function claim({ storage, key }) {
 // src/reactivity/reactive.ts
 const proxyCache = /* @__PURE__ */ new WeakMap();
 const rawCache = /* @__PURE__ */ new WeakMap();
-const dirtyTrackers = /* @__PURE__ */ new WeakMap();
-const objectRootKeys = /* @__PURE__ */ new WeakMap();
 function reactive(target, options) {
 	const persisted = options && resolvePersist(options);
 	if (!proxiable(target) || rawCache.has(target) || proxyCache.has(target)) {
-		if (persisted) warn(`Cannot persist '${persisted.key}': pass a plain object or array that isn't already reactive.`);
-		return proxyCache.get(target) ?? target;
+		warnIgnoredInput(target, persisted?.key);
+		return toReactive(target);
 	}
 	if (persisted) restore(target, persisted);
-	const proxy = new Proxy(target, handlers);
-	proxyCache.set(target, proxy);
-	rawCache.set(proxy, target);
+	const proxy = toReactive(target);
 	if (persisted) startSaving(proxy, persisted);
 	return proxy;
+}
+function toReactive(target) {
+	if (!proxiable(target) || rawCache.has(target)) return target;
+	let proxy = proxyCache.get(target);
+	if (!proxy) {
+		proxy = new Proxy(target, handlers);
+		proxyCache.set(target, proxy);
+		rawCache.set(proxy, target);
+	}
+	return proxy;
+}
+function warnIgnoredInput(target, persistKey) {
+	if (typeof target === "object" && target !== null && !proxiable(target)) warn(`reactive() can't make a '${target.constructor?.name ?? "object"}' instance reactive. Pass a plain object or array instead.`);
+	else if (persistKey !== void 0) warn(`Cannot persist '${persistKey}': pass a plain object or array that isn't already reactive.`);
 }
 function proxiable(target) {
 	return Array.isArray(target) || isPlainObject(target);
@@ -1467,9 +1354,6 @@ function proxiable(target) {
 function getRaw(target) {
 	const raw = rawCache.get(target);
 	return raw ? getRaw(raw) : target;
-}
-function trackDirty(target, callback) {
-	dirtyTrackers.set(getRaw(target), callback);
 }
 function untracked(fn) {
 	const prev = setActiveSub(void 0);
@@ -1586,16 +1470,166 @@ function warnWriteOnce(path, message) {
 	warnedWrites.add(path);
 	warn(message);
 }
+function parseDataSourcePath(value) {
+	const path = value.slice(1);
+	const nsIndex = path.indexOf("::");
+	if (nsIndex !== -1) {
+		const rest = path.slice(nsIndex + 2);
+		const dot = rest.indexOf(".");
+		return {
+			source: path.slice(0, nsIndex),
+			namespace: dot === -1 ? rest : rest.slice(0, dot),
+			nestedPath: dot === -1 ? "" : rest.slice(dot + 1)
+		};
+	}
+	const dotIndex = path.indexOf(".");
+	if (dotIndex === -1) return {
+		source: path,
+		namespace: null,
+		nestedPath: ""
+	};
+	return {
+		source: path.slice(0, dotIndex),
+		namespace: null,
+		nestedPath: path.slice(dotIndex + 1)
+	};
+}
+function parseStoreRef(ref, slug) {
+	const { source, namespace, nestedPath } = parseDataSourcePath(ref);
+	if (namespace) {
+		warn(`${slug ? `rz-${slug}: ` : ""}'${ref}' references the '${namespace}' namespace. Use '@${source}' to reference store data.`);
+		return null;
+	}
+	return {
+		source,
+		nestedPath
+	};
+}
+function parseStoreName(ref, slug, el, label) {
+	const parsed = ref.startsWith("@") ? parseStoreRef(ref, slug) : void 0;
+	if (parsed === null) return null;
+	const lead = label ?? `rz-${slug}`;
+	if (!parsed?.source) {
+		warn(`${lead}: '${ref}' isn't a store reference. Use '@name'.`, el);
+		return null;
+	}
+	if (parsed.nestedPath) {
+		warn(`${lead}: '${ref}' names a path. Use the whole store, '@${parsed.source}'.`, el);
+		return null;
+	}
+	return parsed.source;
+}
+
+// src/core/timing.ts
+const DEFAULT_DEBOUNCE_MS = 300;
+const DEFAULT_THROTTLE_MS = 150;
+const TIME_REGEX = /^(\d*\.?\d+)(ms|s|m)?$/;
+function getTimingConfig(options) {
+	const { debounce: debounceOpt, throttle: throttleOpt } = options;
+	const strategy = debounceOpt !== void 0 ? "debounce" : throttleOpt !== void 0 ? "throttle" : null;
+	if (!strategy) return null;
+	const value = debounceOpt ?? throttleOpt;
+	const wait = (value === void 0 || value === true ? null : parseTime(value)) ?? (strategy === "throttle" ? DEFAULT_THROTTLE_MS : DEFAULT_DEBOUNCE_MS);
+	const named = options.leading !== void 0 || options.trailing !== void 0;
+	return {
+		strategy,
+		wait,
+		leading: named ? !!options.leading : strategy === "throttle",
+		trailing: named ? !!options.trailing : true
+	};
+}
+function debounce(fn, { wait, leading, trailing }) {
+	let timer;
+	let lastArgs;
+	const debounced = (...args) => {
+		lastArgs = args;
+		if (timer === void 0) {
+			if (leading) {
+				fn(...args);
+				lastArgs = void 0;
+			}
+		} else clearTimeout(timer);
+		timer = setTimeout(() => {
+			timer = void 0;
+			if (trailing && lastArgs) {
+				fn(...lastArgs);
+				lastArgs = void 0;
+			}
+		}, wait);
+	};
+	debounced.cancel = () => {
+		clearTimeout(timer);
+		timer = lastArgs = void 0;
+	};
+	return debounced;
+}
+function throttle(fn, { wait, leading, trailing }) {
+	let lastRun = 0;
+	let timer;
+	let lastArgs;
+	const run = (args) => {
+		fn(...args);
+		lastRun = Date.now();
+		clearTimeout(timer);
+		timer = lastArgs = void 0;
+	};
+	const throttled = (...args) => {
+		const elapsed = Date.now() - lastRun;
+		lastArgs = args;
+		if (elapsed >= wait) {
+			if (leading) run(args);
+			else if (trailing && !timer) timer = setTimeout(() => run(lastArgs), wait);
+		} else if (trailing && !timer) timer = setTimeout(() => run(lastArgs), wait - elapsed);
+	};
+	throttled.cancel = () => {
+		clearTimeout(timer);
+		timer = lastArgs = void 0;
+	};
+	return throttled;
+}
+function applyTiming(fn, options) {
+	const config = getTimingConfig(options);
+	if (!config) return null;
+	return config.strategy === "debounce" ? debounce(fn, config) : throttle(fn, config);
+}
+function parseTime(val) {
+	if (!val) return 0;
+	if (typeof val === "number") return val;
+	const match = val.trim().toLowerCase().match(TIME_REGEX);
+	if (!match) {
+		warn(`Invalid time value: '${val}'.`);
+		return null;
+	}
+	const [, amountStr = "0", unit] = match;
+	const amount = parseFloat(amountStr);
+	if (unit === "m") return amount * 6e4;
+	return unit === "s" ? amount * 1e3 : amount;
+}
+
+// src/core/dispatch.ts
+function dispatch(el, name, detail = {}, options = {}) {
+	const event = new CustomEvent(name, {
+		bubbles: true,
+		cancelable: false,
+		...options,
+		detail
+	});
+	el.dispatchEvent(event);
+	return event;
+}
+function dispatchFrom(el, root, name, detail, options) {
+	return dispatch(root.contains(el) ? el : root, name, detail, options);
+}
 
 // src/dom/binder.ts
 const globalBindings = /* @__PURE__ */ new WeakMap();
 const scopeBindings = /* @__PURE__ */ new WeakMap();
 const renderOwned = /* @__PURE__ */ new WeakMap();
-let boundDirectiveList = [];
-let boundSelector = "";
 const awakeScopes = /* @__PURE__ */ new WeakMap();
 const appInstances = /* @__PURE__ */ new WeakMap();
 const APP_ROOT_ATTR = "data-rouse-app";
+let boundDirectiveList = [];
+let boundSelector = "";
 function attachApp(root, app) {
 	root.setAttribute(APP_ROOT_ATTR, "");
 	appInstances.set(root, app);
@@ -1716,8 +1750,10 @@ function bindScope(root, instance, app) {
 	}
 	function bindNode(el) {
 		if (elementCleanups.has(el)) return;
-		elementCleanups.set(el, bindDirectives(el, instance, app));
+		const cleanups = [];
+		elementCleanups.set(el, cleanups);
 		scopeBindings.set(el, root);
+		cleanups.push(...bindDirectives(el, instance, app));
 	}
 	function scan(startEl) {
 		const owner = startEl.closest(SCOPE_SELECTOR);
@@ -1735,13 +1771,15 @@ function bindScope(root, instance, app) {
 			node = walker.nextNode();
 		}
 	}
-	scan(root);
-	runHook(instance, "connect", root);
-	awakeScopes.set(root, instance);
-	dispatchFrom(root, app.root, "rz:scope:connect", {
-		instance,
-		host: root
-	});
+	function mount() {
+		scan(root);
+		runHook(instance, "connect", root);
+		awakeScopes.set(root, instance);
+		dispatchFrom(root, app.root, "rz:scope:connect", {
+			instance,
+			host: root
+		});
+	}
 	function unbindDom() {
 		for (const el of elementCleanups.keys()) runCleanup(el);
 		runHook(instance, "disconnect", root);
@@ -1752,9 +1790,10 @@ function bindScope(root, instance, app) {
 		});
 	}
 	return {
-		unbindDom,
+		mount,
 		scan,
-		teardown
+		teardown,
+		unbindDom
 	};
 }
 
@@ -1957,8 +1996,14 @@ const triggerSources = {
 			action();
 			return null;
 		}
-		app.root.addEventListener("rz:app:ready", action, { once: true });
-		return () => app.root.removeEventListener("rz:app:ready", action);
+		const onReady = (e) => {
+			if (e.target === app.root) {
+				app.root.removeEventListener("rz:app:ready", onReady);
+				action(e);
+			}
+		};
+		app.root.addEventListener("rz:app:ready", onReady);
+		return () => app.root.removeEventListener("rz:app:ready", onReady);
 	} },
 	wake: { attach: ({ el, app, action }) => {
 		const scopeEl = closestScope(el, app);
@@ -1975,7 +2020,6 @@ const triggerSources = {
 		scopeEl.addEventListener("rz:scope:connect", onConnect);
 		return () => scopeEl.removeEventListener("rz:scope:connect", onConnect);
 	} },
-	none: { attach: () => null },
 	timeout: { attach: (ctx) => attachTimingSource("timeout", ctx) },
 	interval: { attach: (ctx) => attachTimingSource("interval", ctx) },
 	media: { attach: ({ el, arg: query, action }) => {
@@ -2024,6 +2068,8 @@ const triggerSources = {
 		const id = window.setTimeout(action, 1);
 		return () => window.clearTimeout(id);
 	} },
+	"page-visible": visibilitySource("visible"),
+	"page-hidden": visibilitySource("hidden"),
 	edit: {
 		fromArg: (arg) => arg.startsWith("@") ? arg.slice("@".length) : void 0,
 		attach: ({ el, app, arg: path, action }) => {
@@ -2051,7 +2097,7 @@ function attachTimingSource(type, ctx) {
 		return null;
 	}
 	const ms = parseTime(delay);
-	if (ms <= 0) return null;
+	if (ms === null || ms <= 0) return null;
 	const setup = type === "timeout" ? window.setTimeout : window.setInterval;
 	const clear = type === "timeout" ? window.clearTimeout : window.clearInterval;
 	const id = setup(ctx.action, ms);
@@ -2061,12 +2107,14 @@ function gatesOnWake(el) {
 	const value = getDirectiveValue(el, "wake");
 	return !!value && parseTriggers(value).some((trigger) => trigger.event === "wake");
 }
-
-// src/core/keys.ts
-const session = Date.now().toString(36);
-let count = 46656;
-function createKey(prefix = "rz_") {
-	return prefix + session + (count++).toString(36);
+function visibilitySource(state) {
+	return { attach: ({ action }) => {
+		const onChange = (e) => {
+			if (document.visibilityState === state) action(e);
+		};
+		document.addEventListener("visibilitychange", onChange);
+		return () => document.removeEventListener("visibilitychange", onChange);
+	} };
 }
 
 // src/dom/forms.ts
@@ -2163,8 +2211,11 @@ function appendValue(pairs, name, value) {
 // src/dom/placer.ts
 function placeContent(app, target, content, options = {}) {
 	const requested = options.position ?? "innerHTML";
-	const position = isPlacePosition(requested) ? requested : DEFAULT_PLACE_POSITION;
-	if (position !== requested) warn(`Unknown position '${requested}' in app.place(). Using '${DEFAULT_PLACE_POSITION}'. Positions are case-sensitive: ${PLACE_POSITIONS.join(", ")}.`);
+	const position = toPlacePosition(requested);
+	if (!position) {
+		warn(`Unknown position '${requested}' in app.place(). Skipping. Positions: ${PLACE_POSITIONS.join(", ")}.`);
+		return false;
+	}
 	let targets = [];
 	if (typeof target === "string") targets = queryPlaceTargets(app.root, target);
 	else if (target instanceof Element) targets = [target];
@@ -2224,16 +2275,19 @@ function resolvePlacements(value, hostEl, appRoot, fromOverride) {
 			warn(`${placeLabel(fromOverride)}: '${store}' names a store. Use ${fromOverride ? "Rouse-Deposit" : "data-rz-deposit"} for store targets.`, hostEl);
 			continue;
 		}
+		const position = toPlacePosition(key);
 		if (val) {
-			const position = isPlacePosition(key) ? key : DEFAULT_PLACE_POSITION;
-			if (position !== key) warn(`${placeLabel(fromOverride)}: unknown position '${key}'. Using '${DEFAULT_PLACE_POSITION}'. Positions are case-sensitive: ${PLACE_POSITIONS.join(", ")}.`, hostEl);
+			if (!position) {
+				warn(`${placeLabel(fromOverride)}: unknown position '${key}'. Skipping. Positions: ${PLACE_POSITIONS.join(", ")}.`, hostEl);
+				continue;
+			}
 			placements.push({
 				position,
 				targets: queryPlaceTargets(appRoot, val, hostEl, fromOverride)
 			});
-		} else if (isPlacePosition(key)) placements.push({
+		} else if (position) placements.push({
 			targets: [hostEl],
-			position: key
+			position
 		});
 		else placements.push({
 			targets: queryPlaceTargets(appRoot, key, hostEl, fromOverride),
@@ -2255,36 +2309,40 @@ function placeLabel(fromOverride) {
 }
 
 // src/net/response.ts
-async function normalizeResponse(response, config) {
-	let data = null;
+function bodyKind(response) {
+	const contentType = response.headers.get("Content-Type") || "";
+	if (response.status === 204 || response.status === 205 || response.headers.get("Content-Length") === "0") return "empty";
+	if (contentType.includes("text/event-stream")) return "stream";
+	if (isJsonType(contentType)) return "json";
+	return contentType.includes("text/") || contentType.includes("xml") ? "text" : "blob";
+}
+async function readBody(response) {
+	const kind = bodyKind(response);
+	if (kind === "stream") {
+		response.body?.cancel();
+		return null;
+	}
+	if (kind === "empty") return null;
+	return kind === "blob" ? response.blob() : response.text();
+}
+function normalizeResponse(response, body, config) {
+	const kind = bodyKind(response);
+	let data = kind === "json" ? null : body;
 	let error = null;
-	const parsedHeaders = Object.fromEntries(response.headers.entries());
-	try {
-		const contentType = response.headers.get("Content-Type") || "";
-		const contentLength = response.headers.get("Content-Length");
-		if (!(response.status === 204 || response.status === 205 || contentLength === "0")) {
-			if (contentType.includes("text/event-stream")) {
-				response.body?.cancel();
-				error = {
-					message: "Cannot read an event stream as a response. Open it with rz-sse.",
-					code: "PARSE_ERROR"
-				};
-			} else if (isJsonType(contentType)) {
-				const text = await response.text();
-				if (text) data = JSON.parse(text);
-			} else if (contentType.includes("text/") || contentType.includes("xml")) data = await response.text();
-			else data = await response.blob();
-		}
+	if (kind === "stream") error = {
+		message: "Cannot read an event stream as a response. Open it with rz-sse.",
+		code: "PARSE_ERROR"
+	};
+	else if (kind === "json" && body) try {
+		data = JSON.parse(body);
 	} catch (e) {
-		const errorMessage = e instanceof Error ? e.message : String(e);
-		data = null;
 		error = {
-			message: errorMessage,
+			message: e instanceof Error ? e.message : String(e),
 			code: "PARSE_ERROR"
 		};
 	}
 	if (!response.ok) error = {
-		message: response.statusText || "Request failed",
+		message: response.statusText || `HTTP ${response.status}`,
 		code: response.status,
 		body: data ?? void 0,
 		parseError: error?.code === "PARSE_ERROR" ? error.message : void 0
@@ -2293,7 +2351,7 @@ async function normalizeResponse(response, config) {
 		data,
 		error,
 		response,
-		headers: parsedHeaders,
+		headers: Object.fromEntries(response.headers.entries()),
 		status: response.status,
 		config
 	};
@@ -2316,11 +2374,12 @@ function errorResponse(config, error) {
 		config
 	};
 }
-function fallbackResponse(config, message, code = "CANCELED") {
-	return errorResponse(config, {
-		message,
-		code
-	});
+function ownOriginHeaders(result) {
+	const { response, headers } = result;
+	if (!response || !headers) return null;
+	if (response.url && new URL(response.url).origin === location.origin) return headers;
+	if (Object.keys(headers).some((name) => name.startsWith("rouse-"))) warn(`Ignoring Rouse-* headers from a cross-origin response: '${response.url}'.`);
+	return null;
 }
 function isJsonType(val) {
 	return val.includes("application/json") || val.includes("+json");
@@ -2405,6 +2464,7 @@ async function runRequestLifecycle(opts) {
 		releaseDisabled(disabled);
 	};
 	let settled = false;
+	let serverEvent;
 	const settle = (result) => {
 		if (settled) return;
 		settled = true;
@@ -2418,16 +2478,37 @@ async function runRequestLifecycle(opts) {
 			return;
 		}
 		dispatchFrom(el, root, `${prefix}:success`, terminalDetail(result));
-		const trigger = result.headers?.["rouse-trigger"];
-		if (trigger) dispatchFrom(el, root, trigger, result);
+		const trigger = ownOriginHeaders(result)?.["rouse-trigger"];
+		if (trigger) {
+			const path = pathWithin(el, root);
+			serverEvent = () => {
+				const from = path.find((node) => root.contains(node)) ?? root;
+				dispatchFrom(from, root, trigger, result);
+			};
+		}
 	};
 	try {
 		return await run({ settle });
+	} catch (error) {
+		err("Request failed unexpectedly.", el, error);
+		const fallback = errorResponse(configDetail.config, {
+			message: error?.message || "Internal error",
+			code: "INTERNAL_ERROR"
+		});
+		settle(fallback);
+		return fallback;
 	} finally {
 		trackInFlight(indicators, -1);
 		release();
+		serverEvent?.();
 		dispatchFrom(el, root, `${prefix}:end`, configDetail);
 	}
+}
+function pathWithin(el, root) {
+	if (!root.contains(el)) return [];
+	const path = [];
+	for (let node = el; node && node !== root; node = node.parentElement) path.push(node);
+	return path;
 }
 function resolveIndicators(el, root, indicator) {
 	const resolved = indicator === void 0 ? readIndicator(el) : indicator;
@@ -2501,7 +2582,7 @@ function resolveUrl(url, baseUrl) {
 	return parseRequestUrl(url, baseUrl) ?? fail(invalidUrl(url), TypeError);
 }
 function invalidUrl(url) {
-	return `Can't resolve the URL '${url}'. Use a path or an http(s) URL.`;
+	return `Invalid URL '${url}': use a path or an http(s) URL.`;
 }
 function invalidReason(options, baseUrl) {
 	const method = (options.method || "GET").toUpperCase();
@@ -2510,8 +2591,8 @@ function invalidReason(options, baseUrl) {
 	return parseRequestUrl(url, baseUrl) ? null : invalidUrl(url);
 }
 function preparePayload(options, baseUrl) {
-	const { url, headers = {}, body, params, ...restOptions } = options;
-	const method = (options.method || "GET").toUpperCase();
+	const { url, headers = {}, body, params, method = "GET", signal: _signal, timeout: _timeout, abortKey: _abortKey, triggerEl: _triggerEl, indicator: _indicator, skipInterceptors: _skipInterceptors, submitter: _submitter, ...rest } = options;
+	const init = rest;
 	const urlObj = resolveUrl(url, baseUrl);
 	if (params) for (const [key, val] of Object.entries(params)) {
 		if (val == null) continue;
@@ -2540,11 +2621,13 @@ function preparePayload(options, baseUrl) {
 	}
 	if (contentType && !reqHeaders.has("Content-Type")) reqHeaders.set("Content-Type", contentType);
 	return {
-		finalUrl: urlObj.toString(),
-		method,
-		reqHeaders,
-		finalBody,
-		restOptions
+		url: urlObj.toString(),
+		init: {
+			...init,
+			method: method.toUpperCase(),
+			headers: reqHeaders,
+			body: finalBody
+		}
 	};
 }
 function isNativeBinaryBody(body) {
@@ -2611,58 +2694,7 @@ function warnUnreadable(selector, matches) {
 	for (const match of matches) if (isField(match) ? !match.name : !isFieldContainer(match)) warn(isField(match) ? `rz-send: '${selector}' matched a field with no name to send its value under.` : `rz-send: '${selector}' matched an element that isn't a field, form, or fieldset.`, match);
 }
 
-// src/net/request.ts
-const abortRegistry = /* @__PURE__ */ new Map();
-async function request(config, app) {
-	if (!config.skipInterceptors) try {
-		for (const fn of app._interceptors.request) Object.assign(config, await fn(config));
-	} catch (e) {
-		const error = await runErrorInterceptors(mapCatchError(e), config, app);
-		return errorResponse(config, error);
-	}
-	const invalid = invalidReason(config, app.config.baseUrl);
-	if (invalid) {
-		warn(invalid, ...config.triggerEl ? [config.triggerEl] : []);
-		const error = {
-			message: invalid,
-			code: "INVALID_REQUEST"
-		};
-		return errorResponse(config, config.skipInterceptors ? error : await runErrorInterceptors(error, config, app));
-	}
-	const { finalUrl, method, reqHeaders, finalBody, restOptions } = preparePayload(config, app.config.baseUrl);
-	const { timeout = 0, abortKey, triggerEl: _triggerEl, signal: externalSignal, method: _method, ...fetchOptions } = restOptions;
-	let controller = null;
-	if (abortKey) {
-		abortRegistry.get(abortKey)?.abort("Replacement request started");
-		controller = new AbortController();
-		abortRegistry.set(abortKey, controller);
-	}
-	const cancelSignals = [controller?.signal, externalSignal].filter((s) => s != null);
-	const isCanceled = () => cancelSignals.some((s) => s.aborted);
-	const combinedSignal = AbortSignal.any(timeout > 0 ? [...cancelSignals, AbortSignal.timeout(timeout)] : cancelSignals);
-	try {
-		const response = await fetch(finalUrl, {
-			method,
-			headers: reqHeaders,
-			signal: combinedSignal,
-			...fetchOptions,
-			...finalBody != null ? { body: finalBody } : {}
-		});
-		const normalized = await normalizeResponse(response, config);
-		if (!config.skipInterceptors) {
-			if (normalized.error) normalized.error = await runErrorInterceptors(normalized.error, config, app);
-			else for (const fn of app._interceptors.response) normalized.data = await fn(normalized.data, normalized.response, config);
-		}
-		return normalized;
-	} catch (err) {
-		const abortCode = isCanceled() ? "CANCELED" : combinedSignal.aborted ? "TIMEOUT" : null;
-		let errorPayload = mapCatchError(err, abortCode);
-		if (!config.skipInterceptors) errorPayload = await runErrorInterceptors(errorPayload, config, app);
-		return errorResponse(config, errorPayload);
-	} finally {
-		if (abortKey && abortRegistry.get(abortKey) === controller) abortRegistry.delete(abortKey);
-	}
-}
+// src/net/config.ts
 function resolveRequestConfig(triggerEl, app) {
 	const config = {
 		credentials: app.config.credentials,
@@ -2674,10 +2706,6 @@ function resolveRequestConfig(triggerEl, app) {
 		...triggerEl ? readHeaders(triggerEl) : {}
 	};
 	return config;
-}
-async function runErrorInterceptors(error, config, app) {
-	for (const fn of app._interceptors.error) error = await fn(error, config);
-	return error;
 }
 function readHeaders(el) {
 	const value = getDirectiveValue(el, "headers");
@@ -2708,6 +2736,7 @@ const KEYS = {
 	redirect: "string",
 	cache: "string"
 };
+const REQUEST_KEYS = Object.keys(KEYS).map(kebabToCamel);
 function readRequest(el) {
 	const value = getDirectiveValue(el, "request");
 	if (!value) return {};
@@ -2719,7 +2748,12 @@ function readRequest(el) {
 			continue;
 		}
 		const val = rawVal ?? "";
-		config[kebabToCamel(key)] = type === "boolean" ? val === "true" || val === "" : type === "duration" ? parseTime(val) : val;
+		if (type === "duration") {
+			const ms = parseTime(val);
+			if (ms !== null) config[kebabToCamel(key)] = ms;
+			continue;
+		}
+		config[kebabToCamel(key)] = type === "boolean" ? val === "true" || val === "" : val;
 	}
 	return config;
 }
@@ -2727,16 +2761,142 @@ function kebabToCamel(str) {
 	return str.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 }
 
+// src/net/request.ts
+const abortRegistries = /* @__PURE__ */ new WeakMap();
+const resent = /* @__PURE__ */ new WeakSet();
+async function request(config, app) {
+	const registry = abortRegistries.get(app) ?? /* @__PURE__ */ new Map();
+	abortRegistries.set(app, registry);
+	const flight = {
+		controller: new AbortController(),
+		registry
+	};
+	try {
+		return await attempt(config, app, flight);
+	} finally {
+		if (flight.key !== void 0 && registry.get(flight.key)?.controller === flight.controller) registry.delete(flight.key);
+	}
+}
+async function attempt(config, app, flight) {
+	const result = await send(config, app, flight);
+	if (config.skipInterceptors) return result;
+	if (result.error) {
+		const outcome = await runErrorInterceptors(result.error, config, app, flight);
+		if (isResent(outcome)) return outcome;
+		result.error = outcome;
+		return result;
+	}
+	for (const fn of app._interceptors.response) result.data = await fn(result.data, result.response, config);
+	return result;
+}
+async function send(config, app, flight) {
+	let failure;
+	if (!config.skipInterceptors) try {
+		for (const fn of app._interceptors.request) Object.assign(config, await fn(config));
+	} catch (e) {
+		failure = mapCatchError(e);
+	}
+	claimKey(config, flight);
+	if (flight.controller.signal.aborted && flight.key === void 0) return errorResponse(config, mapCatchError(flight.controller.signal.reason, "CANCELED"));
+	if (failure) return errorResponse(config, failure);
+	const invalid = invalidReason(config, app.config.baseUrl);
+	if (invalid) {
+		warn(invalid, ...config.triggerEl ? [config.triggerEl] : []);
+		return errorResponse(config, {
+			message: invalid,
+			code: "INVALID_REQUEST"
+		});
+	}
+	let prepared;
+	try {
+		prepared = preparePayload(config, app.config.baseUrl);
+	} catch (error) {
+		err("Request couldn't be built.", ...config.triggerEl ? [config.triggerEl] : [], error);
+		return errorResponse(config, {
+			message: error?.message || "Request couldn't be built",
+			code: "INVALID_REQUEST",
+			original: error
+		});
+	}
+	const { url, init } = prepared;
+	const canceled = cancelSignal(config, app, flight);
+	const timeout = config.timeout ?? 0;
+	const signal = timeout > 0 ? AbortSignal.any([canceled, AbortSignal.timeout(timeout)]) : canceled;
+	let response;
+	let body;
+	try {
+		response = await fetch(url, {
+			...init,
+			signal
+		});
+		body = await readBody(response);
+	} catch (err) {
+		const abortCode = canceled.aborted ? "CANCELED" : signal.aborted ? "TIMEOUT" : null;
+		return errorResponse(config, mapCatchError(err, abortCode));
+	}
+	return normalizeResponse(response, body, config);
+}
+async function runErrorInterceptors(error, config, app, flight) {
+	const signal = cancelSignal(config, app, flight);
+	let resendSucceeded = false;
+	const resend = async () => {
+		const result = signal.aborted ? errorResponse(config, mapCatchError(signal.reason, "CANCELED")) : await attempt(config, app, flight);
+		resent.add(result);
+		resendSucceeded ||= !result.error;
+		return result;
+	};
+	for (const fn of app._interceptors.error) {
+		resendSucceeded = false;
+		const result = await fn(error, config, {
+			resend,
+			signal
+		});
+		if (isResent(result)) return result;
+		if (resendSucceeded) warn("An error interceptor didn't return the successful response from 'resend()', so the request still fails. Return the result of 'resend()' to end the request with it.", ...config.triggerEl ? [config.triggerEl] : []);
+		if (typeof result !== "object" || result === null) continue;
+		if ("config" in result) warn("An error interceptor returned a response that 'resend()' didn't produce, so it's treated as the error. Return the result of 'resend()' to end the request with it.", ...config.triggerEl ? [config.triggerEl] : []);
+		error = result;
+	}
+	return error;
+}
+function claimKey(config, flight) {
+	const key = config.abortKey;
+	if (!key || flight.key !== void 0) return;
+	const held = flight.registry.get(key);
+	if (held?.write) {
+		flight.controller.abort("A write is in flight for this abort key");
+		return;
+	}
+	held?.controller.abort("Replacement request started");
+	flight.registry.set(key, {
+		controller: flight.controller,
+		write: !isSafeMethod(config.method)
+	});
+	flight.key = key;
+}
+function cancelSignal(config, app, flight) {
+	return AbortSignal.any([flight.controller.signal, app._bindSignal(config.signal)]);
+}
+function isResent(outcome) {
+	return resent.has(outcome);
+}
+
 // src/net/fetch-engine.ts
 const abortKeys = /* @__PURE__ */ new WeakMap();
-const writesInFlight = /* @__PURE__ */ new Set();
+const writesInFlight = /* @__PURE__ */ new WeakMap();
 async function runFetch(app, options) {
 	const triggerEl = options.triggerEl ?? null;
 	const hostEl = triggerEl ?? app.root;
 	try {
 		if (triggerEl) {
-			if (!triggerEl.isConnected) return fallbackResponse(options, "Element disconnected from DOM");
-			if (isDisabled(triggerEl)) return fallbackResponse(options, "Element is disabled");
+			if (!triggerEl.isConnected) return errorResponse(options, {
+				message: "Element disconnected from DOM",
+				code: "CANCELED"
+			});
+			if (isDisabled(triggerEl)) return errorResponse(options, {
+				message: "Element is disabled",
+				code: "CANCELED"
+			});
 		}
 		const submitter = triggerEl instanceof HTMLFormElement ? options.submitter ?? null : null;
 		const rawUrl = submitter?.getAttribute("formaction") ?? options.url;
@@ -2744,14 +2904,22 @@ async function runFetch(app, options) {
 		if (!resolved) {
 			const message = rawUrl ? invalidUrl(rawUrl) : "Missing URL for the fetch request.";
 			warn(message, ...triggerEl ? [triggerEl] : []);
-			return fallbackResponse(options, message, "INVALID_REQUEST");
+			return errorResponse(options, {
+				message,
+				code: "INVALID_REQUEST"
+			});
 		}
 		const url = resolved.href;
 		const finalRequestInit = resolveRequestConfig(triggerEl, app);
 		const formMethod = triggerEl instanceof HTMLFormElement ? triggerEl.getAttribute("method") : void 0;
 		const method = (submitter?.getAttribute("formmethod") || options.method || formMethod || "GET").toUpperCase();
 		const abortKey = options.abortKey || finalRequestInit.abortKey || (triggerEl ? getAbortKey(triggerEl) : void 0);
-		if (abortKey && writesInFlight.has(abortKey)) return fallbackResponse(options, "A write is in flight for this abort key");
+		const writes = writesInFlight.get(app) ?? /* @__PURE__ */ new Set();
+		writesInFlight.set(app, writes);
+		if (abortKey && writes.has(abortKey)) return errorResponse(options, {
+			message: "A write is in flight for this abort key",
+			code: "CANCELED"
+		});
 		const headers = {
 			...finalRequestInit.headers,
 			...options.headers
@@ -2773,6 +2941,7 @@ async function runFetch(app, options) {
 			abortKey
 		};
 		if (!triggerEl && finalOptions.indicator === void 0) finalOptions.indicator = null;
+		let redirect = null;
 		const outcome = await runRequestLifecycle({
 			el: hostEl,
 			root: app.root,
@@ -2781,42 +2950,50 @@ async function runFetch(app, options) {
 			terminalDetail: (result) => result,
 			run: async (handle) => {
 				const key = finalOptions.abortKey;
-				const marked = key && !isSafeMethod(finalOptions.method) && !writesInFlight.has(key) ? key : null;
-				if (marked) writesInFlight.add(marked);
+				const marked = key && !isSafeMethod(finalOptions.method) && !writes.has(key) ? key : null;
+				if (marked) writes.add(marked);
 				try {
-					return await sendAndRoute(hostEl, finalOptions, app, handle);
+					const sent = await sendAndRoute(finalOptions, app, handle);
+					redirect = sent.redirect;
+					return sent.result;
 				} finally {
-					if (marked) writesInFlight.delete(marked);
+					if (marked) writes.delete(marked);
 				}
 			}
 		});
-		return outcome === PREVENTED ? fallbackResponse(finalOptions, "Prevented by rz:fetch:config listener") : outcome;
+		if (redirect) window.location.assign(redirect);
+		return outcome === PREVENTED ? errorResponse(finalOptions, {
+			message: "Prevented by rz:fetch:config listener",
+			code: "CANCELED"
+		}) : outcome;
 	} catch (error) {
 		err(`Error executing fetch:`, ...triggerEl ? [triggerEl] : [], error);
-		return fallbackResponse(options, error.message || "Internal error", "INTERNAL_ERROR");
+		return errorResponse(options, {
+			message: error.message || "Internal error",
+			code: "INTERNAL_ERROR"
+		});
 	}
 }
-async function sendAndRoute(hostEl, options, app, handle) {
-	try {
-		const result = await request(options, app);
-		const rouseHeaders = extractRouseHeaders(result.headers);
-		if (rouseHeaders.redirect) {
-			handle.settle(result);
-			window.location.assign(rouseHeaders.redirect);
-			return result;
-		}
-		replacePageUrl(rouseHeaders.replaceUrl);
-		if (rouseHeaders.place) result.placeOverride = rouseHeaders.place;
-		if (rouseHeaders.deposit) result.depositOverride = rouseHeaders.deposit;
+async function sendAndRoute(options, app, handle) {
+	const result = await request(options, app);
+	const rouseHeaders = extractRouseHeaders(ownOriginHeaders(result));
+	const redirect = navigableUrl(rouseHeaders.redirect);
+	if (redirect) {
 		handle.settle(result);
-		if (result.response && result.error?.code !== "CANCELED") routePayload(app, result, "fetch");
-		return result;
-	} catch (error) {
-		err("Fetch failed unexpectedly.", hostEl, error);
-		const fallback = fallbackResponse(options, error.message || "Internal Error", "INTERNAL_ERROR");
-		handle.settle(fallback);
-		return fallback;
+		return {
+			result,
+			redirect
+		};
 	}
+	replacePageUrl(rouseHeaders.replaceUrl);
+	if (rouseHeaders.place) result.placeOverride = rouseHeaders.place;
+	if (rouseHeaders.deposit) result.depositOverride = rouseHeaders.deposit;
+	handle.settle(result);
+	if (result.response && result.error?.code !== "CANCELED") routePayload(app, result, "fetch");
+	return {
+		result,
+		redirect: null
+	};
 }
 function resolvePayload(el, submitter, method, headers, app) {
 	const payload = hasDirective(el, "send") ? readSend(el, app, submitter) : readTriggerValues(el, submitter);
@@ -2889,7 +3066,7 @@ function dropFiles(payload, el) {
 function getAbortKey(el) {
 	let key = abortKeys.get(el);
 	if (!key) {
-		key = createKey("rz_abort_");
+		key = Symbol();
 		abortKeys.set(el, key);
 	}
 	return key;
@@ -2901,6 +3078,15 @@ function extractRouseHeaders(headers) {
 		deposit: headers?.["rouse-deposit"] || null,
 		replaceUrl: headers?.["rouse-replace-url"] || null
 	};
+}
+function navigableUrl(url) {
+	if (url === null) return null;
+	try {
+		const parsed = new URL(url, location.href);
+		if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.href;
+	} catch {}
+	warn(`'Rouse-Redirect' rejected: '${url}' isn't an http(s) URL.`);
+	return null;
 }
 function replacePageUrl(url) {
 	if (url === null) return;
@@ -3259,6 +3445,31 @@ function effect(computeOrFn, apply, options) {
 }
 
 // src/dom/renderer.ts
+function isRenderSource(el) {
+	return el instanceof HTMLTemplateElement || el instanceof SVGDefsElement;
+}
+const RENDER_DEFS_SELECTOR = directiveSelector("render", "defs");
+const defsContent = /* @__PURE__ */ new WeakMap();
+function captureRenderDefs(root) {
+	const found = root.querySelectorAll(RENDER_DEFS_SELECTOR);
+	const all = root instanceof Element && root.matches(RENDER_DEFS_SELECTOR) ? [root, ...found] : [...found];
+	for (const defs of all) {
+		if (!(defs instanceof SVGDefsElement) || defsContent.has(defs) || !root.contains(defs)) continue;
+		const content = document.createDocumentFragment();
+		content.append(...defs.childNodes);
+		defsContent.set(defs, content);
+		if (!(root instanceof DocumentFragment) && content.querySelector("[id]")) warn(`rz-render: an id inside a rendered <defs> repeats in every instance.`, defs);
+	}
+}
+function contentOf(source) {
+	if (source instanceof HTMLTemplateElement) return source.content;
+	let content = defsContent.get(source);
+	if (!content) {
+		captureRenderDefs(source);
+		content = defsContent.get(source);
+	}
+	return content;
+}
 function normalize(value) {
 	if (Array.isArray(value)) return {
 		mode: "array",
@@ -3307,12 +3518,16 @@ function renderTemplate(template, source, opts) {
 	let currentMode = null;
 	let keyWarned = false;
 	let dupWarned = false;
+	let nestedDefs;
 	function buildInstance(item, index) {
-		const frag = template.content.cloneNode(true);
+		const prototype = contentOf(template);
+		nestedDefs ??= prototype.querySelector(RENDER_DEFS_SELECTOR) !== null;
+		const frag = prototype.cloneNode(true);
+		if (nestedDefs) captureRenderDefs(frag);
 		const roots = Array.from(frag.childNodes);
 		const elementRoots = roots.filter((n) => n.nodeType === Node.ELEMENT_NODE);
 		const collected = elementRoots.flatMap((root) => [...boundElements(root)]);
-		const itemSig = signal(reactive(item));
+		const itemSig = signal(toReactive(item));
 		const indexSig = signal(index);
 		const frame = {
 			get item() {
@@ -3388,7 +3603,7 @@ function renderTemplate(template, source, opts) {
 			if (rec) {
 				if (rec.item !== item) {
 					rec.item = item;
-					rec.itemSig(reactive(item));
+					rec.itemSig(toReactive(item));
 				}
 				if (rec.indexSig() !== index) rec.indexSig(index);
 			} else {
@@ -3407,8 +3622,8 @@ function renderTemplate(template, source, opts) {
 
 // src/directives/rz-render.ts
 function bind(el, scope, app, key, value) {
-	if (!(el instanceof HTMLTemplateElement)) {
-		warn(`rz-render: must be placed on a <template> element.`, el);
+	if (!isRenderSource(el)) {
+		warn(el.localName === "template" ? `rz-render: a <template> inside <svg> isn't a template. Use a <defs>.` : `rz-render: must be placed on a <template>, or on a <defs> inside <svg>.`, el);
 		return [];
 	}
 	const raw = value || key;
@@ -3474,47 +3689,7 @@ const BOUND_DIRECTIVES = [
 	rzStyle,
 	rzText
 ];
-const STANDALONE_DIRECTIVES = [rzFetch];
-
-// src/directives/rz-store.ts
-const initialized = /* @__PURE__ */ new WeakSet();
-function initialize(el, app) {
-	if (initialized.has(el)) return;
-	const parsed = parseStoreValue(getDirectiveValue(el, "store"));
-	if (!parsed) {
-		warn(`rz-store: value is missing or empty.`, el);
-		return;
-	}
-	const { name: storeName, url } = parsed;
-	const textContent = el.textContent?.trim();
-	let state;
-	if (textContent) {
-		try {
-			state = JSON.parse(textContent);
-		} catch (error) {
-			err(`rz-store: invalid JSON in store '${storeName}'.`, el, error);
-			return;
-		}
-		if (!isPlainObject(state)) {
-			err(`rz-store: store '${storeName}' must be a JSON object.`, el);
-			return;
-		}
-	}
-	const declared = {};
-	const headers = readHeaders(el);
-	if (url) declared.url = url;
-	if (Object.keys(headers).length) declared.headers = headers;
-	app.stores._declare(el, storeName, state, declared);
-	initialized.add(el);
-}
-function teardown(el) {
-	initialized.delete(el);
-}
-const rzStore = {
-	selector: directiveSelector("store", "script"),
-	initialize,
-	teardown
-};
+const MOUNTED_DIRECTIVES = [rzFetch];
 
 // src/dom/scope.ts
 const instanceMap = /* @__PURE__ */ new WeakMap();
@@ -3570,7 +3745,7 @@ function createScope(el, app, setup) {
 		abortCtrl.abort();
 		cleanups.reverse().forEach((fn) => fn());
 	};
-	const scan = (node) => binding?.scan(node);
+	const scan = (node) => untracked(() => binding?.scan(node));
 	const context = {
 		host: el,
 		app,
@@ -3590,17 +3765,14 @@ function createScope(el, app, setup) {
 	if (instance instanceof Promise) {
 		stopSetupScope();
 		abortCtrl.abort();
-		fail("Scope setup must be synchronous. Fetch data as a side effect.");
+		fail("Scope setup must be synchronous.");
 	}
 	cleanups.push(stopSetupScope);
 	if (!setupFailed) {
 		const stopBindingScope = effectScope(() => {
-			const { unbindDom, scan, teardown } = bindScope(el, instance, app);
-			binding = {
-				scan,
-				teardown
-			};
-			cleanups.push(unbindDom);
+			binding = bindScope(el, instance, app);
+			cleanups.push(binding.unbindDom);
+			binding.mount();
 		});
 		cleanups.push(stopBindingScope);
 	}
@@ -3620,14 +3792,15 @@ function readWake(el, app) {
 
 // src/dom/observer.ts
 const mounted = /* @__PURE__ */ new WeakMap();
-const standaloneSlugs = /* @__PURE__ */ new Set();
-let standaloneSelector = "";
-function addStandaloneSlug(slug) {
-	if (standaloneSlugs.has(slug)) return;
-	standaloneSlugs.add(slug);
-	standaloneSelector = [...standaloneSlugs].map((s) => directiveSelector(s)).join(", ");
+const declaredScripts = /* @__PURE__ */ new WeakSet();
+const mountedSlugs = /* @__PURE__ */ new Set();
+let mountedSelector = "";
+function addMountedSlug(slug) {
+	if (mountedSlugs.has(slug)) return;
+	mountedSlugs.add(slug);
+	mountedSelector = [...mountedSlugs].map((s) => directiveSelector(s)).join(", ");
 }
-function mountStandalone(el, app, directive) {
+function mountDirective(el, app, directive) {
 	const { slug } = directive;
 	let record = mounted.get(el);
 	if (record?.has(slug)) return;
@@ -3640,7 +3813,7 @@ function mountStandalone(el, app, directive) {
 	}
 	record.set(slug, cleanups);
 }
-function teardownStandalone(el) {
+function teardownMounted(el) {
 	const record = mounted.get(el);
 	if (!record) return;
 	mounted.delete(el);
@@ -3660,20 +3833,26 @@ function forEachOwned(root, selector, app, fn) {
 	for (const el of queryTargets(root, selector)) if (!app || getApp(el, app)) fn(el);
 }
 function mountSubtree(root, app) {
+	captureRenderDefs(root);
 	warnUnknownDirectives(root, app);
-	forEachOwned(root, rzStore.selector, app, (el) => rzStore.initialize(el, app));
-	forEachOwned(root, SCOPE_SELECTOR, app, (el) => initScopeElement(el, app));
+	forEachOwned(root, STORE_SELECTOR, app, (el) => {
+		if (!declaredScripts.has(el)) {
+			declaredScripts.add(el);
+			app.stores._declare(el);
+		}
+	});
 	const ownerScope = closestScope(root, app);
-	if (ownerScope && !hasDirective(root, "scope") && getApp(ownerScope, app)) scanScopeNode(ownerScope, root);
-	for (const directive of app._standaloneDirectives.values()) forEachOwned(root, directiveSelector(directive.slug), app, (el) => mountStandalone(el, app, directive));
 	if (!ownerScope) {
 		for (const el of boundElements(root)) if (getApp(el, app)) mountGlobalBinding(el, app);
 	}
+	forEachOwned(root, SCOPE_SELECTOR, app, (el) => initScopeElement(el, app));
+	if (ownerScope && !hasDirective(root, "scope") && getApp(ownerScope, app)) scanScopeNode(ownerScope, root);
+	for (const directive of app._mountedDirectives.values()) forEachOwned(root, directiveSelector(directive.slug), app, (el) => mountDirective(el, app, directive));
 }
 function unmountSubtree(root, app) {
-	forEachOwned(root, rzStore.selector, app, (el) => rzStore.teardown(el));
+	forEachOwned(root, STORE_SELECTOR, app, (el) => declaredScripts.delete(el));
 	forEachOwned(root, SCOPE_SELECTOR, app, destroyInstance);
-	if (standaloneSelector) forEachOwned(root, standaloneSelector, app, teardownStandalone);
+	if (mountedSelector) forEachOwned(root, mountedSelector, app, teardownMounted);
 }
 function releaseSubtree(root, app) {
 	unmountSubtree(root, app);
@@ -3767,7 +3946,7 @@ const core = {
 	batch,
 	clone,
 	dispatchTrigger,
-	fallbackResponse,
+	errorResponse,
 	getNestedVal,
 	getPathRoot,
 	hasAccessor,
@@ -3776,7 +3955,10 @@ const core = {
 	parseTriggers,
 	patchState,
 	reactive,
+	readHeaders,
+	readRequest,
 	request,
+	REQUEST_KEYS,
 	resolveListenerTarget,
 	resolveUrl,
 	routePayload,
@@ -3787,7 +3969,7 @@ const core = {
 function resolvePlugins(plugins = []) {
 	const byName = /* @__PURE__ */ new Map();
 	for (const plugin of plugins) {
-		if (plugin.version !== "0.18.0") fail(`Plugin '${plugin.name}' is version ${plugin.version}, but core is version 0.18.0. Load both from the same release.`);
+		if (plugin.version !== "0.19.0") fail(`Plugin '${plugin.name}' ${plugin.version} doesn't match core 0.19.0.`);
 		if (!byName.has(plugin.name)) byName.set(plugin.name, plugin);
 	}
 	return [...byName.values()];
@@ -3804,27 +3986,29 @@ function installPlugins(app, plugins) {
 }
 
 // src/store.ts
-function warnSyncOptions(storeName, policy) {
+function warnSyncOptions(storeName, policy, el) {
 	Object.keys(policy).forEach((key) => warn(`Store '${storeName}': '${key}' ${needsPlugin("sync")}`));
+	if (!el) return;
+	for (const slug of ["headers", "request"]) if (hasDirective(el, slug)) warn(`rz-store: data-rz-${slug} ${needsPlugin("sync")}`, el);
 }
 function assertStoreState(storeName, state) {
-	if (typeof state !== "object" || state === null || Array.isArray(state)) fail(`Store '${storeName}' must be an object, not ${Array.isArray(state) ? "an array" : String(state)}.`);
+	if (!isPlainObject(state)) fail(`Store '${storeName}' must be a plain object.`);
 }
 var StoreManager = class {
 	app;
 	_namespaces = /* @__PURE__ */ new Map();
 	_hooks = {};
-	_stores = /* @__PURE__ */ new Map();
-	_pendingFlush = /* @__PURE__ */ new Set();
-	_isPatching = false;
+	#stores = /* @__PURE__ */ new Map();
+	#pendingFlush = /* @__PURE__ */ new Set();
+	#isPatching = false;
 	constructor(app) {
 		this.app = app;
 	}
 	_isRegistered(entry) {
-		return this._stores.get(entry.name) === entry;
+		return this.#stores.get(entry.name) === entry;
 	}
 	_find(storeName) {
-		return storeName == null ? void 0 : this._stores.get(storeName);
+		return storeName == null ? void 0 : this.#stores.get(storeName);
 	}
 	_getStore(storeName, action) {
 		const entry = this._find(storeName);
@@ -3836,26 +4020,26 @@ var StoreManager = class {
 		return dispatchFrom(target, this.app.root, eventName, detail, options);
 	}
 	_withPatchGuard(entry, fn, roots) {
-		this._frameworkWrite(fn, () => this._hooks.patched?.(entry, roots));
+		this.#frameworkWrite(fn, () => this._hooks.patched?.(entry, roots));
 	}
-	_frameworkWrite(fn, report) {
+	#frameworkWrite(fn, report) {
 		batch(() => {
-			this._isPatching = true;
+			this.#isPatching = true;
 			try {
 				fn();
 			} finally {
-				this._isPatching = false;
+				this.#isPatching = false;
 				report();
 			}
 		});
 	}
-	_scheduleFlush(entry) {
-		const wasEmpty = this._pendingFlush.size === 0;
-		this._pendingFlush.add(entry);
+	#scheduleFlush(entry) {
+		const wasEmpty = this.#pendingFlush.size === 0;
+		this.#pendingFlush.add(entry);
 		if (!wasEmpty) return;
 		queueMicrotask(() => {
-			const flushing = [...this._pendingFlush];
-			this._pendingFlush.clear();
+			const flushing = [...this.#pendingFlush];
+			this.#pendingFlush.clear();
 			for (const pending of flushing) {
 				const touched = pending.touched ?? /* @__PURE__ */ new Set();
 				pending.touched = void 0;
@@ -3875,7 +4059,7 @@ var StoreManager = class {
 		};
 	}
 	_create(storeName, state, config, el) {
-		if (this._stores.has(storeName)) fail(`A store named '${storeName}' already exists.`);
+		if (this.#stores.has(storeName)) fail(`Store '${storeName}' already exists.`);
 		assertStoreState(storeName, state);
 		const { persist, persistKey, ...policy } = config ?? {};
 		const persisted = resolvePersist({
@@ -3892,20 +4076,41 @@ var StoreManager = class {
 		};
 		if (el) entry.el = el;
 		if (created) created(entry, config && policy, !!persisted);
-		else warnSyncOptions(storeName, policy);
-		this._stores.set(storeName, entry);
+		else warnSyncOptions(storeName, policy, el);
+		this.#stores.set(storeName, entry);
 		trackDirty(proxyState, (rootKey) => {
-			if (this._isPatching || !this._isRegistered(entry)) return;
+			if (this.#isPatching || !this._isRegistered(entry)) return;
 			if (!entry.listeners && !this._hooks.edited) return;
 			entry.touched ??= /* @__PURE__ */ new Set();
 			entry.touched.add(rootKey);
-			this._scheduleFlush(entry);
+			this.#scheduleFlush(entry);
 		});
 		if (persisted) entry.stopSaving = untracked(() => startSaving(proxyState, persisted));
 		return entry.data;
 	}
-	_declare(el, storeName, state, declared) {
-		const entry = this._stores.get(storeName);
+	_declare(el) {
+		const parsed = parseStoreValue(getDirectiveValue(el, "store"));
+		if (!parsed) {
+			warn(`rz-store: value is missing or empty.`, el);
+			return;
+		}
+		const { name: storeName, url } = parsed;
+		const declared = url ? { url } : {};
+		const textContent = el.textContent?.trim();
+		let state;
+		if (textContent) {
+			try {
+				state = JSON.parse(textContent);
+			} catch (error) {
+				err(`rz-store: invalid JSON in store '${storeName}'.`, el, error);
+				return;
+			}
+			if (!isPlainObject(state)) {
+				err(`rz-store: store '${storeName}' must be a JSON object.`, el);
+				return;
+			}
+		}
+		const entry = this.#stores.get(storeName);
 		if (!entry) {
 			this._create(storeName, state ?? {}, declared, el);
 			return;
@@ -3914,21 +4119,21 @@ var StoreManager = class {
 			warn(entry.el ? `rz-store: store '${storeName}' is already declared by another <script> on the page. This one is ignored.` : `rz-store: store '${storeName}' was created in JS, so this <script> is ignored.`, el);
 			return;
 		}
-		if (state) this._reseed(entry, state);
+		if (state) this.#reseed(entry, state);
 		entry.el = el;
 		const { redeclared } = this._hooks;
 		if (redeclared) redeclared(entry, declared);
-		else warnSyncOptions(storeName, declared);
+		else warnSyncOptions(storeName, declared, el);
 	}
 	update(storeName, state) {
 		const entry = this._find(storeName);
-		if (!entry) fail(storeName ? `Store '${storeName}' does not exist.` : "Store name is missing.");
+		if (!entry) fail(`Store '${storeName}' does not exist.`);
 		assertStoreState(entry.name, state);
-		this._reseed(entry, state);
+		this.#reseed(entry, state);
 		return entry.data;
 	}
-	_reseed(entry, state) {
-		this._frameworkWrite(() => patchState(entry.data, state, "replace"), () => this._hooks.reseeded?.(entry));
+	#reseed(entry, state) {
+		this.#frameworkWrite(() => patchState(entry.data, state, "replace"), () => this._hooks.reseeded?.(entry));
 	}
 	deposit(storeName, payload, options) {
 		const entry = this._getStore(storeName);
@@ -3945,7 +4150,7 @@ var StoreManager = class {
 		}, { cancelable: true });
 		if (beforeEvent.defaultPrevented) return false;
 		const applied = beforeEvent.detail.payload;
-		this._frameworkWrite(() => patchState(data, applied, "merge"), () => this._hooks.deposited?.(entry, received, applied));
+		this.#frameworkWrite(() => patchState(data, applied, "merge"), () => this._hooks.deposited?.(entry, received, applied));
 		this._dispatchPatchEvent(entry, "rz:store:patch", {
 			storeName: name,
 			operation,
@@ -3962,9 +4167,6 @@ var StoreManager = class {
 		const data = this._find(storeName)?.data;
 		return data ? clone(data) : void 0;
 	}
-	has(storeName) {
-		return this._find(storeName) !== void 0;
-	}
 	remove(storeName) {
 		const entry = this._find(storeName);
 		if (!entry) return;
@@ -3972,11 +4174,11 @@ var StoreManager = class {
 		entry.stopSaving?.();
 		entry.listeners = void 0;
 		entry.touched = void 0;
-		this._pendingFlush.delete(entry);
-		this._stores.delete(entry.name);
+		this.#pendingFlush.delete(entry);
+		this.#stores.delete(entry.name);
 	}
 	_stopSaving() {
-		this._stores.forEach((entry) => entry.stopSaving?.());
+		this.#stores.forEach((entry) => entry.stopSaving?.());
 	}
 };
 
@@ -3985,7 +4187,7 @@ let bannerLogged = false;
 function logBuildBanner() {
 	if (bannerLogged) return;
 	bannerLogged = true;
-	info(`v0.18.0 development build.`);
+	info(`v0.19.0 development build.`);
 }
 registerBoundDirectives(BOUND_DIRECTIVES);
 var RouseApp = class {
@@ -3997,18 +4199,18 @@ var RouseApp = class {
 	isReady;
 	fetch;
 	on;
-	_standaloneDirectives = /* @__PURE__ */ new Map();
+	_mountedDirectives = /* @__PURE__ */ new Map();
 	_triggerSources = new Map(Object.entries(triggerSources));
 	_interceptors;
-	_hasStarted = false;
-	_destroyed = false;
-	_abortController;
+	#hasStarted = false;
+	#destroyed = false;
+	#abortController;
 	constructor(config = {}) {
 		logBuildBanner();
 		const plugins = resolvePlugins(config.plugins);
 		const rootEl = typeof config.root === "string" ? document.querySelector(config.root) : config.root ?? document.documentElement;
 		if (!rootEl) fail("Root element not found.");
-		if (appAt(rootEl)) fail("An app instance is already attached to this element.");
+		if (appAt(rootEl)) fail("Root already has an app.");
 		this.root = rootEl;
 		this.config = {
 			root: rootEl,
@@ -4031,24 +4233,24 @@ var RouseApp = class {
 		};
 		this.stores = new StoreManager(this);
 		this._registry = new ScopeRegistry();
-		STANDALONE_DIRECTIVES.forEach((directive) => this._addStandaloneDirective(directive));
+		MOUNTED_DIRECTIVES.forEach((directive) => this._addMountedDirective(directive));
 		this.isReady = false;
 		const parentRoot = rootEl.parentElement?.closest(APP_ROOT_SELECTOR);
 		const parent = parentRoot ? appAt(parentRoot) : void 0;
-		if (parent?._hasStarted) {
+		if (parent && parent.#hasStarted) {
 			flushMutations();
 			releaseSubtree(rootEl, parent);
 		}
 		attachApp(this.root, this);
-		this.fetch = this._fetch.bind(this);
-		this._abortController = new AbortController();
+		this.fetch = this.#fetch.bind(this);
+		this.#abortController = new AbortController();
 		this.on = (...args) => {
 			const implied = typeof args[0] === "string" || isPlainObject(args[0]);
 			const target = implied ? this.root : args[0];
 			const event = implied ? args[0] : args[1];
 			const callback = implied ? args[1] : args[2];
 			const options = (implied ? args[2] : args[3]) ?? {};
-			if (typeof target?.addEventListener !== "function") fail(`app.on expected an EventTarget, but got ${target === null ? "null" : typeof target}.`, TypeError);
+			if (typeof target?.addEventListener !== "function") fail("app.on: target must be an EventTarget.", TypeError);
 			const signal = this._bindSignal(options.signal);
 			return on(target, event, callback, {
 				...options,
@@ -4070,8 +4272,8 @@ var RouseApp = class {
 	}
 	interceptor(phase, fn, { signal } = {}) {
 		const set = this._interceptors[phase];
-		if (!set) fail(`Invalid interceptor: '${phase}'. Expected 'request', 'response', or 'error'.`);
-		if (typeof fn !== "function") fail(`Interceptor for '${phase}' must be a function.`);
+		if (!set) fail(`Unknown interceptor phase '${phase}'.`);
+		if (typeof fn !== "function") fail("Interceptor must be a function.");
 		if (!signal) {
 			set.add(fn);
 			return () => set.delete(fn);
@@ -4086,49 +4288,49 @@ var RouseApp = class {
 			remove();
 		};
 	}
-	async _fetch(url, options = {}) {
+	async #fetch(url, options = {}) {
 		return runFetch(this, {
 			...options,
 			url
 		});
 	}
 	start() {
-		if (this._destroyed) {
+		if (this.#destroyed) {
 			warn(`'start()' called on a destroyed app. Ignoring. Create a new instance instead.`);
 			return;
 		}
-		if (this._hasStarted) {
+		if (this.#hasStarted) {
 			warn(`'start()' called multiple times. Ignoring.`);
 			return;
 		}
-		this._hasStarted = true;
+		this.#hasStarted = true;
 		dispatchFrom(this.root, this.root, "rz:app:start", { app: this });
 		observeApp(this);
 		mountSubtree(this.root, this);
 		requestAnimationFrame(() => {
-			if (this._destroyed) return;
+			if (this.#destroyed) return;
 			this.isReady = true;
 			dispatchFrom(this.root, this.root, "rz:app:ready", { app: this });
 		});
 	}
-	_addStandaloneDirective(directive) {
-		this._standaloneDirectives.set(directive.slug, directive);
-		addStandaloneSlug(directive.slug);
+	_addMountedDirective(directive) {
+		this._mountedDirectives.set(directive.slug, directive);
+		addMountedSlug(directive.slug);
 	}
 	_bindSignal(signal) {
-		const appSignal = this._abortController.signal;
+		const appSignal = this.#abortController.signal;
 		return signal ? AbortSignal.any([appSignal, signal]) : appSignal;
 	}
 	destroy() {
-		if (!this._hasStarted || this._destroyed) return;
-		this._destroyed = true;
+		if (!this.#hasStarted || this.#destroyed) return;
+		this.#destroyed = true;
 		unobserveApp(this);
 		unmountSubtree(this.root);
 		teardownGlobalBindings(this.root);
 		this.stores._stopSaving();
 		dispatchFrom(this.root, this.root, "rz:app:destroy", { app: this });
 		detachApp(this.root);
-		this._abortController.abort();
+		this.#abortController.abort();
 	}
 };
 function rouse(config = {}) {
@@ -4149,6 +4351,7 @@ function selection(options = {}) {
 	const { multiple, key: path, clearOn } = options;
 	const selected = signal([]);
 	const keyOf = ({ el, render }) => {
+		if (!render) warn(`selection(): expected the handler context. Pass your handler's argument through, as in 'days.toggle(ctx)'.`);
 		const key = path ? getNestedVal(render.item, path) : render.index;
 		if (key == null) {
 			warn(path ? `selection(): the item has no '${path}' value, so it can't be selected.` : `selection(): no render index outside rz-render. Call it inside an rz-render instance, or pass 'key'.`, el);
@@ -4191,5 +4394,5 @@ function selection(options = {}) {
 	});
 }
 
-export { RouseApp, batch, computed, createKey, rouse as default, rouse, dispatch, effect, reactive, selection, signal };
+export { RouseApp, batch, computed, rouse as default, rouse, dispatch, effect, reactive, selection, signal };
 //# sourceMappingURL=rouse.js.map

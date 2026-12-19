@@ -7,13 +7,13 @@ export declare function signal<T>(initialValue: T): {
   (value: T): void;
 };
 export declare function computed<T>(getter: (previousValue?: T) => T): () => T;
-/** List of valid DOM placement positions. */
+/** Valid DOM placement positions. */
 declare const PLACE_POSITIONS: readonly ["innerHTML", "outerHTML", "beforebegin", "afterbegin", "beforeend", "afterend", "delete"];
-/** Represents a valid DOM placement position. */
+/** Valid DOM placement position. */
 type PlacePosition = (typeof PLACE_POSITIONS)[number];
-/** Web Storage areas the `persist` option accepts: `localStorage` and `sessionStorage`. */
+/** Web Storage targets accepted by `persist`. */
 declare const PERSIST_STORAGES: readonly ["local", "session"];
-/** Represents a `persist` option token. */
+/** Valid `persist` storage target. */
 type PersistStorage = (typeof PERSIST_STORAGES)[number];
 /** Modifiers naming a host for the listener other than the element itself. */
 declare const LISTEN_TARGETS: readonly ["window", "document", "root"];
@@ -28,26 +28,22 @@ interface ScopeLifecycleDetail {
   /** The scope's host element. Identifies the scope when the event fires from the app root. */
   host: HTMLElement;
   /**
-   * The scope object its setup function returned. On `rz:scope:disconnect` it is
-   * being torn down, so use it to recognize the scope rather than to call it.
+   * Object returned by the scope setup function. On `rz:scope:disconnect`, use it for
+   * identification only since the scope is tearing down.
    */
   instance: Scope;
 }
 /** Detail for `rz:fetch:config`. */
 interface FetchConfigDetail {
   /**
-   * The request config, the same object the interceptors receive and the response
-   * carries. A `rz:fetch:config` listener can change it in place, including `url` and
-   * `method`. Replacing the object has no effect on the request.
+   * Request config shared with interceptors and the response. Listeners on `rz:fetch:config` can
+   * mutate fields (including `url` and `method`) in place; reassigning `config` has no effect.
    */
   config: ResolvedRequest;
 }
 /** Detail for `rz:fetch:start`, `rz:fetch:abort`, and `rz:fetch:end`. */
 interface FetchRequestDetail {
-  /**
-   * The request config, the same object `rz:fetch:config` carries. Read-only here:
-   * change a request in a `rz:fetch:config` listener or a request interceptor.
-   */
+  /** Read-only request config. Mutate requests in `rz:fetch:config` or a request interceptor instead. */
   config: ReadonlyRequest;
 }
 /** Detail for `rz:fetch:success`: the full response object. */
@@ -59,9 +55,8 @@ interface PushPullConfigDetail {
   /** Name of the store being synced. */
   storeName: string;
   /**
-   * The request config, the same object the interceptors receive and the response
-   * carries. A `:config` listener can change it in place, including `url`. Replacing
-   * the object has no effect on the request.
+   * Request config shared with interceptors and the response. Listeners on `:config`
+   * can mutate fields (including `url`) in place; reassigning `config` has no effect.
    */
   config: ResolvedRequest;
 }
@@ -69,10 +64,7 @@ interface PushPullConfigDetail {
 interface PushPullRequestDetail {
   /** Name of the store being synced. */
   storeName: string;
-  /**
-   * The request config, the same object `:config` carries. Read-only here: change a
-   * request in a `:config` listener or a request interceptor.
-   */
+  /** Read-only request config. Mutate requests in `:config` or a request interceptor instead. */
   config: ReadonlyRequest;
 }
 /** A stream's resolved connection config, carried on every `rz:sse:*` detail. */
@@ -81,19 +73,18 @@ interface SseConnectionConfig {
   url: string;
   /** Whether the connection sends credentials cross-origin. */
   withCredentials: boolean;
-  /** The element that declared the stream. Unset for a trigger-less `app.sse`. */
+  /** The element that declared the stream. Unset for `app.sse` without `triggerEl`. */
   triggerEl?: Element;
 }
-/** Why a stream ended. */
-type SseCloseReason =
-/** The host element left the DOM, or the app was destroyed. */
-'teardown' |
-/** An `rz-close` trigger fired, or the last programmatic holder released. */
-'released' |
-/** A listener prevented `rz:sse:error`, suppressing the reconnect. */
-'canceled' |
-/** The server rejected the connection (non-200 or wrong content type). */
-'failed';
+/**
+ * Why an element or `app.sse` call stopped receiving a stream.
+ *
+ * - `'teardown'`: the element left the DOM, the app was destroyed, or `signal` aborted.
+ * - `'released'`: an `rz-close` trigger fired, or the `app.sse` closer was called.
+ * - `'canceled'`: a listener prevented `rz:sse:error`, suppressing the reconnect.
+ * - `'failed'`: the server rejected the connection (non-200 or wrong content type).
+ */
+type SseCloseReason = 'teardown' | 'released' | 'canceled' | 'failed';
 /** Detail for `rz:sse:open`. */
 interface SseConnectionDetail {
   /** The stream's connection config. */
@@ -105,8 +96,8 @@ interface SseCloseDetail extends SseConnectionDetail {
   reason: SseCloseReason;
 }
 /**
- * Detail for `rz:sse:config`; cancelable, fires once before the initial attempt.
- * Listeners can mutate `config` in place; replacing the object has no effect.
+ * Detail for `rz:sse:config` (cancelable; fires before a stream is opened or joined).
+ * Listeners can mutate `config` in place; reassigning it has no effect.
  */
 interface SseConfigDetail extends SseConnectionDetail {}
 /** Detail for `rz:sse:message`. */
@@ -121,14 +112,17 @@ interface SseMessageDetail<T = unknown> extends SseConnectionDetail {
   lastEventId: string;
 }
 /**
- * Detail for `rz:sse:error`; cancelable. The connection dropped, and the default
- * action is the platform's automatic reconnect. `preventDefault()` closes instead.
+ * Detail for `rz:sse:error` (cancelable). Calling `preventDefault()` stops the browser
+ * from reconnecting and closes the stream.
  */
 interface SseErrorDetail extends SseConnectionDetail {
   /** Consecutive failed attempts, reset to zero on every successful `rz:sse:open`. */
   attempt: number;
 }
-/** Detail for `rz:push`/`rz:pull` `:success` and `:error`: the full response, plus the store name. */
+/**
+ * Detail for `rz:push`/`rz:pull` `:success` and `:error`: the full response, plus the
+ * store name.
+ */
 interface PushPullResultDetail {
   /** Name of the store being synced. */
   storeName: string;
@@ -139,7 +133,7 @@ interface PushPullResultDetail {
 interface BaseStorePatch {
   /** Name of the store being patched. */
   storeName: string;
-  /** Network operation that produced the payload. */
+  /** What produced the payload. `app.stores.deposit()` reports `'fetch'` unless told otherwise. */
   operation: 'push' | 'pull' | 'fetch' | 'sse';
 }
 /** Detail for `rz:store:patch`. */
@@ -197,7 +191,7 @@ interface LifecycleEventMap {
   'rz:scope:disconnect': ScopeLifecycleDetail;
   /** Fires before the request is sent; cancelable. Listeners can mutate `config`. */
   'rz:fetch:config': FetchConfigDetail;
-  /** Fires once indicators apply. Request interceptors run and the request is sent after it. */
+  /** Fires once indicators are applied, before request interceptors run and the request is sent. */
   'rz:fetch:start': FetchRequestDetail;
   /** Fires if the fetch is aborted. */
   'rz:fetch:abort': FetchRequestDetail;
@@ -209,29 +203,29 @@ interface LifecycleEventMap {
   'rz:fetch:error': FetchErrorDetail;
   /** Fires before a push is sent; cancelable. Listeners can mutate `config`. */
   'rz:push:config': PushPullConfigDetail;
-  /** Fires once indicators apply. Request interceptors run and the push is sent after it. */
+  /** Fires once indicators are applied, before request interceptors run and the push is sent. */
   'rz:push:start': PushPullRequestDetail;
-  /** Fires if the push is canceled through the `signal` option. */
+  /** Fires if the push is canceled through the `signal` option or `app.destroy()`. */
   'rz:push:abort': PushPullRequestDetail;
   /** Fires when the push completes with an OK status. */
   'rz:push:success': PushPullResultDetail;
-  /** Fires when the push fails (non-OK status or network error). */
+  /** Fires when the push fails (non-OK status, network error, or timeout). */
   'rz:push:error': PushPullResultDetail;
   /** Fires when the push settles, after success/error/abort. */
   'rz:push:end': PushPullRequestDetail;
   /** Fires before a pull is sent; cancelable. Listeners can mutate `config`. */
   'rz:pull:config': PushPullConfigDetail;
-  /** Fires once indicators apply. Request interceptors run and the pull is sent after it. */
+  /** Fires once indicators are applied, before request interceptors run and the pull is sent. */
   'rz:pull:start': PushPullRequestDetail;
-  /** Fires if the pull is aborted (overlapping programmatic pulls sharing an abortKey). */
+  /** Fires if the pull is aborted by `signal`, `app.destroy()`, or a newer request with the same `abortKey`. */
   'rz:pull:abort': PushPullRequestDetail;
   /** Fires when the pull completes with an OK status. */
   'rz:pull:success': PushPullResultDetail;
-  /** Fires when the pull fails (non-OK status or network error). */
+  /** Fires when the pull fails (non-OK status, network error, or timeout). */
   'rz:pull:error': PushPullResultDetail;
   /** Fires when the pull settles, after success/error/abort. */
   'rz:pull:end': PushPullRequestDetail;
-  /** Fires once before the initial connection attempt; cancelable. Listeners can mutate `config`. */
+  /** Fires before a stream is opened or joined; cancelable. Listeners can mutate `config`. */
   'rz:sse:config': SseConfigDetail;
   /** Fires when the stream connects, and again after every successful reconnect. */
   'rz:sse:open': SseConnectionDetail;
@@ -239,13 +233,13 @@ interface LifecycleEventMap {
   'rz:sse:message': SseMessageDetail;
   /** Fires when the connection drops; cancelable. Preventing it suppresses the reconnect. */
   'rz:sse:error': SseErrorDetail;
-  /** Fires when the stream has ended and will not reopen on its own. */
+  /** Fires when an element or `app.sse` call stops receiving a stream. */
   'rz:sse:close': SseCloseDetail;
-  /** Fires before a payload is applied to the local store; cancelable, and `payload` is mutable. Check `detail.operation` for what produced it. */
+  /** Fires before patching the store (cancelable; `payload` is mutable). Check `detail.operation` for the source. */
   'rz:store:patch:before': StorePatchBeforeDetail;
-  /** Fires after a payload has been applied to the local store. Check `detail.operation` for what produced it. */
+  /** Fires after patching the store. Check `detail.operation` for the source. */
   'rz:store:patch': StorePatchDetail;
-  /** Fires when the response carries server data but the store was edited while the request was in flight, so the server data is not applied and the local edit is kept. Push and pull only. */
+  /** Fires when a push or pull response isn't applied because the store changed mid-flight. */
   'rz:store:patch:skipped': StorePatchSkippedDetail;
   /** Fires before the content is placed; cancelable. Listeners can mutate `payload`. */
   'rz:dom:place:before': DomPlaceDetail;
@@ -254,11 +248,17 @@ interface LifecycleEventMap {
 }
 /** Union of every lifecycle event name the framework can dispatch. */
 type LifecycleEvent = keyof LifecycleEventMap;
-/** Any value that a reactive directive can bind to. Objects are used for conditional class/style maps; primitives for direct output. */
+/**
+ * Any value that a reactive directive can bind to. Objects are used for conditional
+ * class/style maps; primitives for direct output.
+ */
 type BindableValue = string | string[] | number | boolean | null | undefined | Record<string, boolean> | Record<string, string>;
 /** A no-argument, no-return function. */
 type VoidFn = () => void;
-/** The object returned by a setup function. Includes standard lifecycle hooks and custom state/methods. */
+/**
+ * The object returned by a setup function. Includes standard lifecycle hooks and custom
+ * state/methods.
+ */
 type Scope = Record<string, any> & {
   /** Lifecycle hook, run when the scope connects (bindings attached). */
   connect?: () => void;
@@ -339,25 +339,30 @@ type TriggerDescriptor = { [K in keyof TriggerSourceArgs]: { [P in K]: TriggerSo
  * own type, or `CustomEvent<any>` for names the DOM doesn't define.
  */
 type TriggerEvent<S extends string> = S extends keyof LifecycleEventMap ? CustomEvent<LifecycleEventMap[S]> : S extends keyof HTMLElementEventMap ? HTMLElementEventMap[S] : S extends keyof WindowEventMap ? WindowEventMap[S] : CustomEvent<any>;
-/** A listener callback, or an object with `handleEvent`, as `addEventListener` accepts. */
+/**
+ * A listener callback, or an object with `handleEvent`, as `addEventListener` accepts.
+ */
 type EventCallback<E> = ((ev: E) => void) | {
   handleEvent(ev: E): void;
 };
 /**
  * Codes for failures an HTTP status doesn't describe.
  *
- * - `CANCELED`: User or AbortController canceled the request.
+ * - `CANCELED`: Request was aborted, prevented in `:config`, or dropped by a guard.
  * - `TIMEOUT`: Request exceeded timeout threshold.
  * - `NETWORK_ERROR`: Fetch failed (offline, DNS, CORS, etc.).
  * - `PARSE_ERROR`: Response body couldn't be parsed.
- * - `INVALID_REQUEST`: Request can't be sent as written (a body on GET or HEAD, or
- *   a missing or unresolvable URL).
+ * - `INVALID_REQUEST`: Request can't be sent as written (a body on GET or HEAD, a
+ *   missing or unresolvable URL, or an unserializable body or header).
  * - `INTERNAL_ERROR`: Unexpected error in request engine.
  */
 type CustomErrorCode = 'CANCELED' | 'TIMEOUT' | 'NETWORK_ERROR' | 'PARSE_ERROR' | 'INVALID_REQUEST' | 'INTERNAL_ERROR';
 /** An HTTP status code, or a custom error code. */
 type ErrorCode = CustomErrorCode | number;
-/** Normalized error object. Can include a parsed response body for non-OK HTTP responses (JSON object/array or text/HTML string). */
+/**
+ * Normalized error object. Can include a parsed response body for non-OK HTTP
+ * responses (JSON object/array or text/HTML string).
+ */
 interface RequestError {
   /** Human-readable description of the failure. */
   message: string;
@@ -367,7 +372,7 @@ interface RequestError {
   original?: any;
   /** Parsed error-response body, for inspection. Aliases `result.data`. Mutating it affects what gets routed/rendered. */
   body?: unknown;
-  /** Present with a PARSE_ERROR code; describes why the response body couldn't be parsed. */
+  /** Why a non-OK response's body couldn't be parsed. `code` stays the HTTP status. */
   parseError?: string;
 }
 /** Request options shared by `rz-fetch` and store sync (`rz-push`/`rz-pull`). */
@@ -384,11 +389,8 @@ interface BaseRequestConfig {
    */
   indicator?: string | Element | null;
   /**
-   * The element that initiated the request. Set by the declarative path. Programmatic
-   * requests leave it unset unless the caller supplies one. On a fetch, supplying one
-   * adopts the element's declarative setup and behavior, including accepting HTML responses
-   * as its content (unless configured otherwise by `rz-place`). Leave it unset to handle
-   * responses manually.
+   * Element that initiated the request. Set automatically for declarative requests; passing
+   * one to `app.fetch()` adopts that element's directive config and default HTML placement.
    */
   triggerEl?: Element;
   /** Request headers. A `null` value removes the header. Empty strings are sent as-is. */
@@ -411,13 +413,12 @@ interface FetchConfig extends BaseRequestConfig {
   /** Request body. Plain objects/arrays are JSON-serialized; a `BodyInit` is sent as-is. */
   body?: BodyInit | Record<string, any> | any[] | null | undefined;
   /**
-   * The button that submitted the form, when `triggerEl` is a form. Its `formaction`,
-   * `formmethod`, and `formenctype` override the form's own, and its name and value
-   * are sent with the form's fields, as in a native submission.
+   * Submit button for a form `triggerEl`. Honors `formaction`, `formmethod`, and
+   * `formenctype`, and includes the button's name/value in the payload.
    */
   submitter?: HTMLElement | null;
 }
-/** The final unified options object for a fetch. */
+/** Options for `app.fetch`: any `RequestInit` field, plus Rouse's own. */
 type FetchRequest = Omit<RequestInit, 'body' | 'headers'> & FetchConfig;
 /**
  * A request config once Rouse has resolved it, as `:config` listeners and interceptors
@@ -426,9 +427,8 @@ type FetchRequest = Omit<RequestInit, 'body' | 'headers'> & FetchConfig;
  */
 type ResolvedRequest = FetchRequest & Required<Pick<FetchRequest, 'url' | 'method' | 'headers'>>;
 /**
- * A request config as the events after `:config` see it: the same object, typed
- * read-only. `headers`, `params`, and `body` are read-only too, since a nested edit
- * would still reach the request.
+ * Read-only view of `ResolvedRequest` for events after `:config`, with `headers`,
+ * `params`, and `body` also marked read-only.
  */
 type ReadonlyRequest = Readonly<Omit<ResolvedRequest, 'headers' | 'params' | 'body'>> & {
   readonly headers: Readonly<ResolvedRequest['headers']>;
@@ -443,15 +443,13 @@ type RouseFetch = (resource: string, options?: FetchRequest) => Promise<RouseRes
 /** Options for `app.sse`. */
 interface SseOptions {
   /**
-   * The element the connection binds to and dispatches from. Defaults to the app root.
-   * Naming one adopts its declarative setup and behavior, including accepting HTML messages
-   * as its content (unless configured otherwise by `rz-place`). Leave it unset to handle
-   * messages manually.
+   * Element the stream binds to and dispatches from (defaults to `app.root`). Passing
+   * one adopts its directive config and default HTML placement.
    */
   triggerEl?: Element;
   /** Sends credentials on cross-origin connections. */
   withCredentials?: boolean;
-  /** Closes the stream when aborted. Pass a scope's `term` to close it with the scope. */
+  /** Ends this subscription when aborted. Pass a scope's `term` to end it with the scope. */
   signal?: AbortSignal;
 }
 /**
@@ -459,9 +457,12 @@ interface SseOptions {
  * same URL. Returns a closer that releases this caller's reference.
  */
 type RouseSse = (resource: string, options?: SseOptions) => VoidFn;
-/** The enhanced response object returned by `app.fetch` and `request()`. */
+/** The result of a request: the parsed body, any error, and the HTTP details. */
 interface RouseResponse<T = any> {
-  /** Parsed response body, or `null` on error or empty response. */
+  /**
+   * Parsed response body. On a 4xx or 5xx response it's the error body, also on
+   * `error.body`. `null` for an empty body, or when no response arrived.
+   */
   data: T | null;
   /** Populated on non-OK responses or network failures; `null` on success. */
   error: RequestError | null;
@@ -487,18 +488,36 @@ interface RouseResponse<T = any> {
  * remove it: set it to `undefined` instead.
  */
 type RequestInterceptor = (config: ResolvedRequest) => FetchRequest | void | Promise<FetchRequest | void>;
-/** Runs after a successful response is received. Return a modified value to override response data. */
+/**
+ * Runs after a successful response is received. The return value replaces the response
+ * data, so returning nothing sets it to `undefined`.
+ */
 type ResponseInterceptor = (data: any, response: Response, config: ResolvedRequest) => any | Promise<any>;
-/** Runs when a request fails. Return a modified error to override what propagates. */
-type ErrorInterceptor = (error: RequestError, config: ResolvedRequest) => RequestError | Promise<RequestError>;
+/**
+ * Runs when a request fails. Edit the error in place and return nothing, return a
+ * replacement error, or return the result of `resend()` to end the request with that
+ * response.
+ */
+type ErrorInterceptor = (error: RequestError, config: ResolvedRequest, request: {
+  /**
+   * Sends the request again with the same config, from the request interceptors on.
+   * Resolves with `CANCELED` without sending when `signal` has aborted.
+   */
+  resend: () => Promise<RouseResponse>;
+  /**
+   * Aborts when the request is canceled: a newer request with the same `abortKey` started,
+   * the `signal` option aborted, or the app was destroyed. Never aborts on `timeout`.
+   */
+  signal: AbortSignal;
+}) => RequestError | RouseResponse | void | Promise<RequestError | RouseResponse | void>;
 /** Options for `app.interceptor`. */
 interface InterceptorOptions {
   /** Removes the interceptor when aborted. Pass a scope's `term` to remove it with the scope. */
   signal?: AbortSignal;
 }
 /**
- * A scope setup function. Receives a `ScopeCtx` and returns a `Scope` object
- * whose properties become the scope's reactive state and methods.
+ * A scope setup function. Receives a `ScopeCtx` and returns a `Scope` object, whose
+ * properties are what the directives inside the scope can use.
  *
  * @template E - The Element type.
  */
@@ -511,11 +530,9 @@ type ListenerOptions = TriggerModifiers & {
 /** An event name `app.on` accepts as a string, excluding sources that need an argument. */
 type ListenerEventName<N extends string> = N extends RequiredArgSource ? never : N;
 /**
- * The overload shape of `app.on`. Listens on the app root unless an `EventTarget`
- * is passed first. The event is a name, or a trigger source with its argument
- * (`{ interval: '10s' }`). Modifiers, filters, and timing are passed as options,
- * along with an optional `AbortSignal` combined with the app's lifetime signal.
- * Returns a teardown function.
+ * Callable signature for `app.on()`. Listens on `app.root` unless an `EventTarget` is
+ * passed first, accepting an event name or trigger descriptor plus modifier/signal
+ * options, and returns a teardown function.
  */
 type BoundOn = {
   <N extends string>(event: ListenerEventName<N>, callback: EventCallback<TriggerEvent<N>>, options?: ListenerOptions): VoidFn;
@@ -542,7 +559,11 @@ type ScopeCtx<E extends Element = HTMLElement> = {
    * `app.sse`, or `app.interceptor` to end what they start along with the scope.
    */
   term: AbortSignal;
-  /** Scan a newly added DOM subtree for directives and initialize them. */
+  /**
+   * Binds the directives in a subtree you inserted without waiting for Rouse to notice it.
+   * Network directives such as `rz-fetch`, and nested scopes, still wait. Does nothing
+   * during setup, since the whole region is bound when setup returns.
+   */
   scan: (newNode: Element) => void;
 };
 /**
@@ -554,7 +575,10 @@ type ScopeCtx<E extends Element = HTMLElement> = {
 type HandlerCtx<E extends Element = HTMLElement> = {
   /** The element the directive is bound to. */
   el: E;
-  /** The triggering DOM event, or a synthetic `CustomEvent` when the handler runs without one (e.g. a function used to compute a one-way binding value). */
+  /**
+   * The triggering DOM event, or a synthetic `CustomEvent` when the handler runs
+   * without one (e.g. a function used to compute a one-way binding value).
+   */
   e: Event;
   /** Current `rz-render` loop context. Both fields are `null` outside a render instance. */
   render: {
@@ -578,6 +602,47 @@ type RenderHandlerCtx<Item, E extends Element = HTMLElement> = Omit<HandlerCtx<E
 };
 type PluginName = 'sync' | 'sse';
 /**
+ * Options added to `app.store()` by plugins. Empty by default, so plugin options like
+ * `url` are type errors until the plugin is imported.
+ */
+interface StoreOptions {}
+/**
+ * Manages an app's stores by name (`app.stores`). Scoped per app so stores stay isolated.
+ */
+declare class StoreManager {
+  #private;
+  private app;
+  constructor(app: RouseApp);
+  /**
+   * Replaces the store's data without sending a request. With the `sync` plugin, also
+   * resets the baseline for `revert()` and clears unsaved changes (useful for
+   * server-rendered state).
+   */
+  update<T extends object = any>(storeName: string | null | undefined, state: object): T;
+  /**
+   * Applies a payload to the store as a JSON Merge Patch, firing the same
+   * `rz:store:patch:*` events as a push or pull. With the `sync` plugin, patched keys
+   * count as synced while omitted keys keep unsaved changes.
+   *
+   * @returns `false` if the store does not exist or a listener canceled the patch.
+   */
+  deposit(storeName: string | null | undefined, payload: object, options?: {
+    response?: RouseResponse;
+    operation?: 'fetch' | 'sse';
+  }): boolean;
+  /** Returns the reactive proxy for a store, or `undefined`. */
+  get<T extends object = any>(storeName: string | null | undefined): T | undefined;
+  /** Returns a deep-cloned, non-reactive copy of the store's data, or `undefined`. */
+  snapshot<T = any>(storeName: string | null | undefined): T | undefined;
+  /**
+   * Drops a store and all of its manager state.
+   *
+   * Existing references to the proxy keep working but desync: edits through them
+   * won't fire `edit` triggers, and an in-flight request won't apply its response.
+   */
+  remove(storeName: string | null | undefined): void;
+}
+/**
  * Saves the state to Web Storage on every change and restores it on creation.
  * `persist` and `persistKey` are passed together or not at all.
  */
@@ -585,44 +650,24 @@ type PersistOptions = {
   persist?: undefined;
   persistKey?: undefined;
 } | {
-  /** Where to save: `'local'` for `localStorage`, `'session'` for `sessionStorage`. */
+  /** Storage area: `'local'` (`localStorage`) or `'session'` (`sessionStorage`). */
   persist: PersistStorage;
-  /** The storage key, used verbatim. Must be stable across page loads and unique on the page. */
+  /**
+   * Storage key, used verbatim. Must be stable across page loads and unique on the
+   * page.
+   */
   persistKey: string;
 };
 /** Options for `reactive()`. */
 type ReactiveOptions = PersistOptions;
 /**
- * Creates a reactive proxy for the target object.
+ * Returns a deeply reactive proxy of a plain object or array. Other values are
+ * returned as is. Pass `persist` and `persistKey` to keep the state across page loads.
  *
- * - If passed a raw object, it returns its reactive proxy (creating one if needed).
- * - If passed an existing proxy, it returns it as-is.
- * - If passed anything but a plain object or array (primitive, class instance,
- *   built-in such as `Map` or `Date`), it returns it as-is.
- *
- * The returned proxy is deeply reactive but lazy: nested properties are converted to
- * proxies only when accessed.
- *
- * **Persistence:** pass `persist` and `persistKey` to keep the state across page loads.
- * - The saved value is restored before the proxy is created. An object takes each saved
- *   field over its initial value, skipping getters and methods. An array is replaced.
- * - Every change saves the data fields as JSON. Getters and methods are never saved.
- * - Unreadable storage or a saved value of another type keeps the initial value.
- * - Saving stops with the scope when called during setup or `connect()`. Otherwise
- *   it runs for the page's lifetime.
- *
- * @template T - The type of the target object.
- * @param target - The object to make reactive.
- * @param options - `persist` (`'local'` or `'session'`) with a `persistKey` used verbatim
- *   as the storage key. Options apply only on the object's first `reactive()` call.
- * @returns The reactive proxy, or the original value if it cannot be proxied.
- * @throws If `persist` is not `'local'` or `'session'`, or `persistKey` is missing.
+ * @throws If the `persist` options are invalid.
  *
  * @example
  * const state = reactive({ count: 0 });
- * effect(() => console.log(state.count));
- *
- * @example
  * const prefs = reactive({ theme: 'light' }, { persist: 'local', persistKey: 'prefs' });
  */
 export declare function reactive<T extends object>(target: T, options?: ReactiveOptions): T;
@@ -641,108 +686,31 @@ export declare function reactive<T extends object>(target: T, options?: Reactive
  */
 export declare function batch<T>(fn: () => T): T;
 /**
- * An optional feature, installed into one app through the `plugins` option of
- * `rouse()`. Load each plugin from the same release as the core library.
+ * Optional plugin installed into an app via `rouse({ plugins })`. Must match the core
+ * library version.
  */
 interface RousePlugin {
   readonly name: PluginName;
   readonly version: string;
 }
-/**
- * Options a plugin adds to `app.store()`. Empty without one, so an option that needs a
- * plugin, such as the sync plugin's `url`, is a type error until that plugin is
- * installed.
- */
-interface StoreOptions {}
-/**
- * Manages one app's stores by name, as `app.stores`. Each app has its own, so stores
- * never cross between apps.
- */
-declare class StoreManager {
-  private app;
-  private _stores;
-  private _pendingFlush;
-  private _isPatching;
-  constructor(app: RouseApp);
-  /**
-   * Runs `fn` with edit tracking suppressed, then `report`, the one hook that announces
-   * the write, in the same batch.
-   */
-  private _frameworkWrite;
-  /**
-   * Queues a store for an end-of-microtask flush, coalescing a batch of synchronous
-   * writes into one `edited` call and one round of notifications.
-   */
-  private _scheduleFlush;
-  /**
-   * Replaces the store's data. Sends nothing. With the `sync` plugin, the new data is
-   * also what `revert()` restores, and the store has no unsaved changes. Use it for
-   * data the server already holds, such as a server render.
-   */
-  update<T extends object = any>(storeName: string | null | undefined, state: object): T;
-  /**
-   * Replaces the store's data and calls the `reseeded` hook. Shared by `update()` and a
-   * re-declared script.
-   */
-  private _reseed;
-  /**
-   * Writes a payload into a store as a JSON Merge Patch, the way a fetch response
-   * or a stream message routed by `data-rz-deposit="@store"` does. Fires the same
-   * events a push or pull fires, so a listener sees one shape whatever produced
-   * the payload.
-   *
-   * With the `sync` plugin, the payload's keys count as synced, as after a pull. Keys
-   * it leaves out keep any unsaved changes.
-   *
-   * @returns `false` if the store does not exist or a listener canceled the patch.
-   */
-  deposit(storeName: string | null | undefined, payload: object, options?: {
-    response?: RouseResponse;
-    operation?: 'fetch' | 'sse';
-  }): boolean;
-  /**
-   * Returns the reactive proxy for a store, or `undefined`.
-   */
-  get<T extends object = any>(storeName: string | null | undefined): T | undefined;
-  /**
-   * Returns a deep-cloned non-reactive copy of the store's current data.
-   */
-  snapshot<T = any>(storeName: string | null | undefined): T | undefined;
-  /**
-   * Returns `true` if a store with the provided name exists.
-   */
-  has(storeName: string | null | undefined): boolean;
-  /**
-   * Drops all per-store state from the manager. Intended for tear-down of
-   * dynamically-created stores.
-   *
-   * Existing references to the proxy keep working but desync: edits through them
-   * won't fire `edit` triggers, and an in-flight request won't
-   * apply its response.
-   */
-  remove(storeName: string | null | undefined): void;
-}
+/** Options for `rouse()`. */
 interface RouseConfig {
   /** Element or selector where the app mounts. Defaults to `document.documentElement`. */
   root?: string | HTMLElement;
   /**
-   * Prepended to relative URLs in `rz-fetch` and `app.fetch()`, and in the requests and
-   * streams of the `sync` and `sse` plugins.
+   * Base for relative URLs in `rz-fetch`, `app.fetch()`, and the `sync` and `sse`
+   * plugins. It works like a directory, and a URL with a leading slash replaces its path.
    */
   baseUrl?: string;
-  /** Default headers applied to every request. Merged with per-request and directive-level headers; a `null` value removes the header. */
+  /** Default headers for every request. A `null` value removes the header. */
   headers?: Record<string, string | null>;
-  /** The fetch `credentials` value for every request. Defaults to the browser's `'same-origin'`. */
+  /** Credentials mode for every request. Defaults to `'same-origin'`. */
   credentials?: RequestCredentials;
-  /** Abort every request after this many milliseconds. A per-request `timeout` overrides it; `0` (the default) means no deadline. */
+  /** Default request timeout in milliseconds. `0` (the default) means no timeout. */
   timeout?: number;
   /** Default scope activation strategy. Overridden by `rz-wake`. */
   wake?: string;
-  /**
-   * Optional features to install in this app, such as `sync` from `rousejs/sync`.
-   * Each is installed once, while the app is created. Throws if a plugin comes from a
-   * different release than the core library.
-   */
+  /** Plugins to install when the app is created. Throws if a plugin's version doesn't match core. */
   plugins?: readonly RousePlugin[];
 }
 /**
@@ -760,24 +728,22 @@ interface ResolvedConfig {
   plugins: readonly RousePlugin[];
 }
 /**
- * A Rouse application instance. Holds the root element, the stores, the
- * registered scopes, the network interceptors, and the `fetch` and `on` helpers.
+ * A Rouse application instance. It holds the root element, stores, registered scopes,
+ * network interceptors, and the `fetch` and `on` helpers.
  *
- * Creating an app touches the DOM only to claim the root; no directives are read
- * until `start()`, so stores and scopes can be registered in any order first.
- * A root hosts one app at a time, and the constructor throws rather than attach
- * a second.
- *
- * @example
- * const app = rouse({ root: '#app', baseUrl: '/api' });
- * app.store('cart', { items: [] });
- * app.scope('counter', counter);
- * app.start();
+ * Creating an app touches the DOM only to claim the root. No directives are read
+ * until `start()`, so stores and scopes can be registered in any order first. A root
+ * hosts one app at a time, and the constructor throws rather than attach a second.
  */
 export declare class RouseApp {
+  #private;
+  /** The element the app owns. `app.on` listens on it by default. */
   readonly root: HTMLElement;
+  /** The options passed to `rouse()`, with defaults filled in. */
   readonly config: Readonly<ResolvedConfig>;
+  /** The app's stores, accessed and managed by name. */
   stores: StoreManager;
+  /** `true` once `rz:app:ready` has fired. */
   isReady: boolean;
   /**
    * Makes a network request using the app's configuration. Registered interceptors,
@@ -804,9 +770,6 @@ export declare class RouseApp {
    * app.on(host, 'input', search, { signal: term });
    */
   on: BoundOn;
-  private _hasStarted;
-  private _destroyed;
-  private _abortController;
   /**
    * Resolves the root, marks it with `data-rouse-app`, and wires the stores, scopes,
    * interceptors, and app-lifetime `AbortController`.
@@ -815,144 +778,84 @@ export declare class RouseApp {
    */
   constructor(config?: RouseConfig);
   /**
-   * Registers a scope setup function by name. `data-rz-scope="counter"` resolves
-   * against the names registered here.
+   * Registers a scope setup function by name for `data-rz-scope`.
    *
-   * Elements are wired as they are scanned, and a name that is not registered before
-   * `start()` is skipped with a warning rather than picked up once it arrives.
-   *
-   * @param name - Unique name. Referenced by `rz-scope`.
-   * @param setup - The setup function.
-   * @returns The app, so calls can be chained.
-   * @throws If the setup is not a function.
+   * An element is wired when it's scanned. One scanned before its name is registered
+   * is skipped with a warning and not picked up later.
    *
    * @example
    * app.scope('counter', ({ host, app }) => { ... });
    */
   scope<E extends Element = HTMLElement>(name: string, setup: ScopeSetup<E>): this;
   /**
-   * Creates a reactive store and returns its data proxy.
+   * Creates a named store, shared across the app, and returns its reactive data.
    *
-   * A store is one flat object. Data, getters, and methods live side by side.
-   * Getters are cached as computeds bound to the proxy and must stay pure. Work
-   * that needs cleanup belongs in a scope instead. Snapshots and incoming data touch
-   * only plain, JSON-serializable data, never methods or getters.
+   * Read it as `@name` in directives. Getters are cached, so keep them pure. With the
+   * `sync` plugin, `config.url` sets the endpoint for push and pull.
    *
-   * **Sync:** with the `sync` plugin installed, `config` also takes the store's
-   * endpoint (`url`) and request options, and the store syncs with that endpoint as a
-   * whole.
-   *
-   * **Persistence:** pass `persist` and `persistKey` to keep the data in the browser
-   * across page loads.
-   * - The saved copy is restored on creation.
-   * - Every change saves the data fields as JSON.
-   * - Saving stops on `stores.remove()` and `destroy()`. The saved copy stays in storage.
-   *
-   * @template T - Shape of the store's data, getters, and methods.
-   * @param name - Unique name. Referenced as `@name` in directives.
-   * @param data - Initial state, made reactive.
-   * @param config - `persist` (`'local'` or `'session'`) with a `persistKey` used
-   *   verbatim as the storage key. The `sync` plugin adds `url` and request options.
-   * @returns The store's reactive proxy.
-   * @throws If a store of this name already exists, or if `persist` is not `'local'` or
-   *   `'session'` with a `persistKey`. With sync, also if `persist` is combined with
-   *   `url`.
+   * @throws If the name is taken, `data` isn't a plain object, or `config` is invalid.
    *
    * @example
    * const cart = app.store('cart', {
    *   items: [],
-   *   get total() {
-   *     return this.items.reduce((sum, item) => sum + item.price, 0);
-   *   },
-   *   clear() {
-   *     this.items = [];
-   *   },
+   *   get count() { return this.items.length; },
    * });
-   *
    * cart.items.push(item);
-   *
-   * @example
-   * app.store('prefs', { theme: 'light' }, { persist: 'local', persistKey: 'prefs' });
-   *
-   * @example
-   * // With the sync plugin: rouse({ plugins: [sync] })
-   * app.store('user', { name: '' }, { url: '/api/user' });
    */
   store<T extends object>(name: string, data: T, config?: StoreOptions & PersistOptions): T;
   /**
-   * Places an HTML string into the page, the programmatic counterpart to `rz-place`.
-   * A selector is matched within the app root, including the root itself, and every
-   * match receives the content.
+   * Places an HTML string into the page, as `rz-place` does.
    *
-   * The position defaults to `innerHTML`. `outerHTML` replaces the target, `delete`
-   * removes it (pass `''` as the content), and positions such as `beforeend` insert
-   * next to or inside it. Each placement fires `rz:dom:place:before`, which can
-   * cancel it or change the content, and then `rz:dom:place`. Those events reach
-   * `app.on` listeners only when the target is inside the app root.
+   * A selector updates every match within `app.root`, including the root. `position`
+   * defaults to `innerHTML`. The HTML isn't sanitized.
    *
-   * @returns `true` if the content was placed into at least one element, `false` if nothing matched or every placement was canceled.
+   * @returns `true` if anything was placed.
    *
    * @example
    * app.place('#feed', html, { position: 'beforeend' });
-   * app.place(el, html);
-   * app.place('#item-4', '', { position: 'delete' });
    */
   place(target: Element | string, content: string, options?: PlaceOptions): boolean;
   /**
-   * Registers a network interceptor. Interceptors run in FIFO order and are
-   * `await`ed sequentially, so async interceptors block subsequent ones in
-   * the same phase. Inside a scope, pass `signal: term` to remove it when the
-   * scope is destroyed.
+   * Registers a function that runs on every fetch, push, and pull, in registration order.
    *
-   * A request interceptor can change the config in place or return the fields to
-   * change, including `url` to send the request somewhere else. Leaving a field out
-   * of the returned object doesn't remove it: set it to `undefined` instead.
+   * A `request` or `error` interceptor may edit its argument in place and return
+   * nothing. A `response` interceptor must return a value, or `data` becomes
+   * `undefined`. Pass `signal: term` inside a scope, or the interceptor lasts as long
+   * as the app.
    *
-   * @returns A teardown closure that unregisters the interceptor.
+   * @returns A function that removes the interceptor.
    *
    * @example
-   * const remove = app.interceptor('request', (config) => {
-   *   config.headers = { ...config.headers, Authorization: `Bearer ${token}` };
-   *   return config;
+   * app.interceptor('request', (config) => {
+   *   config.headers.Authorization = `Bearer ${token}`;
    * });
-   * remove();
-   *
-   * app.interceptor('request', addScopeHeader, { signal: term });
    */
   interceptor(phase: 'request', fn: RequestInterceptor, options?: InterceptorOptions): VoidFn;
   interceptor(phase: 'response', fn: ResponseInterceptor, options?: InterceptorOptions): VoidFn;
   interceptor(phase: 'error', fn: ErrorInterceptor, options?: InterceptorOptions): VoidFn;
   /**
-   * Triggers a Rouse network request. `options.triggerEl` marks an originating
-   * element; without one nothing is read from the DOM and the `rz:fetch:*`
-   * events fire from the app root.
-   */
-  private _fetch;
-  /**
-   * Brings the app to life: reads the markup under `root`, creates stores, mounts
-   * scopes, binds directives, and starts watching for elements added later.
+   * Scans markup under `root`, creates stores, mounts scopes, binds directives, and
+   * starts observing DOM mutations.
    *
-   * Fires `rz:app:start` before reading anything, and `rz:app:ready` on the next
-   * animation frame, once the initial bindings have run and `isReady` is true.
-   * Calling it a second time, or after `destroy()`, warns and does nothing.
+   * Fires `rz:app:start` before scanning, and `rz:app:ready` on the next animation frame
+   * once `isReady` is true. Subsequent calls or calls after `destroy()` warn and do
+   * nothing.
    *
    * @example
    * document.addEventListener('DOMContentLoaded', () => app.start());
    */
   start(): void;
   /**
-   * Shuts the app down: stops watching the DOM, unmounts every scope, unbinds
-   * every directive, then fires `rz:app:destroy` and aborts the app's signal.
+   * Stops DOM observation, unmounts scopes, unbinds directives, fires `rz:app:destroy`,
+   * and aborts the app's signal.
    *
-   * This is final. Aborting drops `app.on` listeners and any request still in
-   * flight, and `start()` will not run again. Does nothing if the app never
-   * started or is already gone.
+   * Final and irreversible: aborts `app.on` listeners and in-flight requests, and
+   * `start()` cannot run again. No-ops if never started or already destroyed.
    */
   destroy(): void;
 }
 /**
- * Creates a Rouse app instance. The standard entry point; equivalent
- * to `new RouseApp(config)`.
+ * Creates a Rouse app instance (equivalent to `new RouseApp(config)`).
  *
  * @param config - App-wide configuration, fixed once the app exists.
  * @returns A new app, ready for stores and scopes and waiting on `start()`.
@@ -963,31 +866,11 @@ export declare class RouseApp {
  * app.start();
  */
 export declare function rouse(config?: RouseConfig): RouseApp;
-/**
- * Dispatches a custom event from an element.
- *
- * @param options - Allows overriding cancelable/bubbles
- */
+/** Dispatches a bubbling custom event from `el`. `options` overrides the defaults. */
 export declare function dispatch<N extends string>(el: EventTarget, name: N, detail?: N extends keyof LifecycleEventMap ? LifecycleEventMap[N] : any, options?: CustomEventInit): CustomEvent<N extends keyof LifecycleEventMap ? LifecycleEventMap[N] : any>;
-/**
- * Generates a short key, unique for the lifetime of the page. Intended for
- * assigning stable identity to client-created items in keyed lists.
- *
- * Call it once when creating the item and store the result on the item. Never
- * call it during render or inside a getter because every call returns a new key,
- * which defeats keyed reconciliation. Keys are sequential, not random. Don't use
- * them as secrets or persist them as permanent ids.
- *
- * @example
- * const key = createKey(); // 'rz_mbx3k2f81000'
- * todos.items.push({ key, text });
- * // In HTML, use as stable id via `rz-key`
- * <template data-rz-render="items" data-rz-key="key">
- */
-export declare function createKey(prefix?: string): string;
 /** Options for the two-argument form of `effect()`. */
 interface EffectOptions {
-  /** Skip the first `apply`. The first call then receives the first changed value. */
+  /** Skip the first `apply`. The next call gets the initial value as `prev`. */
   defer?: boolean;
 }
 /**
@@ -996,8 +879,8 @@ interface EffectOptions {
  * If `fn` returns a function, that function is a cleanup. It runs before each re-run
  * and when the effect stops. Any other return value is ignored.
  *
- * Stops with the scope when called during setup or `connect()`. Otherwise it runs
- * until the returned function is called.
+ * Stops with the scope when called during setup or `connect()`, and with the outer effect
+ * when created inside one. Otherwise it runs until the returned function is called.
  *
  * @param fn - The side effect. Every reactive read inside it is tracked.
  * @returns A function that stops the effect.
@@ -1007,38 +890,16 @@ interface EffectOptions {
  */
 export declare function effect(fn: () => unknown): () => void;
 /**
- * Runs `apply` with the value `compute` returns, and again whenever that value
- * changes (compared with `!==`).
+ * Runs `apply` now, and again whenever the value `compute` returns changes.
  *
- * - **Tracking:** only reads inside `compute` trigger a re-run. Reads inside `apply`
- *   are never tracked.
- * - **First run:** `apply` runs immediately, with `prev` set to `undefined`. With
- *   `defer: true`, it first runs on the first change, with `prev` set to the initial
- *   value.
- * - **Stopping:** `apply` receives `stop`, which ends the effect from any run,
- *   including the first.
- * - **Cleanup:** if `apply` returns a function, it runs before the next `apply` and
- *   when the effect stops. Any other return value is ignored.
- * - **Nested effects:** an effect created inside `apply` stops before the next `apply`
- *   and when this effect stops.
- *
- * Stops with the scope when called during setup or `connect()`. Otherwise it runs
- * until the returned function is called.
- *
- * @param compute - Reads the state to follow and returns a value. Must `return`.
- *   A signal works as is.
- * @param apply - Acts on the new value. Receives the previous value and `stop`.
- * @param options - `defer` skips the first `apply`.
- * @returns A function that stops the effect.
+ * Only reads inside `compute` are tracked, and a mutated array or object doesn't
+ * count as a change. A function `apply` returns runs as cleanup. Created in a handler
+ * or after an `await`, the effect runs until you call the returned function.
  *
  * @example
  * effect(
  *   () => state.query,
- *   (query) => {
- *     const url = new URL(location.href);
- *     url.searchParams.set('q', query);
- *     history.replaceState(null, '', url);
- *   },
+ *   (query) => { document.title = query; },
  * );
  */
 export declare function effect<T>(compute: {
@@ -1047,7 +908,7 @@ export declare function effect<T>(compute: {
 } | (() => T), apply: (value: T, prev: T | undefined, stop: () => void) => unknown, options?: EffectOptions): () => void;
 /** Options for `selection()`. */
 interface SelectionOptions {
-  /** Allow more than one selected item. By default, selecting an item deselects the rest. */
+  /** Allows more than one selected item. By default, selecting an item deselects the rest. */
   multiple?: boolean;
   /**
    * Field path that identifies an item, such as `'id'`. Without it, items are identified
@@ -1064,9 +925,9 @@ interface SelectionOptions {
  * `this`.
  */
 interface Selection<Key = unknown> {
-  /** Returns whether the item is selected. Re-runs a binding only when the result changes. */
+  /** Checks if the item is selected, re-running bindings only when the result flips. */
   isSelected(ctx: HandlerCtx<Element>): boolean;
-  /** Selects the item, or deselects it if selected. Returns whether it is now selected. */
+  /** Toggles the item's selection and returns its new selected state. */
   toggle(ctx: HandlerCtx<Element>): boolean;
   /** Selects the item. Without `multiple`, deselects the rest. */
   select(ctx: HandlerCtx<Element>): void;
@@ -1080,25 +941,16 @@ interface Selection<Key = unknown> {
   readonly keys: readonly Key[];
 }
 /**
- * Tracks which items of a rendered list are selected, expanded, or active, without
- * writing that state into the list's data.
+ * Tracks which items of a rendered list are selected, without writing to the list's data.
  *
- * - **Keys:** items are identified by their position in the list, or by the field that
- *   `key` names. Use a field for a list that reorders or comes from a store.
- * - **Single or multiple:** by default, selecting an item deselects the rest. Pass
- *   `multiple: true` to select items independently.
- * - **Clearing:** `clearOn` clears the selection when the value it returns changes,
- *   such as the list's source data. Called during setup, it stops with the scope.
- *
- * @param options - `multiple`, `key`, and `clearOn`.
- * @returns The selection. Return it from a scope's setup to use it in markup.
+ * Items are identified by position unless you pass `key`. Return the selection from
+ * setup so bindings and `rz-on` can name its methods.
  *
  * @example
- * const days = selection({ key: 'date', clearOn: () => weather.data });
+ * const days = selection({ key: 'date' });
  * return { days };
- *
  * // <li data-rz-class="active: days.isSelected" data-rz-on="click: days.toggle">
  */
 export declare function selection<Key = unknown>(options?: SelectionOptions): Selection<Key>;
-export { type BindableValue, type EffectOptions, type HandlerCtx, type LifecycleEvent, type LifecycleEventMap, type PersistStorage, type ReactiveOptions, type RenderHandlerCtx, type RouseConfig, type RousePlugin, type RouseSse, type ScopeCtx, type ScopeSetup, type Selection, type SelectionOptions, type SseOptions, type StoreManager, type StoreOptions, rouse as default };
+export { type BindableValue, type EffectOptions, type ErrorInterceptor, type FetchRequest, type HandlerCtx, type LifecycleEvent, type LifecycleEventMap, type PersistStorage, type ReactiveOptions, type RenderHandlerCtx, type RequestError, type RequestInterceptor, type ResponseInterceptor, type RouseConfig, type RousePlugin, type RouseResponse, type RouseSse, type ScopeCtx, type ScopeSetup, type Selection, type SelectionOptions, type SseOptions, type StoreManager, type StoreOptions, rouse as default };
 //# sourceMappingURL=rouse.d.ts.map
