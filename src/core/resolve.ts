@@ -1,6 +1,6 @@
 import type { DirectiveSlug, Scope } from '../types';
 import { ITEM_NAME, ITEM_PREFIX, isItemNamespace, STORE_PREFIX } from './constants';
-import { warn } from './diagnostics';
+import { warn, warnOnce } from './diagnostics';
 import { needsPlugin, PLUGIN_NAMESPACES } from './plugins';
 import { getNestedVal, getPathParts, setNestedVal } from './path';
 import { renderFrame, renderItem, renderParent } from './render-context';
@@ -8,6 +8,7 @@ import type { StoreManager } from '../store';
 
 // Compared by identity, so `writeState` can warn on a scope path used outside a scope
 export const EMPTY_SCOPE = {} as Scope;
+// Per path, so `rz-model` doesn't repeat a warning on every keystroke
 const warnedWrites = new Set<string>();
 // Latched per app, or a missing plugin's namespace would warn on every effect run
 const warnedNamespaces = new WeakSet<StoreManager>();
@@ -67,11 +68,14 @@ function resolveStoreNamespace(
 ) {
   const resolver = storeManager._namespaces.get(namespace);
 
-  if (__DEV__ && !resolver && !warnedNamespaces.has(storeManager)) {
+  if (__DEV__ && !resolver) {
     const plugin = PLUGIN_NAMESPACES.get(namespace);
     if (plugin) {
-      warnedNamespaces.add(storeManager);
-      warn(`'@${storeName}::${namespace}' ${needsPlugin(plugin)}`);
+      warnOnce(
+        warnedNamespaces,
+        storeManager,
+        `'@${storeName}::${namespace}' ${needsPlugin(plugin)}`,
+      );
     }
   }
 
@@ -98,7 +102,8 @@ export function writeState(
 
     if (namespace) {
       if (__DEV__) {
-        warnWriteOnce(
+        warnOnce(
+          warnedWrites,
           path,
           `rz-model: cannot write to '${path}'. The '${namespace}' namespace is read-only.`,
         );
@@ -108,7 +113,8 @@ export function writeState(
 
     if (!nestedPath) {
       if (__DEV__) {
-        warnWriteOnce(
+        warnOnce(
+          warnedWrites,
           path,
           `rz-model: cannot use '${path}' because it overwrites the entire ${isItem ? 'render item' : 'store'}. Bind to a field instead.`,
         );
@@ -120,7 +126,8 @@ export function writeState(
 
     if (!hasNestedKey(target, nestedPath)) {
       if (__DEV__) {
-        warnWriteOnce(
+        warnOnce(
+          warnedWrites,
           path,
           isItem
             ? `rz-model: '${path}' could not be resolved. Field does not exist on the render item.`
@@ -136,7 +143,8 @@ export function writeState(
 
   if (renderParent(scope) === EMPTY_SCOPE) {
     if (__DEV__) {
-      warnWriteOnce(
+      warnOnce(
+        warnedWrites,
         path,
         `rz-model: '${path}' used outside of a scope. Use '@' to target a store.`,
       );
@@ -146,7 +154,7 @@ export function writeState(
 
   if (!hasNestedKey(scope, path)) {
     if (__DEV__) {
-      warnWriteOnce(path, `rz-model: '${path}' does not exist on the scope.`);
+      warnOnce(warnedWrites, path, `rz-model: '${path}' does not exist on the scope.`);
     }
     return;
   }
@@ -174,15 +182,6 @@ function hasNestedKey(obj: unknown, path: string): boolean {
     typeof current === 'object' &&
     (parts[parts.length - 1] as string) in current
   );
-}
-
-/** Warns once per path, so `rz-model` doesn't repeat a warning on every keystroke. */
-function warnWriteOnce(path: string, message: string): void {
-  if (warnedWrites.has(path)) {
-    return;
-  }
-  warnedWrites.add(path);
-  warn(message);
 }
 
 /**

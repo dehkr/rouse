@@ -1,6 +1,6 @@
 /*
  * Gate diagnostics inside `if (__DEV__)`, along with any state only they use:
- * - dedupe latch: keep it in a helper that's only called when gated (`warnWriteOnce`)
+ * - dedupe latch: a module-level set passed to `warnOnce`, called only when gated
  * - count reported across functions: pass a callback that only dev builds supply
  * - value in expression position: `__DEV__ ? x : y`
  * A bare call ships its text in the min build, and an ungated latch keeps the branch that
@@ -32,6 +32,26 @@ export function info(msg: string, ...args: any[]) {
 
 export function warn(msg: string, ...args: any[]) {
   console.warn(`[Rouse] ${msg}`, ...args);
+}
+
+/**
+ * Warns unless `key` is already in `seen`, then records it. Gate calls with `__DEV__`, so
+ * the latch and its message stay out of the min build.
+ */
+export function warnOnce<K>(
+  seen: {
+    has(key: K): boolean;
+    add(key: K): unknown;
+  },
+  key: K,
+  msg: string,
+  ...args: any[]
+): void {
+  if (seen.has(key)) {
+    return;
+  }
+  seen.add(key);
+  warn(msg, ...args);
 }
 
 export function err(msg: string, ...args: any[]) {
