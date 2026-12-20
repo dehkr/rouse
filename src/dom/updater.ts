@@ -172,13 +172,15 @@ export function applyStyles(el: Element, decl: string, active: boolean) {
   }
 }
 
-/** Sets a single CSS property to `value`, or removes it when nullish. */
+/** Sets one CSS property to `value`, or removes it for `false`, `null`, or `undefined`. */
 export function setStyleProperty(el: Element, prop: string, value: BindableValue) {
   if (!canBeStyled(el)) {
     return;
   }
 
-  if (value == null) {
+  // `false` removes, matching `rz-attr`. Written as a string, it's an invalid value the
+  // browser rejects without a warning, which would leave the old value in place.
+  if (value === false || value == null) {
     el.style.removeProperty(prop);
   } else {
     el.style.setProperty(prop, String(value));
@@ -204,7 +206,7 @@ export function updateStyle(el: Element, value: BindableValue) {
   const entries: Array<[string, string]> =
     value && typeof value === 'object'
       ? Object.entries(value)
-          .filter(([, v]) => v != null)
+          .filter(([, v]) => v !== false && v != null)
           .map(([k, v]) => [toKebab(k), String(v)])
       : parseDeclarations(String(value ?? ''));
 

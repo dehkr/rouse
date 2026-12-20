@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Merge `headers` per key in `app.stores.config()`, preventing it from dropping headers set earlier, such as a store script's `rz-headers`.
 - Ignore an app-wide `Content-Type` header on pushes, keeping `application/merge-patch+json` unless the store's `rz-headers` or `push()` options set another.
 - Cancel a submit button's form submission when `rz-fetch`, `rz-push`, `rz-pull`, or `rz-sse` handles its `click`, preventing a race between the request and the native submission.
+- Remove an `rz-style` property bound to `false`, matching `rz-attr`, instead of leaving the old value in place.
 
 ## [0.19.0] - 2026-12-19
 

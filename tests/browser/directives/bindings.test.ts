@@ -59,6 +59,27 @@ describe('state bindings', () => {
     expect([...$('p').classList]).toEqual(['keep']);
   });
 
+  it('removes an rz-style property for false, as rz-attr does', async () => {
+    const state = reactive<{ color: string | false; theme: object }>({
+      color: 'red',
+      theme: { backgroundColor: 'blue', '--gap': '4px' },
+    });
+    const { $ } = await mount(
+      `<div data-rz-scope="s">
+        <p data-rz-style="color: color"></p>
+        <i data-rz-style="theme"></i>
+      </div>`,
+      { scopes: { s: () => state } },
+    );
+    expect($('p').style.color).toBe('red');
+    expect($('i').style.getPropertyValue('--gap')).toBe('4px');
+
+    state.color = false;
+    state.theme = { backgroundColor: false, '--gap': false };
+    expect($('p').style.color).toBe('');
+    expect($('i').getAttribute('style') ?? '').toBe('');
+  });
+
   it('renders a plain field once without updating it', async () => {
     let count = 1;
     const { $ } = await mount(
