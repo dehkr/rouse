@@ -29,6 +29,51 @@ describe('store push', () => {
     expect(app.stores.isDirty('cart')).toBe(false);
   });
 
+  describe('Content-Type', () => {
+    /** Mounts a synced store and returns a function that pushes it and reads the header. */
+    async function mountPush(
+      script: string,
+      config?: { headers: Record<string, string> },
+    ) {
+      let contentType: string | null = null;
+      worker.use(
+        http.patch('/api/s', ({ request }) => {
+          contentType = request.headers.get('Content-Type');
+          return HttpResponse.json({});
+        }),
+      );
+      const { app } = await mount(
+        `<script type="application/json" data-rz-store="s: /api/s" ${script}>{}</script>`,
+        { config },
+      );
+      return async (options?: { headers: Record<string, string> }) => {
+        await app.stores.push('s', options);
+        return contentType;
+      };
+    }
+
+    it('ignores an app-wide Content-Type in any case', async () => {
+      const push = await mountPush('', {
+        headers: { 'content-type': 'application/json', 'X-App': '1' },
+      });
+      expect(await push()).toBe('application/merge-patch+json');
+    });
+
+    it('takes a Content-Type from rz-headers over an app-wide one', async () => {
+      const push = await mountPush('data-rz-headers="content-type: application/json"', {
+        headers: { 'Content-Type': 'text/plain' },
+      });
+      expect(await push()).toBe('application/json');
+    });
+
+    it('takes a Content-Type from push() options', async () => {
+      const push = await mountPush('');
+      expect(await push({ headers: { 'Content-Type': 'application/json' } })).toBe(
+        'application/json',
+      );
+    });
+  });
+
   it('sends nothing when a rz:push:config listener cancels', async () => {
     let served = 0;
     worker.use(

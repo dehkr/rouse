@@ -676,7 +676,7 @@ Of the `Rouse-*` [response headers](#response-headers), a push or pull honors on
 
 #### What a push sends
 
-The push's `Content-Type` is only a default. A `Content-Type` in the app's `headers`, the store's `rz-headers`, or the push options replaces it. That includes an app-wide `Content-Type` you set for fetches, which changes every push too.
+`application/merge-patch+json` is only a default. A `Content-Type` in the store's headers (`rz-headers` or the `headers` option) or in the push options replaces it. One in the app's `headers` doesn't, since an app-wide `Content-Type` is meant for fetches.
 
 A push carries the whole store, and a server applying it as a merge patch keeps any key the body leaves out. That means a key you `delete` locally stays on the server. The store still reads clean after the push, and the key returns with the next response that includes it, such as a pull. To delete a field on the server, set it to `null`.
 

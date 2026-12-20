@@ -1,9 +1,11 @@
 import { rouse } from '../../../src/index';
-import type { RouseApp } from '../../../src/app';
+import type { RouseApp, RouseConfig } from '../../../src/app';
 import type { RousePlugin } from '../../../src/plugin-api';
 import type { ScopeSetup } from '../../../src/types';
 
 interface MountOptions {
+  /** App config other than `root` and `plugins`, such as app-wide `headers`. */
+  config?: Omit<RouseConfig, 'root' | 'plugins'>;
   plugins?: RousePlugin[];
   scopes?: Record<string, ScopeSetup>;
   stores?: Record<string, Record<string, any>>;
@@ -29,7 +31,7 @@ export async function mount(html: string, options: MountOptions = {}): Promise<M
   root.innerHTML = html;
   document.body.append(root);
 
-  const app = rouse({ root, plugins: options.plugins });
+  const app = rouse({ ...options.config, root, plugins: options.plugins });
   mounted.add(app);
 
   for (const [name, setup] of Object.entries(options.scopes ?? {})) {

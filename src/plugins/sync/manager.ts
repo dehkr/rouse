@@ -78,6 +78,15 @@ function isPatch(value: unknown): value is object {
   return typeof value === 'object' && value !== null;
 }
 
+/** Returns `headers` without its `Content-Type`, matched in any case. */
+function withoutContentType(
+  headers: Record<string, string | null> | undefined,
+): Record<string, string | null> {
+  return Object.fromEntries(
+    Object.entries(headers ?? {}).filter(([key]) => key.toLowerCase() !== 'content-type'),
+  );
+}
+
 /** Returns the root a path-level write can change, or `undefined` for the whole store. */
 function rootsFor(path?: string): string[] | undefined {
   return path ? [core.getPathRoot(path) as string] : undefined;
@@ -237,6 +246,13 @@ export class StoreSync {
     const protocolHeaders: Record<string, string> =
       operation === 'push' ? { 'Content-Type': 'application/merge-patch+json' } : {};
 
+    // An app-wide `Content-Type` is meant for fetches, so it can't relabel a push. A
+    // store's `rz-headers` or the push options still can, for servers that parse only JSON.
+    const appHeaders =
+      operation === 'push'
+        ? withoutContentType(this.#app.config.headers)
+        : this.#app.config.headers;
+
     // Precedence (later wins): protocol defaults -> app config -> store policy ->
     // per-call options. Headers merge per key so one layer never drops another's keys.
     const requestOptions: ResolvedRequest = {
@@ -247,7 +263,7 @@ export class StoreSync {
       url,
       headers: {
         ...protocolHeaders,
-        ...this.#app.config.headers,
+        ...appHeaders,
         ...policyHeaders,
         ...options.headers,
       },
