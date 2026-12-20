@@ -208,7 +208,7 @@ Every directive, its job, and a typical value. Those marked *sync* or *sse* need
 | `rz-html` | Writes state as HTML. Unsanitized: don't bind user input to it | `data-rz-html="previewHtml"` |
 | `rz-attr` | Sets attributes. `false` or `null` removes one, `true` sets it empty, and `aria-*` booleans write `"true"` or `"false"`. For `class` and `style`, use `rz-class` and `rz-style` | `data-rz-attr="href: profileUrl, aria-expanded: open"` |
 | `rz-prop` | Sets DOM properties, keeping the value's type | `data-rz-prop="checked: done, items: @cart.items"` |
-| `rz-class` | Toggles the classes on the left by the state on the right. A path on its own writes a class string or `{ class: bool }` object | `data-rz-class="active selected: isChosen"`, `data-rz-class="themeClass"` |
+| `rz-class` | Toggles the classes on the left by the state on the right. A path on its own writes a class string, an array of class names, or a `{ class: bool }` object | `data-rz-class="active selected: isChosen"`, `data-rz-class="themeClass"` |
 | `rz-style` | Toggles a quoted declaration, or sets one property by its CSS name, such as `background-color`. A path on its own writes a declaration string, or an object whose camelCase keys become CSS names (`{ backgroundColor: 'red' }`). In either form, `false` or `null` removes the property | `data-rz-style="'color: red; font-weight: bold': hasError, background: @theme.color"` |
 | `rz-model` | Two-way binds a form control or `contenteditable`. See below for value types and default triggers | `data-rz-model="query"`, `data-rz-model="value-changed: @names.list.0"` |
 | `rz-on` | Calls a method on the scope, a store, or `~item` when a trigger fires | `data-rz-on="click: save, submit: @cart.checkout"` |

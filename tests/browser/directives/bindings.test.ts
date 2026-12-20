@@ -80,6 +80,18 @@ describe('state bindings', () => {
     expect($('i').getAttribute('style') ?? '').toBe('');
   });
 
+  it('writes an array bound to rz-class as a class list', async () => {
+    const state = reactive({ classes: ['a', 'b'] });
+    const { $ } = await mount(
+      `<div data-rz-scope="s"><p class="keep" data-rz-class="classes"></p></div>`,
+      { scopes: { s: () => state } },
+    );
+    expect([...$('p').classList]).toEqual(['keep', 'a', 'b']);
+
+    state.classes = ['c'];
+    expect([...$('p').classList]).toEqual(['keep', 'c']);
+  });
+
   it('renders a plain field once without updating it', async () => {
     let count = 1;
     const { $ } = await mount(

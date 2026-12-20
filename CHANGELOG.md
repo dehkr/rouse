@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support arrays in `rz-class` state: a path that resolves to an array of class names applies them like a space-separated class string.
+
 ### Changed
 
 - Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
