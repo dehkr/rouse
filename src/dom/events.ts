@@ -620,7 +620,19 @@ function attachTimingSource(type: 'timeout' | 'interval', ctx: TriggerContext) {
   }
 
   const ms = parseTime(delay);
-  if (ms === null || ms <= 0) {
+  if (ms === null) {
+    return null;
+  }
+
+  // A zero or negative `interval` would re-run every few milliseconds, which could
+  // be a costly bug.
+  if (type === 'interval' && ms <= 0) {
+    if (__DEV__) {
+      warn(
+        `The 'interval' trigger needs a delay above 0, such as 'interval-[1s]' in HTML, or { interval: '1s' } from app.on.`,
+        ctx.el,
+      );
+    }
     return null;
   }
 

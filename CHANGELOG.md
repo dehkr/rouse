@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only
+- Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
+- Fire a `timeout` trigger with a `0` or negative delay on the next task, matching `setTimeout`, instead of never firing.
 
 ### Fixed
 

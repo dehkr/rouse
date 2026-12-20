@@ -75,3 +75,67 @@ describe('page-visible and page-hidden', () => {
     expect(fired).toHaveBeenCalledOnce();
   });
 });
+
+describe('timeout and interval', () => {
+  const nextTask = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('fires a zero timeout on the next task, not synchronously', async () => {
+    const fired = vi.fn();
+    const { app } = await mount('');
+    app.on({ timeout: 0 }, fired);
+    expect(fired).not.toHaveBeenCalled();
+
+    await nextTask();
+    expect(fired).toHaveBeenCalledOnce();
+  });
+
+  it('fires timeout-[0] from markup', async () => {
+    const fired = vi.fn();
+    await mount(
+      `<div data-rz-scope="page"><b data-rz-on="timeout-[0]: fire"></b></div>`,
+      {
+        scopes: { page: () => ({ fire: fired }) },
+      },
+    );
+
+    await nextTask();
+    expect(fired).toHaveBeenCalledOnce();
+  });
+
+  it('warns and never fires a zero interval', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fired = vi.fn();
+    const { app } = await mount('');
+    app.on({ interval: 0 }, fired);
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('interval'),
+      expect.anything(),
+    );
+    await nextTask(20);
+    expect(fired).not.toHaveBeenCalled();
+  });
+
+  it('fires a negative timeout on the next task, as setTimeout does', async () => {
+    const fired = vi.fn();
+    const { app } = await mount('');
+    app.on({ timeout: -5 }, fired);
+
+    await nextTask();
+    expect(fired).toHaveBeenCalledOnce();
+  });
+
+  it('warns and never fires a negative interval', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fired = vi.fn();
+    const { app } = await mount('');
+    app.on({ interval: -5 }, fired);
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('interval'),
+      expect.anything(),
+    );
+    await nextTask(20);
+    expect(fired).not.toHaveBeenCalled();
+  });
+});

@@ -328,8 +328,8 @@ In addition to DOM events, Rouse provides built-in reactive and lifecycle trigge
 | --- | --- | --- |
 | `ready` | Once the app is up, or immediately for anything bound later | `ready: @cart` |
 | `wake` | When the enclosing scope activates (see `rz-wake`), and again on each reconnect. Requires an enclosing scope | `wake: /panel` |
-| `timeout-[delay]` | Once, after `delay`. A delay of `0` never fires, so use `ready` instead | `timeout-[5s]` |
-| `interval-[delay]` | Every `delay`. A delay of `0` never fires | `interval-[30s]` |
+| `timeout-[delay]` | Once, after `delay`. A delay of `0` or less fires on the next task, as `setTimeout` does | `timeout-[5s]` |
+| `interval-[delay]` | Every `delay`. A delay of `0` or less warns and never fires | `interval-[30s]` |
 | `media-[query]` | When the media query matches, now or later | `media-[(min-width: 640px)]` |
 | `intersect`, `intersect-[ratio]` | Each time the element enters the viewport with at least `ratio` visible (0 to 1, default 0) | `intersect-[0.5]\|once` |
 | `interact` | On each `pointerover` or `focusin` on the element. Add `once` for the first only | `interact\|once` |
