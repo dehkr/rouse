@@ -124,9 +124,9 @@ export function getModelableValue(el: Element): BindableValue {
 }
 
 /**
- * Applies a class binding. An object adds or removes each key by its truthiness. A string
- * or an array of class names replaces the classes the previous one added, leaving other
- * classes in place.
+ * Applies a class binding. An object adds or removes each key by its truthiness. A string,
+ * or an array of class names without its falsy entries, replaces the classes the previous
+ * one added, leaving other classes in place.
  */
 export function updateClass(el: Element, value: BindableValue) {
   if (value && typeof value === 'object' && !Array.isArray(value)) {
@@ -142,8 +142,9 @@ export function updateClass(el: Element, value: BindableValue) {
       }
     }
   } else {
+    // Falsy entries are dropped, so `[isActive && 'active']` doesn't add `false`
     const newClass = (
-      Array.isArray(value) ? value.join(' ') : String(value ?? '')
+      Array.isArray(value) ? value.filter(Boolean).join(' ') : String(value ?? '')
     ).trim();
     const oldClass = prevClasses.get(el);
 

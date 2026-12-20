@@ -9,12 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Support arrays in `rz-class` state: a path that resolves to an array of class names applies them like a space-separated class string.
+- Support arrays in `rz-class` state: a path that resolves to an array of class names applies them like a space-separated class string, skipping falsy entries.
 
 ### Changed
 
 - Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
-- Fire a `timeout` trigger with a `0` or negative delay on the next task, matching `setTimeout`, instead of never firing.
+- Fire a `timeout` trigger with a delay of `0` on the next task, matching `setTimeout`, instead of never firing.
 - Ignore the `outside` modifier on `sse-[name]` triggers.
 
 ### Fixed

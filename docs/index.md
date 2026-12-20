@@ -106,7 +106,7 @@ Options passed to `rouse()` are optional and become read-only once the app is cr
 | --- | --- | --- |
 | `root` | `document.documentElement` | Element or selector the app owns; see [Multiple apps](#multiple-apps) |
 | `baseUrl` | `''` | Base for relative URLs in `rz-fetch`, `app.fetch`, and the plugins' sync and stream URLs |
-| `headers` | `{}` | Sent with every fetch, push, and pull; a `null` value removes a header |
+| `headers` | `{}` | Sent with every fetch, push, and pull, except that a push ignores an app-wide `Content-Type`; a `null` value removes a header |
 | `credentials` | browser's (`same-origin`) | `fetch` `credentials` for every fetch, push, and pull |
 | `timeout` | `0` (none) | Aborts a fetch, push, or pull after this many ms; a per-request `timeout` overrides it |
 | `wake` | `ready` | Default scope activation; `rz-wake` overrides it per scope |
@@ -208,8 +208,8 @@ Every directive, its job, and a typical value. Those marked *sync* or *sse* need
 | `rz-html` | Writes state as HTML. Unsanitized: don't bind user input to it | `data-rz-html="previewHtml"` |
 | `rz-attr` | Sets attributes. `false` or `null` removes one, `true` sets it empty, and `aria-*` booleans write `"true"` or `"false"`. For `class` and `style`, use `rz-class` and `rz-style` | `data-rz-attr="href: profileUrl, aria-expanded: open"` |
 | `rz-prop` | Sets DOM properties, keeping the value's type | `data-rz-prop="checked: done, items: @cart.items"` |
-| `rz-class` | Toggles the classes on the left by the state on the right. A path on its own writes a class string, an array of class names, or a `{ class: bool }` object | `data-rz-class="active selected: isChosen"`, `data-rz-class="themeClass"` |
-| `rz-style` | Toggles a quoted declaration, or sets one property by its CSS name, such as `background-color`. A path on its own writes a declaration string, or an object whose camelCase keys become CSS names (`{ backgroundColor: 'red' }`). In either form, `false` or `null` removes the property | `data-rz-style="'color: red; font-weight: bold': hasError, background: @theme.color"` |
+| `rz-class` | Toggles the classes on the left by the state on the right. A path on its own writes a class string, an array of class names (falsy entries are skipped), or a `{ class: bool }` object | `data-rz-class="active selected: isChosen"`, `data-rz-class="themeClass"` |
+| `rz-style` | Toggles a quoted declaration, or sets one property by its CSS name, such as `background-color`. A path on its own writes a declaration string, or an object whose camelCase keys become CSS names (`{ backgroundColor: 'red' }`). A property set to `false` or `null` is removed | `data-rz-style="'color: red; font-weight: bold': hasError, background: @theme.color"` |
 | `rz-model` | Two-way binds a form control or `contenteditable`. See below for value types and default triggers | `data-rz-model="query"`, `data-rz-model="value-changed: @names.list.0"` |
 | `rz-on` | Calls a method on the scope, a store, or `~item` when a trigger fires | `data-rz-on="click: save, submit: @cart.checkout"` |
 | `rz-render` | On a `<template>`, or a `<defs>` inside `<svg>`: renders an array (per item), number (n copies), object (once), or boolean (if). See [Render](#render) | `<template data-rz-render="@todos.items">`, `<defs data-rz-render="routes">` |
@@ -314,7 +314,7 @@ Malformed triggers aren't guessed at. A second `|` (`click|a|b`), an empty segme
 
 ### Links and forms
 
-A trigger on a link's `click`, a form's `submit`, or a submit button's `click` competes with the browser's own navigation, and the directive decides which one happens. A submit button is an `<input type="submit">` or `<input type="image">`, or a `<button>` in a form with `type="submit"` or no `type` at all. On `rz-fetch`, `rz-push`, `rz-pull`, and `rz-sse`, the navigation is canceled, since the request takes its place, so `data-rz-fetch="click: POST /save"` on a form's button sends only the request. Any other trigger, `app.on` included, lets the browser navigate unless you add `prevent`, as in `data-rz-on="click|prevent: open"`.
+A trigger on a link's `click`, a form's `submit`, or a submit button's `click` competes with the browser's own navigation, and the directive decides which one happens. A submit button is an `<input type="submit">` or `<input type="image">`, or a `<button>` in a form with `type="submit"` or no `type` at all. On `rz-fetch`, `rz-push`, `rz-pull`, and `rz-sse`, the navigation is canceled, since the request takes its place, so `data-rz-fetch="click: POST /save"` on a form's button sends only the request. Any other trigger, `app.on` included, lets the browser navigate unless you add `prevent`, as in `data-rz-on="click|prevent: open"`. A button's `rz-fetch` request doesn't carry the form's fields, and the browser never validates them. To send the form, put `rz-fetch` on the `<form>` with `submit`.
 
 Canceling has two limits. A trigger on `outside`, `window`, `document`, or `root` hears other elements' events and cancels nothing by default. And when a trigger would cancel a link's navigation, it ignores clicks made with Ctrl, Cmd, Shift, or Alt held, leaving the browser to open a new tab or window, or to download. To handle such a click yourself, name the modifier, as in `click|ctrl`.
 
@@ -326,7 +326,7 @@ In addition to DOM events, Rouse provides built-in reactive and lifecycle trigge
 | --- | --- | --- |
 | `ready` | Once the app is up, or immediately for anything bound later | `ready: @cart` |
 | `wake` | When the enclosing scope activates (see `rz-wake`), and again on each reconnect. Requires an enclosing scope | `wake: /panel` |
-| `timeout-[delay]` | Once, after `delay`. A delay of `0` or less fires on the next task, as `setTimeout` does | `timeout-[5s]` |
+| `timeout-[delay]` | Once, after `delay`. A delay of `0` fires on the next task, as `setTimeout` does | `timeout-[5s]` |
 | `interval-[delay]` | Every `delay`. A delay of `0` or less warns and never fires | `interval-[30s]` |
 | `media-[query]` | When the media query matches, now or later | `media-[(min-width: 640px)]` |
 | `intersect`, `intersect-[ratio]` | Each time the element enters the viewport with at least `ratio` visible (0 to 1, default 0) | `intersect-[0.5]\|once` |

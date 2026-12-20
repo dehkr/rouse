@@ -80,8 +80,10 @@ describe('state bindings', () => {
     expect($('i').getAttribute('style') ?? '').toBe('');
   });
 
-  it('writes an array bound to rz-class as a class list', async () => {
-    const state = reactive({ classes: ['a', 'b'] });
+  it('writes an array bound to rz-class as a class list, dropping falsy entries', async () => {
+    const state = reactive<{ classes: Array<string | false | null> }>({
+      classes: ['a', false, 'b', null, ''],
+    });
     const { $ } = await mount(
       `<div data-rz-scope="s"><p class="keep" data-rz-class="classes"></p></div>`,
       { scopes: { s: () => state } },
