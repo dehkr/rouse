@@ -441,6 +441,22 @@ describe('a native URL that changes after mount', () => {
     expect(served).toHaveBeenCalledWith('2');
   });
 
+  it('requests an href that rz-attr sets after mount', async () => {
+    const served = vi.fn(() => html(''));
+    worker.use(http.get('/api/x', served));
+    const { $ } = await mount(
+      `<div data-rz-scope="s">
+        <a data-rz-attr="href: url" data-rz-fetch="click" data-rz-place="null">Go</a>
+      </div>`,
+      { scopes: { s: () => ({ url: '/api/x' }) } },
+    );
+    // Keeps the test frame in place if rz-fetch didn't bind and the click would navigate
+    const stay = (e: Event) => e.preventDefault();
+    document.addEventListener('click', stay, { once: true });
+    $('a').click();
+    await expect.poll(() => served.mock.calls.length).toBe(1);
+  });
+
   it('requests a form’s current action', async () => {
     const served = vi.fn();
     worker.use(

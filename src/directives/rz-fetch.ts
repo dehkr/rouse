@@ -32,11 +32,10 @@ function bindFetchPairs(
   app: RouseApp,
   pairs: TriggerSubjectPair[],
 ): VoidFn[] {
-  const elementUrl = nativeUrl(el);
-
-  // A form without a URL at mount can still get one from a submitter's `formaction`, so
-  // bind it and check when the trigger fires
-  const deferUrl = el instanceof HTMLFormElement;
+  // A link or form may get its URL after mount, from `rz-attr` or a submitter's
+  // `formaction`, so its URL is checked when the trigger fires. Any other element
+  // needs one in the value.
+  const isLinkOrForm = el instanceof HTMLAnchorElement || el instanceof HTMLFormElement;
 
   let warnedMissingUrl = false;
 
@@ -44,7 +43,7 @@ function bindFetchPairs(
     const parsed = subject ? parseFetchSubject(subject) : {};
 
     // Either none is configured, or the value has no trigger and the URL was read as one
-    if (!parsed.url && !elementUrl && !deferUrl) {
+    if (!parsed.url && !isLinkOrForm) {
       if (__DEV__ && !warnedMissingUrl) {
         warnMissingUrl(el);
         warnedMissingUrl = true;
