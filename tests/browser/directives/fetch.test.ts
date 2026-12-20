@@ -422,3 +422,41 @@ describe('a fetch trigger inside a disabled fieldset', () => {
     expect(served).not.toHaveBeenCalled();
   });
 });
+
+describe('a native URL that changes after mount', () => {
+  it('requests an anchor’s current href', async () => {
+    const served = vi.fn();
+    worker.use(
+      http.get('/api/page/:n', ({ params }) => {
+        served(params.n);
+        return html('');
+      }),
+    );
+    const { $ } = await mount(
+      `<a href="/api/page/1" data-rz-fetch="click" data-rz-place="null">Next</a>`,
+    );
+    $('a').setAttribute('href', '/api/page/2');
+    $('a').click();
+    await expect.poll(() => served.mock.calls.length).toBe(1);
+    expect(served).toHaveBeenCalledWith('2');
+  });
+
+  it('requests a form’s current action', async () => {
+    const served = vi.fn();
+    worker.use(
+      http.post('/api/save/:n', ({ params }) => {
+        served(params.n);
+        return html('');
+      }),
+    );
+    const { $ } = await mount(
+      `<form action="/api/save/1" method="post" data-rz-fetch="submit" data-rz-place="null">
+        <button>Save</button>
+      </form>`,
+    );
+    $('form').setAttribute('action', '/api/save/2');
+    $('button').click();
+    await expect.poll(() => served.mock.calls.length).toBe(1);
+    expect(served).toHaveBeenCalledWith('2');
+  });
+});

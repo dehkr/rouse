@@ -25,7 +25,7 @@ function warnMissingUrl(el: Element) {
 
 /**
  * Binds each `[trigger]: [[METHOD] URL]` pair to a fetch and returns the cleanups. A pair
- * without a URL uses the element's `href` or `action`.
+ * without a URL uses the element's `href` or `action` as it reads when the trigger fires.
  */
 function bindFetchPairs(
   el: Element,
@@ -43,10 +43,8 @@ function bindFetchPairs(
   return pairs.flatMap(({ trigger, subject }) => {
     const parsed = subject ? parseFetchSubject(subject) : {};
 
-    const url = parsed.url || elementUrl;
-
     // Either none is configured, or the value has no trigger and the URL was read as one
-    if (!url && !deferUrl) {
+    if (!parsed.url && !elementUrl && !deferUrl) {
       if (__DEV__ && !warnedMissingUrl) {
         warnMissingUrl(el);
         warnedMissingUrl = true;
@@ -61,6 +59,7 @@ function bindFetchPairs(
         suppressNavigation: true,
         action: (e?: Event) => {
           const submitter = e instanceof SubmitEvent ? e.submitter : null;
+          const url = parsed.url || nativeUrl(el);
           if (!url && !submitter?.getAttribute('formaction')) {
             if (__DEV__) {
               warnMissingUrl(el);

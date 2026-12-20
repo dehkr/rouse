@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Release the abort-signal listener of an `app.on` listener removed through its returned function, preventing a memory leak on the app's signal until `destroy()`.
+- Read an `rz-fetch` element's `href` or `action` when its trigger fires, allowing a request to follow a URL changed after mount.
 
 ## [0.19.0] - 2026-12-19
 
