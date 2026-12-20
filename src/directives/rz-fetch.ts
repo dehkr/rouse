@@ -5,7 +5,7 @@ import { dispatchTrigger } from '../dom/events';
 import { runFetch } from '../net/fetch-engine';
 import type { MountedDirective, TriggerSubjectPair, VoidFn } from '../types';
 
-/** Returns an anchor's `href` or a form's `action`, and `''` for any other element. */
+/** Returns an anchor's `href`, a form's `action`, or `''` for any other element. */
 function nativeUrl(el: Element): string {
   if (el instanceof HTMLAnchorElement) {
     return el.getAttribute('href') ?? '';
@@ -24,17 +24,16 @@ function warnMissingUrl(el: Element) {
 }
 
 /**
- * Binds each `[trigger]: [[METHOD] URL]` pair to a fetch and returns the cleanups. A pair
- * without a URL uses the element's `href` or `action` as it reads when the trigger fires.
+ * Binds each `[trigger]: [[METHOD] URL]` pair to a fetch and returns the cleanups.
+ * Pairs without a URL fall back to the element's `href` or `action` when triggered.
  */
 function bindFetchPairs(
   el: Element,
   app: RouseApp,
   pairs: TriggerSubjectPair[],
 ): VoidFn[] {
-  // A link or form may get its URL after mount, from `rz-attr` or a submitter's
-  // `formaction`, so its URL is checked when the trigger fires. Any other element
-  // needs one in the value.
+  // Links and forms may receive their URL after mount (via `rz-attr` or a submitter's
+  // `formaction`), so validate it at trigger time rather than mount time.
   const isLinkOrForm = el instanceof HTMLAnchorElement || el instanceof HTMLFormElement;
 
   let warnedMissingUrl = false;
@@ -42,7 +41,7 @@ function bindFetchPairs(
   return pairs.flatMap(({ trigger, subject }) => {
     const parsed = subject ? parseFetchSubject(subject) : {};
 
-    // Either none is configured, or the value has no trigger and the URL was read as one
+    // Missing URL, or the value omitted a trigger so the URL was parsed as one
     if (!parsed.url && !isLinkOrForm) {
       if (__DEV__ && !warnedMissingUrl) {
         warnMissingUrl(el);
