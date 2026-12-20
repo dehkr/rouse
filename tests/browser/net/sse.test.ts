@@ -86,6 +86,25 @@ describe('rz-sse', () => {
     expect(beside).not.toHaveBeenCalled();
   });
 
+  it('ignores outside on sse-[name], listening on the element as without it', async () => {
+    const s = stream('/api/ticks');
+    const ancestor = vi.fn();
+    const beside = vi.fn();
+    await mountSse(
+      `<div data-rz-scope="s">
+        <article data-rz-on="sse-[tick]|outside: ancestor">
+          <section data-rz-sse="ready: /api/ticks" data-rz-place="null"></section>
+        </article>
+        <b data-rz-on="sse-[tick]|outside: beside"></b>
+      </div>`,
+      { scopes: { s: () => ({ ancestor, beside }) } },
+    );
+    (await s.open()).send({ event: 'tick', data: '1' });
+
+    await expect.poll(() => ancestor.mock.calls.length).toBe(1);
+    expect(beside).not.toHaveBeenCalled();
+  });
+
   it('treats server messages named open and error as events, not connection state', async () => {
     const s = stream('/api/named');
     const named = vi.fn();

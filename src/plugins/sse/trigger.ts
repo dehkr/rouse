@@ -36,7 +36,9 @@ export const sseSource: TriggerSource = {
     // The element is the default so one stream's `done` can't fire another stream's
     // `rz-close`. Don't move it to the root. The name is filtered from the detail, since an
     // `rz:sse:${name}` event would collide with the connection events.
-    const target = core.resolveListenerTarget(el, options, app);
+    // Only a listen target applies. `outside` is ignored like any other modifier a source
+    // doesn't support, since passed through it would widen the listener to `document`.
+    const target = core.resolveListenerTarget(el, { listenOn: options.listenOn }, app);
 
     const handler = (e: Event) => {
       const { detail } = e as CustomEvent<SseMessageDetail>;
