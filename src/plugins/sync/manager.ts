@@ -624,9 +624,16 @@ export class StoreSync {
   }
 }
 
-/** Replaces the policy object. Nothing in it is reactive, so there's no `@name::config`. */
+/**
+ * Replaces the policy object, merging `headers` per key so setting one keeps the others,
+ * such as a script's CSRF header. Nothing in it is reactive, so there's no `@name::config`.
+ */
 function setConfig(entry: SyncEntry, partial?: Partial<SyncPolicy>) {
-  entry.config = { url: '', ...entry.config, ...partial };
+  const config: SyncPolicy = { url: '', ...entry.config, ...partial };
+  if (entry.config?.headers && partial?.headers) {
+    config.headers = { ...entry.config.headers, ...partial.headers };
+  }
+  entry.config = config;
 }
 
 /**

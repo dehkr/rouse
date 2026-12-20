@@ -759,7 +759,7 @@ When using the sync plugin, every store exposes a reactive, read-only status obj
 | `commit(name)` *sync* | `void` | Marks the current local state as synced without making a network request. Useful when data reached the server out-of-band. |
 | `update(name, state)` | The store | Replaces the store's data without sending a request. With sync, the new data becomes the `revert()` baseline and reads clean, so autosave never sends it. Use it only for data the server already holds, such as a server render. Throws if the store doesn't exist or `state` isn't a plain object. |
 | `deposit(name, payload, options?)` | `boolean` (`false` if missing or canceled) | Merges `payload` using JSON Merge Patch, matching `rz-deposit`. With sync, deposited keys are marked clean while any other unsaved edits stay dirty. `options.operation` (`'fetch'` by default, or `'sse'`) sets `operation` on `rz:store:patch:before` and `rz:store:patch`, while `options.response` reaches only `rz:store:patch`. |
-| `config(name, partial)` *sync* | `void` | Merges `partial` into the store's sync options (`url`, `headers`, `timeout`, etc.) one level deep, so a `headers` object replaces every store header set earlier, including the store script's `rz-headers`. Throws if `url` is set on a persisted store. |
+| `config(name, partial)` *sync* | `void` | Merges `partial` into the store's sync options (`url`, `headers`, `timeout`, etc.). Headers merge per key, so setting one keeps the others, including the store script's `rz-headers`, and `null` removes one. Throws if `url` is set on a persisted store. |
 | `remove(name)` | `void` | Unregisters the store. Existing JS references continue working locally, but stop syncing and no longer fire `edit` triggers. |
 
 ## Render

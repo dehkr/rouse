@@ -116,6 +116,41 @@ describe('rz-request on a store script', () => {
   });
 });
 
+describe('app.stores.config() headers', () => {
+  /** Mounts a synced store whose script sets two headers, and records each pull's. */
+  async function mountWithHeaders() {
+    const seen: Array<[string | null, string | null]> = [];
+    worker.use(
+      http.get('/api/s', ({ request }) => {
+        seen.push([request.headers.get('X-CSRF'), request.headers.get('X-Tenant')]);
+        return HttpResponse.json({});
+      }),
+    );
+    const { app } = await mount(
+      `<script type="application/json" data-rz-store="s: /api/s"
+        data-rz-headers="X-CSRF: abc, X-Tenant: 1">{}</script>`,
+    );
+    return { app, seen };
+  }
+
+  it('merges headers per key, keeping the other script headers', async () => {
+    const { app, seen } = await mountWithHeaders();
+    app.stores.config('s', { headers: { 'X-Tenant': '2' } });
+    app.stores.config('s', { timeout: 1000 });
+    await app.stores.pull('s');
+
+    expect(seen).toEqual([['abc', '2']]);
+  });
+
+  it('removes a header set to null', async () => {
+    const { app, seen } = await mountWithHeaders();
+    app.stores.config('s', { headers: { 'X-CSRF': null } });
+    await app.stores.pull('s');
+
+    expect(seen).toEqual([[null, '1']]);
+  });
+});
+
 describe('rz-request on an rz-push trigger', () => {
   it('is ignored with a warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

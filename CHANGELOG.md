@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Release the abort-signal listener of an `app.on` listener removed through its returned function, preventing a memory leak on the app's signal until `destroy()`.
 - Read an `rz-fetch` element's `href` or `action` when its trigger fires, allowing a request to follow a URL changed after mount.
+- Merge `headers` per key in `app.stores.config()`, preventing it from dropping headers set earlier, such as a store script's `rz-headers`.
 - Cancel a submit button's form submission when `rz-fetch`, `rz-push`, `rz-pull`, or `rz-sse` handles its `click`, preventing a race between the request and the native submission.
 
 ## [0.19.0] - 2026-12-19
