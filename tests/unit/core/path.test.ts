@@ -25,6 +25,12 @@ describe('getNestedVal', () => {
     expect(getNestedVal({ a: 1 }, '')).toBeUndefined();
   });
 
+  it('reads a property of a falsy primitive', () => {
+    expect(getNestedVal('', 'length')).toBe(0);
+    expect(getNestedVal(0, 'toFixed')).toBe(Number.prototype.toFixed);
+    expect(getNestedVal(false, 'x')).toBeUndefined();
+  });
+
   it('reads array indexes as dot segments', () => {
     expect(getNestedVal({ list: ['x', 'y'] }, 'list.1')).toBe('y');
   });

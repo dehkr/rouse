@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ignore an app-wide `Content-Type` header on pushes, keeping `application/merge-patch+json` unless the store's `rz-headers` or `push()` options set another.
 - Cancel a submit button's form submission when `rz-fetch`, `rz-push`, `rz-pull`, or `rz-sse` handles its `click`, preventing a race between the request and the native submission.
 - Remove an `rz-style` property bound to `false`, matching `rz-attr`, instead of leaving the old value in place.
+- Read properties of `''`, `0`, and `false` render items as JavaScript does, so `~item.length` on an empty string returns `0` instead of `undefined`.
 
 ## [0.19.0] - 2026-12-19
 

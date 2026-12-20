@@ -9,7 +9,7 @@ export function getNestedVal<T = unknown>(
   obj: any,
   path: string | undefined,
 ): T | undefined {
-  if (!obj || !path) {
+  if (obj == null || !path) {
     return undefined;
   }
 
