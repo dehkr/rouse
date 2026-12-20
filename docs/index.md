@@ -314,9 +314,7 @@ Malformed triggers aren't guessed at. A second `|` (`click|a|b`), an empty segme
 
 ### Links and forms
 
-A trigger on a link's `click` or a form's `submit` competes with the browser's own navigation, and the directive decides which one happens. On `rz-fetch`, `rz-push`, `rz-pull`, and `rz-sse`, the navigation is canceled, since the request takes its place. Any other trigger, `app.on` included, lets the browser navigate unless you add `prevent`, as in `data-rz-on="click|prevent: open"`.
-
-Only those two events count. A `click` on a submit button, which includes any `<button>` in a form without a `type`, is the button's event, not the form's. So the form still submits natively, even when the button has `rz-fetch`. Put `rz-fetch` on the form with `submit`, give the button `type="button"`, or add `prevent`, as in `data-rz-fetch="click|prevent: POST /save"`.
+A trigger on a link's `click`, a form's `submit`, or a submit button's `click` competes with the browser's own navigation, and the directive decides which one happens. A submit button is an `<input type="submit">` or `<input type="image">`, or a `<button>` in a form with `type="submit"` or no `type` at all. On `rz-fetch`, `rz-push`, `rz-pull`, and `rz-sse`, the navigation is canceled, since the request takes its place, so `data-rz-fetch="click: POST /save"` on a form's button sends only the request. Any other trigger, `app.on` included, lets the browser navigate unless you add `prevent`, as in `data-rz-on="click|prevent: open"`.
 
 Canceling has two limits. A trigger on `outside`, `window`, `document`, or `root` hears other elements' events and cancels nothing by default. And when a trigger would cancel a link's navigation, it ignores clicks made with Ctrl, Cmd, Shift, or Alt held, leaving the browser to open a new tab or window, or to download. To handle such a click yourself, name the modifier, as in `click|ctrl`.
 
@@ -1600,7 +1598,6 @@ The development build catches most authoring mistakes. The ones below are easy t
 - **`rz-model` never creates a field.** Writing to a missing key warns and does nothing. Declare the field in the initial state, even as `''`.
 - **URLs can read as methods.** A relative URL spelled like an HTTP method is read as one: write `./query`, not `query`.
 - **Changing a directive attribute does nothing.** Rouse reads most directives once, when the element binds. Replace the element to rebind it. Only the attributes that configure a request are read fresh each time.
-- **A button's click doesn't stop its form.** A `click` trigger on a submit button runs, and the form still submits natively. Put `rz-fetch` on the form with `submit`, give the button `type="button"`, or add `prevent` to the trigger.
 - **Some events fire off the element.** `visibilitychange` fires on `document`, on both show and hide: use `page-visible` or `page-hidden`. `load|window` never fires if the app starts after load; use `ready`.
 
 ### Reactivity and effects

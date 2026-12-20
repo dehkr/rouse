@@ -114,6 +114,35 @@ describe('link navigation', () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
+  it('cancels a submit button click on rz-fetch, so the request replaces the submission', async () => {
+    const hit = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    worker.use(http.post('/api/save', hit));
+    const submitted = vi.fn((e: Event) => e.preventDefault());
+    const { $ } = await mount(
+      `<form action="/elsewhere">
+        <button data-rz-fetch="click: POST /api/save" data-rz-place="null">Save</button>
+      </form>`,
+    );
+    $('form').addEventListener('submit', submitted);
+
+    expect(clickLink($('button'))).toBe(true);
+    expect(submitted).not.toHaveBeenCalled();
+    await expect.poll(() => hit).toHaveBeenCalledOnce();
+  });
+
+  it('leaves a submit button click to the browser on rz-on', async () => {
+    const run = vi.fn();
+    const { $ } = await mount(
+      `<div data-rz-scope="s">
+        <form action="/elsewhere"><input type="submit" data-rz-on="click: run"></form>
+      </div>`,
+      { scopes: { s: () => ({ run }) } },
+    );
+
+    expect(clickLink($('input'))).toBe(false);
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it('cancels a plain click with click|prevent and leaves a modified one to the browser', async () => {
     const run = vi.fn();
     const { $ } = await mount(

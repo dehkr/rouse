@@ -47,8 +47,8 @@ export interface TriggerContext {
   options: TriggerModifiers;
   action: ActionFn;
   /**
-   * Whether to cancel the element's link click or form submit before running the
-   * action. Defaults to `false`, matching `addEventListener`. The mounted directives
+   * Whether to cancel the element's link click, form submit, or submit button click
+   * before running the action. Defaults to `false`, matching `addEventListener`. The mounted directives
    * pass `true`, since their request replaces the navigation. Any other trigger
    * cancels with the `prevent` modifier.
    */
@@ -68,12 +68,23 @@ export interface TriggerSource {
   attach: TriggerSourceHandler;
 }
 
-/** Checks for native anchor or form element navigation events. */
+/** Checks whether `el` submits its form when clicked. */
+function isSubmitButton(el: Element): boolean {
+  if (el instanceof HTMLButtonElement) {
+    return el.type === 'submit' && !!el.form;
+  }
+  if (el instanceof HTMLInputElement) {
+    return (el.type === 'submit' || el.type === 'image') && !!el.form;
+  }
+  return false;
+}
+
+/** Checks for a navigating event: a link click, form submit, or submit button click. */
 function isNativeNavigation(el: Element, e: Event): boolean {
-  return (
-    (e.type === 'submit' && el instanceof HTMLFormElement) ||
-    (e.type === 'click' && el instanceof HTMLAnchorElement)
-  );
+  if (e.type === 'submit') {
+    return el instanceof HTMLFormElement;
+  }
+  return e.type === 'click' && (el instanceof HTMLAnchorElement || isSubmitButton(el));
 }
 
 /**
@@ -95,8 +106,8 @@ function isModifiedLinkClick(el: Element, e: Event): boolean {
  * modifier check doesn't disarm the listener.
  *
  * **Navigation:**
- * - `suppressNavigation` cancels a link click or form submit only from a listener on
- *   the element itself. A listener on `window`, `document`, `root`, or `outside` hears
+ * - `suppressNavigation` cancels a link click, form submit, or submit button click only
+ *   from a listener on the element itself. A listener on `window`, `document`, `root`, or `outside` hears
  *   other elements' events, so it cancels nothing.
  * - When a link's navigation is canceled, by default or by `prevent`, a modified click
  *   still goes to the browser, unless the trigger names a system modifier.
