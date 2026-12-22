@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fire a `timeout` trigger with a delay of `0` on the next task, matching `setTimeout`, instead of never firing.
 - Ignore the `outside` modifier on `sse-[name]` triggers.
 
+### Removed
+
+- **Breaking:** Remove `ctx.scan(node)` from the scope setup context. Rouse binds inserted markup on the next microtask, so replace `box.innerHTML = html; ctx.scan(box)` with `box.innerHTML = html; await Promise.resolve()`.
+
 ### Fixed
 
 - Release the abort-signal listener of an `app.on` listener removed through its returned function, preventing a memory leak on the app's signal until `destroy()`.

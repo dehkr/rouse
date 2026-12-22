@@ -2,15 +2,14 @@
  * A scope's returned object is a plain API. Don't wrap it in `reactive()`: a scope
  * composes reactivity from the primitives its setup creates, and may have none.
  *
- * `ScopeCtx` holds only what a scope has and the app doesn't: `host`, `term`, and
- * `scan`, with `app` for everything else. A new app method that registers something
+ * `ScopeCtx` holds only what a scope has and the app doesn't: `host` and `term`,
+ * with `app` for everything else. A new app method that registers something
  * takes a `signal`, so `signal: term` ends it with the scope.
  */
 
 import { effectScope } from 'alien-signals';
 import type { RouseApp } from '../app';
 import { err, fail, warn } from '../core/diagnostics';
-import { untracked } from '../reactivity/reactive';
 import type { ScopeCtx, ScopeSetup, VoidFn, TriggerDef } from '../types';
 import { bindScope } from './binder';
 import { attachWakeStrategies } from './events';
@@ -119,14 +118,10 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
     cleanups.reverse().forEach((fn) => fn());
   };
 
-  // Untracked, or bindings made inside a caller's `effect()` would stop when it re-runs
-  const scan = (node: Element) => untracked(() => binding?.scan(node));
-
   const context: ScopeCtx = {
     host: el,
     app,
     term: abortCtrl.signal,
-    scan,
   };
 
   // Leave the region unbound after a failed setup, so the setup error is the only report.
@@ -154,17 +149,15 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
 
   if (!setupFailed) {
     const stopBindingScope = effectScope(() => {
-      // Assigned before mounting, so `scan` works from `connect()`
       binding = bindScope(el, instance, app);
       cleanups.push(binding.unbindDom);
-      binding.mount();
     });
 
     cleanups.push(stopBindingScope);
   }
 
   return {
-    _scan: scan,
+    _scan: (node: Element) => binding?.scan(node),
     _teardown: (node: Element) => binding?.teardown(node),
     _destroy: destroy,
   };

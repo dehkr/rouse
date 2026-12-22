@@ -308,11 +308,9 @@ function runHook(instance: Scope, name: 'connect' | 'disconnect', root: Element)
 }
 
 /**
- * Returns the DOM lifecycle handle for a scope instance. Nothing binds until `mount()`, so
- * the caller can hold the handle while `connect()` and its listeners run.
+ * Binds a scope instance to its DOM subtree: scans and binds directives, runs the `connect`
+ * hook, and dispatches `rz:scope:connect`. Returns the scope's DOM lifecycle handle:
  *
- * - `mount()`: bind the subtree's directives, run the `connect` hook, and dispatch
- *   `rz:scope:connect`.
  * - `scan(el)`: bind directives on a newly added node within the scope.
  * - `teardown(el)`: run cleanups for a removed node and its subtree.
  * - `unbindDom()`: run all cleanups, then `disconnect` and `rz:scope:disconnect`.
@@ -329,10 +327,11 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
   }
 
   function bindNode(el: Element) {
+    // The observer can reach an element twice: through its parent's mount and again
+    // through its own mutation record.
     if (elementCleanups.has(el)) {
       return;
     }
-    // Recorded before binding, since a `ready` handler can call `scan` and reach `el` again.
     // Kept even when empty so re-scans don't rebind and removals resolve the owner.
     const cleanups: VoidFn[] = [];
     elementCleanups.set(el, cleanups);
@@ -364,17 +363,15 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
     }
   }
 
-  function mount() {
-    scan(root);
+  scan(root);
 
-    runHook(instance, 'connect', root);
+  runHook(instance, 'connect', root);
 
-    // Mark before dispatch: an `rz:scope:connect` listener that swaps in DOM triggers a
-    // scan, and `rz-wake` inside it must find an awake scope.
-    awakeScopes.set(root, instance);
+  // Mark before dispatch: an `rz:scope:connect` listener that swaps in DOM triggers a
+  // scan, and `rz-wake` inside it must find an awake scope.
+  awakeScopes.set(root, instance);
 
-    dispatchFrom(root, app.root, 'rz:scope:connect', { instance, host: root });
-  }
+  dispatchFrom(root, app.root, 'rz:scope:connect', { instance, host: root });
 
   function unbindDom() {
     for (const el of elementCleanups.keys()) {
@@ -385,5 +382,5 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
     dispatchFrom(root, app.root, 'rz:scope:disconnect', { instance, host: root });
   }
 
-  return { mount, scan, teardown, unbindDom };
+  return { unbindDom, scan, teardown };
 }
