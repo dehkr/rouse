@@ -161,7 +161,10 @@ export function resolveOwnerState(el: Element, root: Element): Scope {
   return EMPTY_SCOPE;
 }
 
-/** Attaches all bound directives on `el` and returns their cleanups. */
+/**
+ * Attaches all bound directives on `el` and returns their cleanups. A binding that throws is
+ * reported and skipped.
+ */
 export function bindDirectives(el: Element, scope: Scope, app: RouseApp): VoidFn[] {
   return boundDirectiveList.flatMap((directive) => {
     const value = getDirectiveValue(el, directive.slug);
@@ -183,7 +186,15 @@ export function bindDirectives(el: Element, scope: Scope, app: RouseApp): VoidFn
       parsed.length = 1;
     }
 
-    return parsed.flatMap(([key, val]) => directive.bind(el, scope, app, key, val ?? ''));
+    return parsed.flatMap(([key, val]) => {
+      // A throw here would lose the cleanups of everything bound so far
+      try {
+        return directive.bind(el, scope, app, key, val ?? '');
+      } catch (error) {
+        err(`rz-${directive.slug}: binding failed.`, el, error);
+        return [];
+      }
+    });
   });
 }
 

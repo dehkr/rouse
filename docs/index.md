@@ -832,7 +832,7 @@ When a method throws or its promise rejects, Rouse logs the error, in production
 | `connect()` | Once per instance, after the region's directives bind | setup -> bind -> `connect()` -> `rz:scope:connect` |
 | `disconnect()` | On teardown: the host is removed or moves to another app, or `app.destroy()` | `term` aborts -> bindings detach -> `disconnect()` -> `rz:scope:disconnect` |
 
-Setup runs before any directive binds. Work that needs bound DOM, such as measuring, focusing, or mounting a third-party widget, belongs in `connect()`. If either hook throws, Rouse logs the error and still completes the mount or teardown.
+Setup runs before any directive binds. Work that needs bound DOM, such as measuring, focusing, or mounting a third-party widget, belongs in `connect()`. If either hook throws, Rouse logs the error and still completes the mount or teardown. A getter that throws while a directive binds is handled the same way: Rouse logs the error, skips that binding, and binds the rest.
 
 ```js
 // Markup: <textarea data-rz-model="state.body"></textarea>
