@@ -1,23 +1,31 @@
 @font-face {
-  font-family: 'IBM Plex Mono';
-  src: url('/assets/fonts/IBMPlexMonoVar-Roman-Latin1.woff2') format('woff2');
+  font-family: 'IBM Plex Mono Var';
   font-weight: 400 600;
   font-style: normal;
   font-display: swap;
+  src: url('/assets/fonts/IBMPlexMonoVar-Roman-Latin1.woff2') format('woff2');
 }
 
 @font-face {
-  font-family: 'IBM Plex Sans';
-  src: url('/assets/fonts/IBMPlexSansVar-Roman-Latin1.woff2') format('woff2');
+  font-family: 'IBM Plex Sans Var';
   font-weight: 400 600;
   font-style: normal;
   font-display: swap;
+  src: url('/assets/fonts/IBMPlexSansVar-Roman-Latin1.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Var';
+  font-weight: 400 600;
+  font-style: italic;
+  font-display: swap;
+  src: url('/assets/fonts/IBMPlexSansVar-Italic-Latin1.woff2') format('woff2');
 }
 
 :root {
   color-scheme: light dark;
-  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: 'IBM Plex Sans Var', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono Var', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --fg: light-dark(#1f2328, #CED7E2);
   --muted: light-dark(#59636e, #94A5B8);
   --bg: light-dark(#ffffff, #1F242B);
@@ -118,7 +126,7 @@ strong {
 }
 
 em {
-  font-style: normal;
+  font-style: italic;
 }
 
 main {
@@ -157,8 +165,12 @@ h3 {
 }
 
 h4 {
-  font-size: 1.1em;
+  font-size: 1.06667em;
 }
+
+/* h4 {
+  font-size: 1.1em;
+} */
 
 p,
 ul,
@@ -166,7 +178,7 @@ ol,
 blockquote,
 pre,
 table {
-  margin: 0.5em 0 1.75em;
+  margin: 0.5em 0 1.5em;
 }
 
 p:last-child {
@@ -179,15 +191,15 @@ h2 + p {
 
 ul,
 ol {
-  padding-left: 1em;
+  padding-left: 2rem;
 }
 
 li {
-  padding-left: 0.4em;
+  padding-left: 0.2em;
 }
 
 li + li {
-  margin-top: 0.4em;
+  margin-top: 0.2em;
 }
 
 a {
@@ -211,7 +223,7 @@ blockquote {
   position: relative;
   margin: 3rem 0;
   padding: 1rem 2rem 1rem 3rem;
-  color: var(--muted);
+  color: var(--fg);
   background: color-mix(in srgb, var(--link) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--link) 35%, transparent);
   border-radius: 8px;
@@ -230,6 +242,12 @@ blockquote::before {
 
 blockquote p {
   margin: 0;
+}
+
+/* The default code chip is close to the banner's tint, so tint it from the banner too */
+blockquote :not(pre) > code {
+  background: color-mix(in srgb, var(--link) 8%, transparent);
+  border-color: color-mix(in srgb, var(--link) 10%, transparent);
 }
 
 code,
@@ -349,7 +367,6 @@ td:last-child {
 th {
   font-weight: 500;
   font-size: 0.92em;
-  min-width: 180px;
   padding-bottom: 8px;
   code {
     font: inherit;
@@ -359,14 +376,15 @@ th {
 
 td {
   border-top: 1px solid var(--border);
-  font-size: 0.88em;
+  font-size: 0.92em;
+  line-height: 1.5;
 }
 
 td:first-child {
   font-weight: 500;
-  min-width: 190px;
   & em {
     font-family: var(--font-mono);
+    font-style: normal;
     font-weight: 400;
     font-size: 0.92em;
     display: flex;
@@ -385,11 +403,64 @@ td:first-child {
 }
 
 td:first-child code {
-  color: var(--tok-keyword);
-  background: none;
-  border: none;
-  padding: 0;
-  /* font-size: 0.95em; */
+  color: var(--fg);
+}
+
+/* Examples header under each description in those tables */
+table td br + strong {
+  font-weight: 500;
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 0.9em;
+}
+
+/* Config options table */
+#config-options + p + pre + table th:nth-child(1) {
+  width: 20%;
+}
+#config-options + p + pre + table th:nth-child(2) {
+  width: 30%;
+}
+
+/* Addressing table */
+#addressing + p + table th:nth-child(1) {
+  width: 26%;
+}
+
+/* Directives table */
+#all-directives + p + table th:nth-child(1) {
+  width: 20%;
+  min-width: 120px;
+}
+
+/* rz-model table */
+#two-way-binding-with-rz-model + p + p + table th:nth-child(1) {
+  width: 32%;
+}
+#two-way-binding-with-rz-model + p + p + table th:nth-child(2) {
+  width: 38%;
+}
+
+/* Modifiers table */
+#modifiers + p + pre + table th:nth-child(1) {
+  width: 24%;
+  min-width: 120px;
+}
+
+/* Trigger sources table */
+#trigger-sources + p + pre + table th:nth-child(1) {
+  width: 24%;
+  min-width: 120px;
+}
+
+/* Reactivity API table */
+#reactivity + p + table th:nth-child(1) {
+  width: 30%;
+  min-width: 150px;
+}
+#reactivity + p + table th:nth-child(2) {
+  width: 26%;
+  min-width: 120px;
 }
 
 /* Prism tokens from @11ty/eleventy-plugin-syntaxhighlight */

@@ -2,19 +2,25 @@
 
 ## Introduction
 
-Rouse is a JavaScript library for reactive UI and server-driven HTML. Keep rendering HTML on your server and still get rich client-side state, without the overhead of a full SPA. HTML attributes wire things up while logic stays in reusable, testable JavaScript. Server updates and client reactivity share one system and one syntax, giving you a versatile tool to build anything from simple CRUD apps to live dashboards or interactive games.
+Rouse is a JavaScript library for reactive UI and server-driven HTML. Keep rendering markup on the server while delivering a rich user experience, without the overhead of a full SPA or meta-framework. HTML attributes wire things up while logic stays in reusable, testable JavaScript. Server updates and client reactivity share one system and one syntax, giving you a versatile tool to build anything from simple CRUD apps to live dashboards or interactive games.
 
-> **Rouse is pre-release software.** This documentation covers Rouse version 0.19.0. The source is on [GitHub](https://github.com/dehkr/rouse), and the package is available on [npm](https://www.npmjs.com/package/rousejs).
+> **Rouse is pre-release software.** This documentation covers Rouse version 0.20.0. The source is on [GitHub](https://github.com/dehkr/rouse), and the package is available on [npm](https://www.npmjs.com/package/rousejs).
 
 ### Features
 
-- **Reactive state.** Model UI state in local [scopes](#scopes) and app-wide [stores](#stores). Stores are [reactive](#reactivity) by default, while scopes opt in with a [reactive proxy or signal primitives](#reactivity-api) (built on [alien-signals](https://github.com/stackblitz/alien-signals), bundled in). Updates are fine-grained: only the bindings that read a changed value re-run.
-- **Native client rendering.** [Render](#render) dynamic lists and conditional views from reactive state with `<template>` elements. With [keyed reconciliation](#keys), reordering a list moves its existing DOM instead of rebuilding it. Built-in [selection tracking](#selected-items) marks selected items without writing UI state into your data, and updates only the affected bindings.
-- **Networking.** [Fetch](#fetch-requests) HTML fragments or JSON on any event, straight from attributes. With [response headers](#response-headers), the server can change where content goes, update stores, or redirect—even on [error responses](#request-errors). It can also trigger client-side events when a request succeeds. With the [sse plugin](#plugins), the server can push updates over [server-sent event streams](#server-sent-events), whose messages can place HTML, update stores, or fire named events.
-- **State synchronization.** With the [sync plugin](#plugins), give a store an endpoint and keep it in [sync with your server](#store-sync) over plain HTTP, with [dirty tracking](#store-status) and protection for [edits made mid-request](#unsaved-edits).
-- **Deferred activation.** A setup function turns any element into a scope, and that scope can delay its setup and bindings [until they're needed](#delaying-activation): on visibility, user interaction, browser idle time, a media query match, or any DOM or custom event. [Lifecycle hooks](#lifecycle-hooks) and built-in teardown give your code and third-party libraries a clean mount and unmount.
-- **Isolated apps.** Create [multiple apps](#multiple-apps) on one page, side by side or nested. Each has its own stores, scopes, [interceptors](#interceptors), and listeners.
-- **Wiring in HTML, logic in JavaScript.** [Directive](#directives) values in `data-rz-*` attributes name paths, [triggers](#trigger-grammar), and targets, and are never evaluated as code: Rouse needs no `unsafe-eval` under a strict CSP. Your logic stays in modules you can organize, type, test, and reuse. Attributes and the [JavaScript API](#programmatic-api) share the same engine: start in markup and drop into code where you need it.
+**Reactive state:** Model UI state in local [scopes](#scopes) and app-wide [stores](#stores). Stores are reactive by default, while scopes opt in with a [reactive proxy or signal primitives](#reactivity) (built on [alien-signals](https://github.com/stackblitz/alien-signals), bundled in). Updates are fine-grained: only the bindings that read a changed value re-run.
+
+**Native client rendering:** [Render](#render) dynamic lists and conditional views from reactive state with `<template>` elements. With [keyed reconciliation](#keys), reordering a list moves its existing DOM instead of rebuilding it. Built-in [selection tracking](#selected-items) marks selected items without writing UI state into your data, and updates only the affected bindings.
+
+**Networking:** [Fetch](#fetch-requests) HTML fragments or JSON on any event, straight from attributes. With [response headers](#response-headers), the server can change where content goes, update stores, or redirect—even on [error responses](#request-errors). It can also trigger client-side events when a request succeeds. With the [sse plugin](#the-sse-plugin), the server can push updates over [server-sent event streams](#server-sent-events), whose messages can place HTML, update stores, or fire named events.
+
+**State synchronization:** With the [sync plugin](#the-sync-plugin), give a store an endpoint and keep it in [sync with your server](#store-sync) over plain HTTP, with [dirty tracking](#store-status) and protection for [edits made mid-request](#unsaved-edits).
+
+**Deferred activation:** A setup function turns any element into a scope, and that scope can delay its setup and bindings [until they're needed](#delaying-activation): on visibility, user interaction, browser idle time, a media query match, or any DOM or custom event. [Lifecycle hooks](#lifecycle-hooks) and built-in teardown give your code and third-party libraries a clean mount and unmount.
+
+**Isolated apps:** Create [multiple apps](#multiple-apps) on one page, side by side or nested. Each has its own stores, scopes, [interceptors](#interceptors), and listeners.
+
+**Wiring in HTML, logic in JavaScript:** [Directive](#directives) values in `data-rz-*` attributes name paths, [triggers](#trigger-grammar), and targets, and are never evaluated as code: Rouse needs no `unsafe-eval` under a strict CSP. Your logic stays in modules you can organize, type, test, and reuse. Attributes and the [JavaScript API](#programmatic-api) share the same engine: start in markup and drop into code where you need it.
 
 ## Setup
 
@@ -24,11 +30,85 @@ Install Rouse, create an app, and call `start()` to bind your markup.
 
 Rouse ships as ES modules only, in two builds: a development build that logs `[Rouse]` warnings about authoring mistakes, and a minified production build. Install it with `npm install rousejs`, or import it from a CDN in a `<script type="module">`.
 
-**From npm**, `rousejs` resolves to the minified build. A bundler that sets the `development` condition picks the development build instead—Vite does this in dev, and esbuild needs `--conditions=development`. `rousejs/sync` and `rousejs/sse` resolve the same way.
+**From npm**, `rousejs` resolves to the minified build. A bundler that sets the `development` condition picks the development build instead—Vite does this in dev, and esbuild needs `--conditions=development`. `rousejs/sync` and `rousejs/sse` (the [plugins](#plugins)) resolve the same way.
 
 ```bash
 npm install rousejs
 ```
+
+```js
+import { rouse } from 'rousejs';
+
+const app = rouse();
+app.start();
+```
+
+**From a CDN**, you choose the files: `dist/rouse.js` (development) or `dist/rouse.min.js` (production), with `dist/sync[.min].js` and `dist/sse[.min].js` beside them. Pin one exact version in every URL, and load core and its plugins from the same version and build. An import map keeps those URLs in one place:
+
+```html
+<script type="importmap">
+  {
+    "imports": {
+      "rousejs": "https://cdn.jsdelivr.net/npm/rousejs@0.20.0/dist/rouse.min.js"
+    }
+  }
+</script>
+<script type="module">
+  import { rouse } from 'rousejs';
+  const app = rouse();
+  app.start();
+</script>
+```
+
+For subresource integrity, use the import map's `integrity` field. A `<script integrity>` attribute covers only that script, not the modules it imports.
+
+### Create and start an app
+
+An app owns one region of your page (the whole document by default). To set one up, you create it with `rouse()`, register what your markup and requests will need (such as [scopes](#scopes) and [stores](#stores)), then start it. `start()` scans the app region and binds every directive it finds.
+
+```js
+import { rouse } from 'rousejs';
+
+// Create the app
+const app = rouse();
+
+// Register what you need
+app.scope('counter', () => { /* ... */ }); // Scopes define the API inside an element
+app.store('prefs', { theme: 'dark' }); // Stores provide app-wide state
+app.interceptor('request', addAuth); // Interceptors hook requests, responses, and errors
+app.on('rz:fetch:error', showToast); // Listeners hear events from the whole app
+
+// Scan the root and bind directives
+app.start();
+```
+
+Order matters because registration isn't retroactive. A scope or store registered after `start()` applies only to DOM scanned afterward, and a late interceptor or listener misses requests and events that already happened (such as a request from a `ready` trigger). A store declared in markup with `<script data-rz-store>`, on the other hand, doesn't exist until `start()`. Code that runs before `start()` can't read it.
+
+To shut an app down, call `destroy()`. It stops watching the page, tears down scopes and bindings, removes `app.on` listeners, and aborts in-flight requests. A destroyed app can't start again.
+
+### What Rouse watches
+
+After the first scan, Rouse watches for added and removed nodes—HTML you insert later is bound automatically. A node moved within the app isn't torn down: scopes keep their state, `ready` triggers don't fire again, and bindings follow the scope the node lands in.
+
+Rouse doesn't watch attributes. Adding, changing, or removing a directive attribute on an element already in the page does nothing until you replace the element. The exception is the attributes that shape a request's payload, headers, options, and response handling: `rz-send`, `rz-place`, `rz-deposit`, `rz-indicator`, and `rz-disable`, plus `rz-headers` and `rz-request` on a fetch trigger. Rouse reads those fresh for every request, so you can change them between requests. The `rz-fetch` value (trigger, method, and URL) is read once when the element binds, but a link's `href` and a form's `action` are read on every request. To send later requests somewhere else, change those (with `rz-attr` for example) rather than the `rz-fetch` value:
+
+```html
+<!-- The scope's nextUrl getter moves href forward; each click requests the current one -->
+<section data-rz-scope="pager">
+  <a
+    href="/results?page=2"
+    data-rz-attr="href: nextUrl"
+    data-rz-fetch="click"
+    data-rz-place="#results"
+  >Next</a>
+</section>
+```
+
+Other attributes, such as a `data-id` that a handler reads from `el.dataset` (see [handler context](#handler-context)), are plain DOM: a handler always sees the current value.
+
+### Plugins
+
+Store sync and server-sent events are packaged as optional plugins. Core doesn't load them by default: you pass them explicitly into `rouse({ plugins: [...] })` for each app instance that needs them.
 
 ```js
 import { rouse } from 'rousejs';
@@ -38,101 +118,81 @@ import { sse } from 'rousejs/sse';
 const app = rouse({ plugins: [sync, sse] });
 ```
 
-**From a CDN**, you choose the files: `dist/rouse.js` (development) or `dist/rouse.min.js` (production), with `dist/sync[.min].js` and `dist/sse[.min].js` beside them. Pin one exact version in every URL, and load core and its plugins from the same version and build. An import map keeps those URLs in one place:
+Plugins are installed per app. Passing one to an app doesn't make it available to another app on the same page. A plugin also has to come from the same version as core, or `rouse()` throws before the app claims its root. In TypeScript, the plugin's options and methods don't exist until its module is imported. Without its plugin, the markup does nothing, and calling `app.sse()` or a plugin's `app.stores` methods throws.
+
+From a CDN, add each plugin to the import map next to `rousejs`, at the same version and build as core. The imports stay the same:
 
 ```html
 <script type="importmap">
   {
     "imports": {
-      "rousejs": "https://cdn.jsdelivr.net/npm/rousejs@0.19.0/dist/rouse.min.js",
-      "rousejs/sync": "https://cdn.jsdelivr.net/npm/rousejs@0.19.0/dist/sync.min.js"
+      "rousejs": "https://cdn.jsdelivr.net/npm/rousejs@0.20.0/dist/rouse.min.js",
+      "rousejs/sync": "https://cdn.jsdelivr.net/npm/rousejs@0.20.0/dist/sync.min.js",
+      "rousejs/sse": "https://cdn.jsdelivr.net/npm/rousejs@0.20.0/dist/sse.min.js"
     }
   }
 </script>
-<script type="module">
-  import { rouse } from 'rousejs';
-  import { sync } from 'rousejs/sync';
-  rouse({ plugins: [sync] }).start();
-</script>
 ```
 
-For Subresource Integrity, use the import map's `integrity` field. A `<script integrity>` attribute covers only that script, not the modules it imports.
+#### The sync plugin
 
-### Create and start an app
+`sync` keeps a store in step with a server endpoint by pushing local changes and pulling fresh data. It adds:
 
-An app owns one region of your page, the whole document by default. Setting one up takes three steps: create it, register what your markup and requests will need (such as [scopes](#scopes) and [stores](#stores)), then start it. `start()` scans the app region and binds every directive it finds.
+- The `rz-push` and `rz-pull` [directives](#directives), and matching `app.stores` methods, to send and refresh a store (see [store sync](#store-sync))
+- A status for each store, to track how a sync is going (see [store status](#store-status))
+- Tracking of unsaved edits, so you can check for them or revert them (see [unsaved edits](#unsaved-edits))
+- An endpoint for each store, with its own headers and request options (see [declarative stores](#declarative-stores))
 
-```js
-import { rouse } from 'rousejs';
+#### The sse plugin
 
-// 1. Create the app
-const app = rouse({
-  baseUrl: '/api',
-  headers: { 'X-Tenant': '42' },
-});
+`sse` lets the server push updates that place HTML, update stores, or fire named events. It adds:
 
-// 2. Register everything before the first scan
-app.scope('counter', () => { /* ... */ }); // Scopes define the API inside an element
-app.store('prefs', { theme: 'dark' }); // Stores provide app-wide state
-app.interceptor('request', addAuth); // Interceptors hook requests, responses, and errors
-app.on('rz:fetch:error', showToast); // Listeners hear events from the whole app
-
-// 3. Scan the root and bind directives
-app.start();
-```
-
-Order matters because registration isn't retroactive. A scope or store registered after `start()` applies only to DOM scanned afterward, and a late interceptor or listener misses requests and events that already happened, such as a request from a `ready` trigger. A `<script data-rz-store>` store is the reverse case: it doesn't exist until `start()`. Code that runs earlier can't read it.
-
-After the first scan, Rouse watches for added and removed nodes—HTML you insert later is bound automatically. A node moved within the app isn't torn down: scopes keep their state, `ready` triggers don't fire again, and bindings follow the scope the node lands in. That continues until `destroy()`, which tears down scopes and bindings, removes `app.on` listeners, and aborts in-flight requests. A destroyed app can't start again.
-
-Rouse doesn't watch attributes. Adding, changing, or removing a directive attribute on an element already in the page does nothing until you replace the element. The exception is the attributes that configure a request: `rz-send`, `rz-place`, `rz-deposit`, `rz-indicator`, and `rz-disable`, plus `rz-headers` and `rz-request` on a fetch trigger. Rouse reads those fresh for every request, so you can change them between requests. A link's `href` and a form's `action` are also read on every request. To send later requests somewhere else, change those, with `rz-attr` for example, rather than the `rz-fetch` value.
-
-### Plugins
-
-Store sync and server-sent events are packaged as opt-in plugins. Core never loads them automatically—you pass them explicitly into `rouse({ plugins: [...] })` for each app instance that needs them.
-
-| Plugin | Import | Adds |
-| --- | --- | --- |
-| `sync` | `import { sync } from 'rousejs/sync'` | `rz-push`, `rz-pull`, `@store::status`, a store endpoint and request options (`app.store()` config, `data-rz-store="name: /url"`, `rz-headers` and `rz-request` on a store script), and `app.stores` `status`, `isDirty`, `baseline`, `config`, `push`, `pull`, `revert`, `commit` |
-| `sse` | `import { sse } from 'rousejs/sse'` | `rz-sse`, `rz-close`, the `sse-[name]` trigger, `app.sse()` |
-
-Each app installs its own plugins. Passing one to an app adds nothing to any other on the same page. A plugin also has to come from the same version as core, or `rouse()` throws before the app claims its root. In TypeScript, the plugin's options and methods don't exist until its module is imported. Without its plugin, the markup does nothing, and calling `app.sse()` or a plugin's `app.stores` methods throws.
+- The `rz-sse` and `rz-close` [directives](#directives), and `app.sse()`, to open and close streams (see [server-sent events](#server-sent-events))
+- The `sse-[name]` [trigger](#trigger-grammar), to act on a named event (see [messages](#messages))
 
 ### Config options
 
-Options passed to `rouse()` are optional and become read-only once the app is created:
+Options passed to `rouse()` are optional and become read-only once the app is created.
+
+```js
+const app = rouse({
+  baseUrl: '/api',
+  headers: { 'X-Tenant': '42' },
+  timeout: 10000, // Aborts a request after 10 seconds
+});
+```
 
 | Config key | Default | Meaning |
 | --- | --- | --- |
-| `root` | `document.documentElement` | Element or selector the app owns; see [Multiple apps](#multiple-apps) |
+| `root` | `document.documentElement` | Element or selector the app owns (see [multiple apps](#multiple-apps)) |
 | `baseUrl` | `''` | Base for relative URLs in `rz-fetch`, `app.fetch`, and the plugins' sync and stream URLs |
 | `headers` | `{}` | Sent with every fetch, push, and pull, except that a push ignores an app-wide `Content-Type`; a `null` value removes a header |
 | `credentials` | browser's (`same-origin`) | `fetch` `credentials` for every fetch, push, and pull |
 | `timeout` | `0` (none) | Aborts a fetch, push, or pull after this many ms; a per-request `timeout` overrides it |
-| `wake` | `ready` | Default scope activation; `rz-wake` overrides it per scope |
-| `plugins` | `[]` | Plugins to install; see [Plugins](#plugins) |
+| `wake` | `ready` | Default scope activation; `rz-wake` overrides it per scope (see [delaying activation](#delaying-activation)) |
+| `plugins` | `[]` | Plugins to install (see [plugins](#plugins)) |
 
 `baseUrl` acts like a directory rather than a string prefix. With `baseUrl: '/api'`, `users` requests `/api/users`, but a leading slash replaces the base path: `/users` requests `/users`. A full `http(s)` URL ignores the base.
 
-Streams are configured separately: `headers`, `credentials`, and `timeout` don't apply to `rz-sse` or `app.sse()`. See [Server-sent events](#server-sent-events).
+Streams are configured separately: `headers`, `credentials`, and `timeout` don't apply to `rz-sse` or `app.sse()` (see [server-sent events](#server-sent-events)).
 
 ## Syntax
 
-Rouse markup is plain HTML. Directives are ordinary `data-*` attributes with an `rz-` prefix. Any server template that can write an attribute can write Rouse. These docs shorten the names to `rz-on` and `rz-scope`, but in your markup write `data-rz-on` and `data-rz-scope`, since the short spelling is ignored.
+Rouse markup is plain HTML. Directives are ordinary `data-*` attributes. Any server template that can write an attribute can write Rouse. A directive's value *names* something—a piece of state, a method, a trigger—and never computes it. Logic stays in JavaScript, where it can be tested, typed, and reused.
 
-A directive's value *names* something—a piece of state, a method, a trigger—and never computes it. Logic stays in JavaScript, where you can test and type it.
+> **Rouse attributes start with `data-rz-`.** These docs refer to directives without the `data-` attribute prefix, as in `rz-on`. In markup, write `data-rz-on`: the short spelling is ignored.
 
 ```html
 <div data-rz-scope="profile">
   <!-- Bare path: a key on the nearest scope -->
   <h2 data-rz-text="user.name"></h2>
-  <!-- @store.path: a field in a store; @store::status: its read-only sync status -->
+  <!-- @name.path: a field in a store; @name::status: its read-only sync status -->
   <span data-rz-text="@cart.count" data-rz-class="busy: @cart::status.syncing"></span>
   <!-- Pairs: comma-space between them, colon-space inside each -->
   <a data-rz-attr="href: profileUrl, aria-current: isCurrent">Profile</a>
   <ul>
     <template data-rz-render="@cart.items">
-      <!-- ~item.field: a field on the current rz-render item -->
+      <!-- ~item.path: a field on the current rz-render item -->
       <li data-rz-text="~item.title"></li>
     </template>
   </ul>
@@ -141,7 +201,7 @@ A directive's value *names* something—a piece of state, a method, a trigger—
 
 ### Addressing
 
-A bare path reads from the nearest scope. Add a prefix to look elsewhere: `@` for a store, or `~` for the item being rendered. Paths use dot notation, for arrays too: `user.name`, `@names.list.0`. Bracket syntax isn't supported: write `list.0`, not `list[0]`.
+A bare path reads from the nearest [scope](#scopes). Add `@` in front of a store's name to address an app-wide [store](#stores) (`@cart`), or write `~item` for the item an `rz-render` is [rendering](#render). Paths use dot notation, including for arrays: `user.name`, `@names.list.0`. Bracket syntax isn't supported, so write `list.0`, not `list[0]`.
 
 | Form | Resolves to | Example |
 | --- | --- | --- |
@@ -151,32 +211,73 @@ A bare path reads from the nearest scope. Add a prefix to look elsewhere: `@` fo
 | `@name::status` *sync* | The store's read-only sync status | `@cart::status.syncing` |
 | `~item` | The current `rz-render` item | `~item` |
 | `~item.path` | A field on the current item | `~item.title` |
-| `~item::index`, `~item::position` | The item's zero-based and one-based position | `~item::position` |
+| `~item::index`,<br>`~item::position` | The item's zero-based and one-based position | `~item::position` |
+
+In the table, `name` and `path` stand for your store name and key path. `item`, `status`, `index`, and `position` are fixed words.
 
 ### Writing directive values
 
-Because a value only names things, there's no room for expressions, interpolation, or call arguments. `save(1)` looks for a key literally named `save(1)` and matches nothing. Define a getter or method in JavaScript and refer to it by name. When a method needs a parameter from the markup, put it in an ordinary `data-*` attribute:
+A directive value names things and doesn't compute them. Expressions, interpolation, and call arguments aren't supported: `archive(7)` looks for a key literally named `archive(7)` and matches nothing. Define a method or getter named `archive` in JavaScript and refer to it by name. When a method needs a parameter from the markup, put it in an ordinary `data-*` attribute:
 
 ```html
-<button data-rz-on="click: archive" data-id="7">Archive</button>
+<section data-rz-scope="articles">
+  <button data-rz-on="click: archive" data-id="7">Archive</button>
+</section>
 ```
 
-A handler reads it from `el.dataset`, on the element carrying the directive. A scope setup reads `host.dataset`, from the `rz-scope` element.
+The handler receives the element carrying the directive as `el` (see [handler context](#handler-context)). Values in `dataset` are always strings:
 
-Many directives accept a list of `key: value` pairs, and the separators are strict: pairs split on a comma plus whitespace (`, `), and a key splits from its value on a colon plus whitespace (`: `). If your text contains a separator, quote it, as in `data-rz-style="'color: red': hasError"`. Separators inside brackets, such as in inline JSON, are already safe. `rz-disable` and `rz-indicator` are the exception: each reads its whole value as one selector list: `data-rz-disable="#e1, #e2"` works as written.
+```js
+app.scope('articles', () => ({
+  archive({ el }) {
+    const id = Number(el.dataset.id); // 7
+    // ...
+  },
+}));
+```
+
+A scope setup reads `host.dataset` the same way, from the `rz-scope` element (see [setup context](#setup-context)).
+
+### Separating values
+
+Many directives accept a list of `key: value` pairs, and the separators are strict: pairs split on a comma plus whitespace (`, `), and a key splits from its value on a colon plus whitespace (`: `). If your text contains a separator, quote it. A CSS declaration often contains both, as in this `rz-style` with two pairs:
+
+```html
+<!-- Quotes keep the colon and comma inside each declaration from splitting -->
+<p data-rz-style="'font-family: Georgia, serif': useSerif, 'color: red': hasError"></p>
+```
+
+Quotes work on a value as well as a key. A header value with a comma needs them:
+
+```html
+<button
+  data-rz-fetch="click: /api/items"
+  data-rz-headers="Accept: 'text/html, application/json', X-Tenant: 42"
+>Load</button>
+```
+
+Separators inside parentheses, brackets, or braces are already safe, as in the inline JSON below. Wrap the attribute value in single quotes so the JSON's double quotes survive:
+
+```html
+<button
+  data-rz-fetch="click: POST /search"
+  data-rz-send='query, {"page": 2, "sort": "date"}'
+>Search</button>
+```
+
+`rz-disable` and `rz-indicator` are the exception. Each reads its whole value as one selector list, and `data-rz-disable="#e1, #e2"` works as written.
 
 ## Directives
 
-Directives are how server-rendered HTML declares its behavior. Each one does a single job—bind state to the DOM, handle an event, make a request, or route its response—and an element combines several rather than relying on one that does everything.
+Directives are how server-rendered HTML declares its behavior. Each one does a single job—bind state to the DOM, handle an event, make a request, or route its response—and an element can combine as many as it needs.
 
 A todo form shows how they fit together. It submits without a page load, and each behavior is its own attribute:
 
 ```html
 <!--
-The todos scope activates on the first hover or focus inside the section.
-The button starts disabled, so nothing submits until the scope binds isEmpty.
-On submit, POST the form's fields to its action (/todos) and append the returned
-HTML to #todo-list. The fieldset is disabled while the request runs.
+The todos scope exposes draft and isEmpty. It activates on the first hover or focus
+inside the section. On submit, POST the form's fields to its action (/todos) and append
+the returned HTML to #todo-list. The fieldset is disabled while the request runs.
 -->
 <section data-rz-scope="todos" data-rz-wake="interact">
   <form
@@ -187,8 +288,8 @@ HTML to #todo-list. The fieldset is disabled while the request runs.
     data-rz-disable="#todo-fields"
   >
     <fieldset id="todo-fields">
-      <!-- todos exposes title and isEmpty -->
-      <input name="title" data-rz-model="title">
+      <input name="title" data-rz-model="draft">
+      <!-- Disabled by default; nothing submits until the scope binds isEmpty -->
       <button disabled data-rz-attr="disabled: isEmpty">Add</button>
     </fieldset>
   </form>
@@ -198,43 +299,73 @@ HTML to #todo-list. The fieldset is disabled while the request runs.
 
 ### All directives
 
-Every directive, its job, and a typical value. Those marked *sync* or *sse* need that [plugin](#plugins).
+Every directive, its job, and a typical value. Those marked *sync* or *sse* need that [plugin](#plugins). Where a directive reads state, the path can name a value, a getter, or a method. Rouse calls a method with the [handler context](#handler-context) and writes what it returns. `rz-model` is the exception, since it also writes back.
 
-| Directive | What it does | Example |
+| Directive | What it does |
+| --- | --- |
+| `rz-scope` | Binds a registered scope to the element and everything inside it. Bare paths resolve against the nearest scope and never reach an outer one. An empty value starts an anonymous scope with no state. An unregistered name warns, and the bindings inside stay unbound (see [scopes](#scopes)).<br>**Example:**<br>`data-rz-scope="search"` |
+| `rz-wake` | Delays a scope until *all* listed triggers fire. Takes space-separated triggers with no subject, and defaults to the app's `wake` option. Network directives inside don't wait. Needs `rz-scope` on the same element (see [delaying activation](#delaying-activation)).<br>**Example:**<br>`data-rz-wake="intersect timeout-[2s]"` |
+| `rz-text` | Writes a value as the element's text, replacing anything inside. `null` and `undefined` clear it.<br>**Examples:**<br>`data-rz-text="@user.name"`<br>`data-rz-text="formattedPrice"` |
+| `rz-html` | Writes a string as the element's `innerHTML`. Directives in that HTML bind too, so never give it user input or other unsanitized markup.<br>**Example:**<br>`data-rz-html="previewHtml"` |
+| `rz-attr` | Sets attributes from `name: path` pairs. `false`, `null`, or `undefined` removes one, `true` sets it empty, and `aria-*` booleans write `"true"` or `"false"`. Use `rz-class` and `rz-style` for `class` and `style`.<br>**Example:**<br>`data-rz-attr="href: profileUrl, aria-expanded: open"` |
+| `rz-prop` | Sets DOM properties from `name: path` pairs, without converting the value. Use it for state no attribute covers, such as a checkbox's `indeterminate`, or to pass an array to a custom element. Names are case-sensitive.<br>**Example:**<br>`data-rz-prop="checked: done, items: @cart.items"` |
+| `rz-class` | Toggles the classes on the left by the state on the right. A path on its own writes a class string, an array of class names (falsy entries are skipped), or a `{ class: bool }` object. Classes from your markup stay.<br>**Examples:**<br>`data-rz-class="active selected: isChosen"`<br>`data-rz-class="themeClass"` |
+| `rz-style` | Toggles a quoted declaration, or sets one property by its CSS name, such as `background-color`. A path on its own writes a declaration string, or an object whose camelCase keys become CSS names. A property set to `false` or `null` is removed. Other inline styles stay.<br>**Examples:**<br>`data-rz-style="'color: red': hasError"`<br>`data-rz-style="background-color: @theme.color"`<br>`data-rz-style="themeStyles"` |
+| `rz-model` | Two-way binds a form control or `contenteditable` (see [two-way binding](#two-way-binding-with-rz-model)).<br>**Examples:**<br>`data-rz-model="query"`<br>`data-rz-model="value-changed: @names.list.0"` |
+| `rz-on` | Calls a method on the scope, a store, or `~item` when a trigger fires. The method gets `{ el, e, render }` and no other arguments, so pass values in `data-*` attributes. The path must name a function when the element binds.<br>**Examples:**<br>`data-rz-on="submit\|prevent: @cart.checkout"`<br>`data-rz-on="keydown\|key-[enter]: save, keydown\|key-[escape]: cancel"` |
+| `rz-render` | On a `<template>`, or a `<defs>` inside `<svg>`: renders an array (per item), number (n copies), object (once), or boolean (if). `~item` is the current value. Instances are inserted after the `<template>`, and each can have several top-level elements (see [render](#render)).<br>**Examples:**<br>`<template data-rz-render="@todos.items">`<br>`<defs data-rz-render="routes">` |
+| `rz-key` | Names the field that identifies each item, as a dot path without `~item`. Without it, instances are matched by position, so focus and input values don't follow reordered items. Duplicate keys aren't rendered. Add it when a list reorders or refetches (see [keys](#keys)).<br>**Example:**<br>`data-rz-key="id"` |
+| `rz-fetch` | Sends a request on a trigger. The value is `[METHOD] URL`, and a link or form can supply the URL itself. An HTML response replaces the element's content unless `rz-place` says otherwise. Listens from page load, even in a scope that hasn't woken (see [URL and method](#url-and-method)).<br>**Example:**<br>`data-rz-fetch="click: POST /todos"` |
+| `rz-send` | Adds to a fetch's payload, beside the element's own values. A path is sent under its last segment, and `@store` or `~item` sends its data fields. Also takes inline JSON and `selector: <css>`. Later sources win on a shared key (see [payload](#payload)).<br>**Example:**<br>`data-rz-send='query, @filters, {"page": 2}'` |
+| `rz-headers` | Sets headers as `key: value` pairs or inline JSON, overriding the app's one key at a time. `null` removes one. For push and pull, put it on the store's script.<br>**Example:**<br>`data-rz-headers="X-Tenant: 42"` |
+| `rz-request` | Sets request options: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache`. For push and pull, put it on the store's script (see [request options](#request-options)).<br>**Example:**<br>`data-rz-request="timeout: 5s, keepalive"` |
+| `rz-indicator` | Names the elements that get the `rouse-request` class while a request is in flight, for styling spinners. Takes a CSS selector, or `null` for none. Default: the triggering element.<br>**Example:**<br>`data-rz-indicator="#spinner"` |
+| `rz-disable` | Disables elements while in flight, then re-enables them. An empty value means this element. Works on buttons, fields, and fieldsets, not forms or links. Elements that were already disabled stay that way.<br>**Example:**<br>`data-rz-disable` |
+| `rz-place` | Places an HTML response: `position: selector`, a selector, a position, or `null` for nowhere. Positions are `innerHTML` (default), `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, and `delete`. A comma and a space start another placement. Quote a selector list to keep it together: `beforeend: '#log, #status'`. Applies to stream messages too. Error responses are skipped unless the server sends `Rouse-Place` (see [response routing](#response-routing)).<br>**Example:**<br>`data-rz-place="beforeend: #log"` |
+| `rz-deposit` | Merges a JSON object into the named stores as a JSON Merge Patch, so `null` deletes a key. It overwrites unsaved edits in the keys it carries. Without it, JSON goes nowhere unless the server sends `Rouse-Deposit` (see [response routing](#response-routing)).<br>**Example:**<br>`data-rz-deposit="@results"` |
+| `rz-store` | Declares a store on `<script type="application/json">`, with the body as its initial state. Add an endpoint, as in `name: /url`, to sync it, which needs the sync plugin. Swapping in a new script re-seeds the store (see [declarative stores](#declarative-stores)).<br>**Example:**<br>`data-rz-store="cart: /api/cart"` |
+| `rz-push` *sync* | Sends the whole store as a `PATCH`. With an `edit` trigger it autosaves, and sends only when something changed. A push made during a request waits (see [store sync](#store-sync)).<br>**Example:**<br>`data-rz-push="click: @cart"` |
+| `rz-pull` *sync* | Fetches the store with `GET` and merges it in, keeping unsaved edits. Dropped while a request is in flight (see [store sync](#store-sync)).<br>**Example:**<br>`data-rz-pull="ready interval-[30s]: @cart"` |
+| `rz-sse` *sse* | Opens an `EventSource`, one per element. Unnamed messages go to `rz-place` or `rz-deposit`, and named ones fire `sse-[name]` triggers (see [server-sent events](#server-sent-events)).<br>**Example:**<br>`data-rz-sse="ready: /events"` |
+| `rz-close` *sse* | Closes that element's stream when *any* listed trigger fires. The next open trigger reopens it (see [server-sent events](#server-sent-events)).<br>**Example:**<br>`data-rz-close="sse-[done]"` |
+
+### Two-way binding with `rz-model`
+
+Use `rz-model` when a form control and a piece of state should stay in step. The control shows the value, and whatever the user types or picks is written back. State goes first: when the directive binds, its value replaces whatever the server rendered into the control.
+
+What lands in state depends on the element, and so does the event that writes it:
+
+| Element | Value | Default trigger |
 | --- | --- | --- |
-| `rz-scope` | Binds a registered scope to a region. An empty value starts an anonymous scope with no state, so bare paths inside it don't reach an outer scope | `data-rz-scope="search"` |
-| `rz-wake` | Defers scope activation until **all** listed triggers fire | `data-rz-wake="intersect timeout-[2s]"` |
-| `rz-text` | Writes state as text | `data-rz-text="@user.name"` |
-| `rz-html` | Writes state as HTML. Unsanitized: don't bind user input to it | `data-rz-html="previewHtml"` |
-| `rz-attr` | Sets attributes. `false` or `null` removes one, `true` sets it empty, and `aria-*` booleans write `"true"` or `"false"`. For `class` and `style`, use `rz-class` and `rz-style` | `data-rz-attr="href: profileUrl, aria-expanded: open"` |
-| `rz-prop` | Sets DOM properties, keeping the value's type | `data-rz-prop="checked: done, items: @cart.items"` |
-| `rz-class` | Toggles the classes on the left by the state on the right. A path on its own writes a class string, an array of class names (falsy entries are skipped), or a `{ class: bool }` object | `data-rz-class="active selected: isChosen"`, `data-rz-class="themeClass"` |
-| `rz-style` | Toggles a quoted declaration, or sets one property by its CSS name, such as `background-color`. A path on its own writes a declaration string, or an object whose camelCase keys become CSS names (`{ backgroundColor: 'red' }`). A property set to `false` or `null` is removed | `data-rz-style="'color: red; font-weight: bold': hasError, background: @theme.color"` |
-| `rz-model` | Two-way binds a form control or `contenteditable`. See below for value types and default triggers | `data-rz-model="query"`, `data-rz-model="value-changed: @names.list.0"` |
-| `rz-on` | Calls a method on the scope, a store, or `~item` when a trigger fires | `data-rz-on="click: save, submit: @cart.checkout"` |
-| `rz-render` | On a `<template>`, or a `<defs>` inside `<svg>`: renders an array (per item), number (n copies), object (once), or boolean (if). See [Render](#render) | `<template data-rz-render="@todos.items">`, `<defs data-rz-render="routes">` |
-| `rz-key` | Gives list items a stable identity. Add it when a list reorders or refetches | `data-rz-key="id"` |
-| `rz-fetch` | Sends a request on a trigger. The value is `[METHOD] URL`, and either part is optional. See [URL and method](#url-and-method) | `data-rz-fetch="click: POST /todos"` |
-| `rz-send` | Chooses a fetch's payload: scope paths, `@store` or `@store.field`, `~item` or `~item.field`, inline JSON, and `selector: <css>` | `data-rz-send='query, @filters, {"page": 2}'` |
-| `rz-headers` | Sets headers for a fetch, or on a store script for its sync, as `key: value` pairs or an inline JSON object. `null` removes one | `data-rz-headers="X-Tenant: 42"` |
-| `rz-request` | Sets options for a fetch, or on a store script for its sync: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache` | `data-rz-request="timeout: 5s, keepalive"` |
-| `rz-indicator` | Names the elements that get the `rouse-request` class while in flight. Default: the triggering element. `null` means none | `data-rz-indicator="#spinner"` |
-| `rz-disable` | Disables elements while in flight. An empty value means this element. A `<form>` can't be disabled. Name its `<fieldset>` instead | `data-rz-disable` |
-| `rz-place` | Places an HTML response: `position: selector`, a selector, a position, or `null` for nowhere. A comma and a space start another placement. Quote a selector list to keep it together: `beforeend: '#log, #status'`. Default: this element's `innerHTML` | `data-rz-place="beforeend: #log"` |
-| `rz-deposit` | Merges a JSON response into whole stores as a JSON Merge Patch | `data-rz-deposit="@results"` |
-| `rz-store` | On `<script type="application/json">`: declares a store. Its optional endpoint needs the sync plugin | `data-rz-store="cart: /api/cart"` |
-| `rz-push` *sync* | Sends the whole store (`PATCH`, JSON Merge Patch body) | `data-rz-push="click: @cart"` |
-| `rz-pull` *sync* | Refreshes the whole store (`GET`) | `data-rz-pull="ready interval-[30s]: @cart"` |
-| `rz-sse` *sse* | Opens an `EventSource`. One stream per element | `data-rz-sse="ready: /events"` |
-| `rz-close` *sse* | Closes that element's stream when **any** listed trigger fires | `data-rz-close="sse-[done]"` |
+| Text inputs, textareas, `contenteditable` | String | `input` |
+| `number` and `range` inputs | Number, or `undefined` when empty | `input` |
+| Checkbox | Boolean | `change` |
+| Radio buttons | The selected button's `value` | `change` |
+| `<select>` | String, or an array with `multiple` | `change` |
+| Custom elements | The `.value` property | None, so you name one: `value-changed: @names.list.0` |
 
-**`rz-model` values and triggers.** A checkbox gives a boolean, a `<select multiple>` gives an array, and `number` and `range` inputs give a number (`undefined` when empty). The default trigger depends on the element:
+The state needs somewhere to put the value. `rz-model` never creates a key, so on a store declared as `{}`, `data-rz-model="@user.name"` warns and writes nothing. Declare every field in the initial state, even as `''` or `null`.
 
-- Checkboxes, radios, and selects use `change`.
-- Other inputs, textareas, and `contenteditable` use `input`.
-- Custom elements have no default. They bind `.value`, and you name the trigger, as in `value-changed: @names.list.0`.
+To react to what the user enters, add `rz-on` to the same element:
 
-`rz-model` writes only to a key that already exists, and never creates one. On a store declared as `{}`, `data-rz-model="@user.name"` warns and writes nothing. Declare every field it writes in the initial state, even as `''` or `null`. On one element, `rz-model` writes before an `rz-on` handler for the same event runs. The handler therefore reads the new value, unless `debounce` or `throttle` delays the write.
+```html
+<select data-rz-model="state.sort" data-rz-on="change: reload">
+  <option value="new">Newest</option>
+  <option value="top">Top</option>
+</select>
+```
+
+`rz-model` writes before the handler runs, so `reload` reads the new choice.
+
+Name a trigger on any element to replace its default. `change: state.query` makes a text field write only once the user commits the entry, and `debounce` or `throttle` holds the write back:
+
+```html
+<!-- The paragraph catches up 400 ms after typing stops -->
+<input data-rz-model="input|debounce-[400ms]: state.query">
+<p data-rz-text="state.query"></p>
+```
+
+A delayed write also changes the order: an `rz-on` handler that isn't delayed runs first and reads the old value.
 
 ## Trigger grammar
 
@@ -256,7 +387,7 @@ Rouse doesn't guess when something should happen. Every event-driven directive s
 
 ### Writing triggers
 
-Each value is a list of `triggers: subject` pairs. The triggers say when, and the subject says what happens, which depends on the directive:
+Each value is a list of `triggers: subject` pairs. The triggers say *when*, and the subject says *what* happens, which depends on the directive:
 
 - `rz-on` names a method.
 - `rz-fetch` names a request.
@@ -264,154 +395,255 @@ Each value is a list of `triggers: subject` pairs. The triggers say when, and th
 - `rz-push` and `rz-pull` name a store.
 - `rz-model` names a state path.
 
+`rz-model` can leave off the trigger, and `rz-fetch` on a link or form can leave off the subject (see [two-way binding](#two-way-binding-with-rz-model) and [URL and method](#url-and-method)). `rz-wake` and `rz-close` take only triggers, separated by spaces.
+
 A comma and a space separate one pair from the next. Within a pair, triggers separated by spaces share the subject—`data-rz-on="pointerover focusin: preload"` fires on either.
 
-A trigger starts with a name: a built-in [source](#trigger-sources) such as `ready` or `edit-[@cart]`, or any DOM or custom event. Events include Rouse's lifecycle events (`data-rz-on="rz:fetch:success: stamp"`) and those a server sends with `Rouse-Trigger`. Colons inside event names are safe, because only a colon followed by whitespace ends the trigger. Any trigger works on any directive that takes the grammar. For example:
+A trigger starts with a name: a built-in [source](#trigger-sources) such as `ready` or `edit-[@cart]`, or any DOM or custom event. Events include Rouse's [lifecycle events](#lifecycle-events) (`data-rz-on="rz:fetch:success: stamp"`) and those a server sends with the `Rouse-Trigger` [response header](#response-headers). Colons inside event names are safe, because only a colon followed by whitespace ends the trigger. Any trigger works on any directive that takes the grammar. For example:
 
 ```html
+<!-- Debounced edits to the `filters` store send its data to `/search`. -->
 <ul
   data-rz-fetch="edit-[@filters]|debounce-[400ms]: /search"
   data-rz-send="@filters"
 ></ul>
 ```
 
-400 ms after the last edit to the `filters` store, this sends the filters to `/search` and puts the response in the list.
-
-Not every value needs a colon. `rz-model` can take a bare path, and `rz-fetch` can take triggers alone, though only on a link or form, which already names a URL: `data-rz-fetch="click"` on an `<a>` takes it from `href`, and `submit` on a `<form>` from `action` or the submit button's `formaction`. `rz-on`, `rz-sse`, `rz-push`, and `rz-pull` need a subject, and a pair without one warns and binds nothing.
-
-`rz-wake` and `rz-close` are the reverse: they take only space-separated triggers, never a subject. A comma there rejects the whole value with a warning. `rz-wake` then falls back to the app's `wake` default, and `rz-close` never closes the stream.
-
 ### Modifiers
 
-After the trigger name, one `|` introduces modifiers, chained with dots, as in `click|once.prevent` or `input|debounce-[400ms]: search`. They filter a trigger, time it, or change where it listens. Some names and modifiers also take an argument in brackets after `-[`, such as `timeout-[5s]`, `media-[(min-width: 640px)]`, `debounce-[400ms]`, or `key-[enter]`. Each takes one argument, and commas inside the brackets are literal data.
+Modifiers refine a trigger without any code in your method. They filter which events count, control when and how often the trigger fires, change where it listens, and call event methods for you. Add them after the trigger name, following one `|` and separated by dots.
 
-| Modifier | Effect | Example |
-| --- | --- | --- |
-| `once` | Removes the trigger after the first fire that passes the filters | `click\|once` |
-| `prevent` | Calls `preventDefault()` | `submit\|prevent` |
-| `stop` | Calls `stopPropagation()` | `click\|stop` |
-| `stop-immediate` | Calls `stopImmediatePropagation()` | `click\|stop-immediate` |
-| `capture` | Listens in the capture phase | `focus\|capture` |
-| `passive` | Adds a passive listener | `scroll\|passive` |
-| `self` | Fires only when the element itself is the target | `click\|self` |
-| `outside` | Fires only for events from outside the element (listens on `document`) | `click\|outside` |
-| `window` | Listens on `window`. Filters still apply to the element | `resize\|window` |
-| `document` | Listens on `document` | `visibilitychange\|document` |
-| `root` | Listens on `app.root` | `rz:fetch:success\|root` |
-| `debounce`, `debounce-[wait]` | Fires after events stop for `wait` (default 300 ms). Fires on the trailing edge by default | `input\|debounce-[400ms]` |
-| `throttle`, `throttle-[wait]` | Fires at most once per `wait` (default 150 ms). Fires on both edges by default | `scroll\|throttle-[100]` |
-| `leading` | Fires on the leading edge. Naming it replaces the timing's default edges: `click\|throttle.leading` fires on the leading edge only | `click\|throttle.leading` |
-| `trailing` | Fires on the trailing edge. Naming it replaces the default edges too; name both to get both | `click\|debounce.leading.trailing` |
-| `key-[key]` | Matches a `KeyboardEvent.key` in lowercase (`key-[arrowup]`, `key-[/]`), and can repeat. Use `key-[space]` for the spacebar. A literal `[`, `(`, `{`, `"`, or `'` can't be written, and an unbalanced one swallows the rest of the value | `keydown\|key-[enter]` |
-| `ctrl`, `alt`, `shift`, `meta` | Require that key held. On a keyboard event, one alone matches nothing. On a mouse event, it filters | `keydown\|ctrl.key-[s]` |
-| `loose` | Allows held keys the trigger didn't name | `keydown\|key-[enter].loose` |
+```html
+<!-- One | after the name, then dots between modifiers -->
+<textarea data-rz-on="keydown|ctrl.key-[enter].prevent: send"></textarea>
 
-Once a trigger names a key or a modifier key, matching is exact. `keydown|key-[enter]` ignores Shift+Enter, so write `keydown|shift.key-[enter]` if that's what you want, while a bare `keydown` sees every key. To react while a modifier key is held, pair `keydown|key-[alt]` with `keyup|key-[alt]`, since modifier keys don't auto-repeat on macOS.
+<!-- Brackets hold one argument, so spaces and commas inside are literal -->
+<section data-rz-scope="gallery" data-rz-wake="media-[(min-width: 640px)]">
+```
+
+| Modifier | What it does |
+| --- | --- |
+| `self` | Fires only when the element itself is the target, not one of its descendants. Use it to close a backdrop on a click without reacting to clicks inside it.<br>**Example:**<br>`data-rz-on="click\|self: close"` |
+| `outside` | Fires only for events from outside the element, such as a click that should close a menu. Listens on `document`.<br>**Example:**<br>`data-rz-on="click\|outside: close"` |
+| `key-[key]` | Fires only for that key, named as in `KeyboardEvent.key`, in any case. Use `key-[space]` for the spacebar, and repeat the modifier to match any of several keys. `[`, `(`, `{`, `"`, and `'` can't be written, and an unbalanced one swallows the rest of the value.<br>**Examples:**<br>`data-rz-on="keydown\|key-[escape]: close"`<br>`data-rz-on="keydown\|key-[enter].key-[space]: toggle"` |
+| `ctrl`, `alt`, `shift`, `meta` | Require that key to be held. `meta` is Cmd on macOS and the Windows key elsewhere. On a keyboard event, add `key-[key]`, since one of these alone matches nothing. On a mouse event, it filters by itself.<br>**Examples:**<br>`data-rz-on="keydown\|ctrl.key-[s].prevent: save"`<br>`data-rz-on="click\|shift: selectRange"` |
+| `loose` | Matches even when modifier keys the trigger didn't name are held.<br>**Example:**<br>`data-rz-on="keydown\|key-[enter].loose: send"` |
+| `once` | Fires a single time, then removes the trigger. Events that the filters reject don't count. The other modifiers go with it, so a second submit on `submit\|prevent.once` goes to the browser.<br>**Example:**<br>`data-rz-on="pointerenter\|once: preload"` |
+| `debounce`,<br>`debounce-[wait]` | Waits until events stop for `wait` (default 300 ms), then fires. Suits typing and resizing.<br>**Example:**<br>`data-rz-on="input\|debounce-[400ms]: search"` |
+| `throttle`,<br>`throttle-[wait]` | Fires at most once per `wait` (default 150 ms) while events keep coming, including at the start and end of a burst. Suits scrolling and pointer movement.<br>**Example:**<br>`data-rz-on="scroll\|window.throttle-[100ms]: track"` |
+| `leading`, `trailing` | Choose when a `debounce` or `throttle` fires: at the start of a burst, or at its end. Naming either replaces the default (the end for `debounce`, both for `throttle`), so name both to get both.<br>**Example:**<br>`data-rz-on="click\|debounce.leading: checkout"` |
+| `window` | Listens on `window`, for events the element doesn't receive, such as `resize` or an app-wide shortcut. Filters still apply, and the listener goes away with the element.<br>**Example:**<br>`data-rz-on="keydown\|window.key-[escape]: close"` |
+| `document` | Listens on `document`, for events that fire there, such as `selectionchange`.<br>**Example:**<br>`data-rz-on="selectionchange\|document: update"` |
+| `root` | Listens on `app.root`, to hear events that bubble up from anywhere in the app.<br>**Example:**<br>`data-rz-on="rz:fetch:success\|root: refresh"` |
+| `prevent` | Calls `preventDefault()`, for example to stop a form from submitting. It runs on every event that passes the filters, even when the trigger is debounced (see [links and forms](#links-and-forms)).<br>**Example:**<br>`data-rz-on="submit\|prevent: save"` |
+| `stop` | Calls `stopPropagation()`, so listeners on ancestors don't receive the event.<br>**Example:**<br>`data-rz-on="click\|stop: select"` |
+| `stop-immediate` | Calls `stopImmediatePropagation()`, which also blocks listeners bound later on the same element.<br>**Example:**<br>`data-rz-on="click\|stop-immediate: select"` |
+| `capture` | Listens in the capture phase, so the element hears an event before its descendants do. An ancestor also needs it to hear events that don't bubble, such as `focus`.<br>**Example:**<br>`data-rz-on="focus\|capture: highlight"` |
+| `passive` | Tells the browser the method won't call `preventDefault()`, so scrolling doesn't wait for it. Don't combine it with `prevent`.<br>**Example:**<br>`data-rz-on="touchstart\|passive: startSwipe"` |
+
+Built-in [trigger sources](#trigger-sources) such as `ready` take only some of these.
 
 A `wait`, like a source's `delay`, is milliseconds (`400`) or a number with a unit: `ms`, `s`, or `m`. If a `debounce` or `throttle` wait can't be read (`debounce-[4oo]`), Rouse warns and uses the default.
 
 Malformed triggers aren't guessed at. A second `|` (`click|a|b`), an empty segment (`click||once`), or a leading `|` warns and skips the trigger. An unknown modifier is dropped with a dev warning, and the trigger still runs without it: `keydown|enter` fires on every key. An argument on an event that takes none is ignored.
 
+#### Exact key matching
+
+Once a trigger names a key or a modifier key, matching is exact. `keydown|key-[enter]` ignores Shift+Enter, so write `keydown|shift.key-[enter]` if that's what you want, while a bare `keydown` sees every key. To react while a modifier key is held, pair `keydown|key-[alt]` with `keyup|key-[alt]`, since modifier keys don't auto-repeat on macOS.
+
 ### Links and forms
 
-A trigger on a link's `click`, a form's `submit`, or a submit button's `click` competes with the browser's own navigation, and the directive decides which one happens. A submit button is an `<input type="submit">` or `<input type="image">`, or a `<button>` in a form with `type="submit"` or no `type` at all. On `rz-fetch`, `rz-push`, `rz-pull`, and `rz-sse`, the navigation is canceled, since the request takes its place, so `data-rz-fetch="click: POST /save"` on a form's button sends only the request. Any other trigger, `app.on` included, lets the browser navigate unless you add `prevent`, as in `data-rz-on="click|prevent: open"`. A button's `rz-fetch` request doesn't carry the form's fields, and the browser never validates them. To send the form, put `rz-fetch` on the `<form>` with `submit`.
+Links, forms, and submit buttons already do something on their own: the browser navigates. When you put a trigger on a link's `click`, a form's `submit`, or a submit button's `click`, the directive decides whether that still happens. Remember that a `<button>` in a form is a submit button unless its `type` says otherwise.
 
-Canceling has two limits. A trigger on `outside`, `window`, `document`, or `root` hears other elements' events and cancels nothing by default. And when a trigger would cancel a link's navigation, it ignores clicks made with Ctrl, Cmd, Shift, or Alt held, leaving the browser to open a new tab or window, or to download. To handle such a click yourself, name the modifier, as in `click|ctrl`.
+The network directives (`rz-fetch`, `rz-push`, `rz-pull`, and `rz-sse`) cancel the navigation, since they go to the server in its place. Everything else, `rz-on` and `app.on` included, lets the browser navigate unless you add `prevent`.
+
+```html
+<!-- The request replaces the form submission -->
+<form action="/comments" method="post" data-rz-fetch="submit">…</form>
+
+<!-- Without prevent, the browser would also follow the link -->
+<a href="/help" data-rz-on="click|prevent: openHelp">Help</a>
+```
+
+#### Sending a form's fields
+
+Put `rz-fetch` on the `<form>` rather than on its button. A button's request cancels the submission. On its own it carries none of the form's fields, and the browser never validates them.
+
+```html
+<!-- Sends no title, and skips validation -->
+<form>
+  <input name="title" required>
+  <button data-rz-fetch="click: POST /drafts">Save</button>
+</form>
+
+<!-- Validates, then sends the title -->
+<form data-rz-fetch="submit: POST /drafts">
+  <input name="title" required>
+  <button>Save</button>
+</form>
+```
+
+#### Clicks that still navigate
+
+Two cases are left to the browser:
+
+- **Listeners elsewhere.** A trigger with `outside`, `window`, `document`, or `root` cancels nothing unless you add `prevent`, because it hears other elements' events.
+- **Modified clicks on a link.** A trigger that would cancel a link's navigation ignores clicks made with Ctrl, Cmd, Shift, or Alt held, so the browser can still open a new tab or window, or download. To handle one yourself, name the modifier, as in `click|ctrl`.
 
 ### Trigger sources
 
-In addition to DOM events, Rouse provides built-in reactive and lifecycle trigger sources:
+Trigger sources cover the moments that DOM events don't: app startup and scope activation, timers, changes in what's on screen, store edits, and server messages. Write one wherever you'd write an event name. Removing the element stops it.
 
-| Source | Fires | Example |
-| --- | --- | --- |
-| `ready` | Once the app is up, or immediately for anything bound later | `ready: @cart` |
-| `wake` | When the enclosing scope activates (see `rz-wake`), and again on each reconnect. Requires an enclosing scope | `wake: /panel` |
-| `timeout-[delay]` | Once, after `delay`. A delay of `0` fires on the next task, as `setTimeout` does | `timeout-[5s]` |
-| `interval-[delay]` | Every `delay`. A delay of `0` or less warns and never fires | `interval-[30s]` |
-| `media-[query]` | When the media query matches, now or later | `media-[(min-width: 640px)]` |
-| `intersect`, `intersect-[ratio]` | Each time the element enters the viewport with at least `ratio` visible (0 to 1, default 0) | `intersect-[0.5]\|once` |
-| `interact` | On each `pointerover` or `focusin` on the element. Add `once` for the first only | `interact\|once` |
-| `idle` | Once, when the browser is idle | `idle` |
-| `page-visible`, `page-hidden` | Each time the page is shown or hidden (tab switch, minimize). Neither fires at start; pair with `ready` | `ready page-visible: @feed` |
-| `edit-[@store]`, `edit-[@store.key]` | Once for all the writes in a tick, when your code (handlers, effects, timers) or `rz-model` edits the store, or that top-level key. A deeper path such as `@store.a.b` watches its top-level key, `a`. Sync responses, deposits, `update()`, and `revert()` don't count. To follow every change, use `effect` | `edit-[@cart]\|debounce-[400ms]` |
-| `sse-[name]` *sse* | On a server-sent event named `name` from this element's stream or its descendants'. Use `sse-[message]` for unnamed messages | `sse-[done]`, `sse-[tick]\|root` |
+```html
+<!-- Brackets hold the source's argument, and once still applies -->
+<div data-rz-fetch="intersect-[0.5]|once: /more"></div>
 
-A built-in source takes its own bracketed argument, but the only modifiers that apply are `once` and the timing ones (`debounce`, `throttle`, `leading`, `trailing`), plus a listen target (`root`, `window`, or `document`) on `sse-[…]`. Any other is ignored without a warning.
+<!-- Two sources share a request: at startup, then on each return to the tab -->
+<div data-rz-fetch="ready page-visible: /feed"></div>
+```
+
+| Source | What it does |
+| --- | --- |
+| `ready` | Fires once the app has started. An element added or bound later fires it right away, so it also works as an "on mount" trigger.<br>**Example:**<br>`data-rz-fetch="ready: /stats"` |
+| `wake` | Fires when the enclosing scope activates, and again each time it reconnects. It needs an enclosing scope, and can't wake that scope from its own `rz-wake`. Use it on network directives inside a delayed scope, which don't wait for it (see [delaying activation](#delaying-activation)).<br>**Example:**<br>`data-rz-fetch="wake: /comments"` |
+| `timeout-[delay]` | Fires once, after `delay`. A delay of `0` fires on the next task, as `setTimeout` does.<br>**Example:**<br>`data-rz-on="timeout-[5s]: dismiss"` |
+| `interval-[delay]` | Fires every `delay`, starting one `delay` in, so add `ready` to fire at once too. A delay of `0` or less warns and never fires.<br>**Example:**<br>`data-rz-fetch="ready interval-[30s]: /stats"` |
+| `idle` | Fires once, when the browser is idle. In browsers without `requestIdleCallback`, it fires almost at once.<br>**Example:**<br>`data-rz-wake="idle"` |
+| `media-[query]` | Fires when the media query matches, including at the start if it already does, and again each time it matches anew. It doesn't fire when the query stops matching.<br>**Example:**<br>`data-rz-wake="media-[(min-width: 640px)]"` |
+| `intersect`,<br>`intersect-[ratio]` | Fires each time the element enters the viewport with at least `ratio` visible, including at the start. The ratio runs from 0 to 1 and defaults to 0. A high ratio never fires on an element too large to show that much of itself.<br>**Example:**<br>`data-rz-fetch="intersect\|once: /comments"` |
+| `interact` | Fires on each `pointerover` or `focusin` on the element or its contents, which covers mouse, touch, and keyboard. Add `once` for the first only. In `rz-wake`, where every listed trigger has to fire, it stands for either kind of input.<br>**Examples:**<br>`data-rz-wake="interact"`<br>`data-rz-fetch="interact\|once: /menu"` |
+| `page-visible`,<br>`page-hidden` | Fires each time the page is shown or hidden, as on a tab switch or minimize. Neither fires at the start, so pair `page-visible` with `ready`. A request sent as the page closes needs `keepalive` (see [request options](#request-options)).<br>**Examples:**<br>`data-rz-fetch="ready page-visible: /feed"`<br>`data-rz-on="page-hidden: pause, page-visible: resume"` |
+| `edit-[@store]`,<br>`edit-[@store.key]` | Fires when your code (handlers, effects, timers) or `rz-model` edits the store, or that top-level key, once for all the writes in a tick. A deeper path such as `@store.a.b` watches `a`. Name a data field, since a getter or setter's key never fires. Sync responses, deposits, `update()`, and `revert()` don't count. To follow every change, use an [effect](#effects).<br>**Examples:**<br>`data-rz-fetch="edit-[@filters.query]\|debounce-[400ms]: /search"`<br>`data-rz-push="edit-[@cart]\|debounce-[800ms]: @cart"` |
+| `sse-[name]` *sse* | Fires on a server-sent event named `name` from a stream on this element or its descendants. Add `root` to hear every stream in the app, and use `sse-[message]` for unnamed messages (see [server-sent events](#server-sent-events)).<br>**Examples:**<br>`data-rz-fetch="sse-[cart-updated]: /cart"`<br>`data-rz-on="sse-[tick]\|root: count"` |
+
+Sources aren't DOM events, so only `once` and the timing modifiers (`debounce`, `throttle`, `leading`, `trailing`) apply to them, plus `window`, `document`, or `root` on `sse-[name]`. Any other modifier is ignored without a warning.
 
 ## Reactivity
 
-Rouse updates the DOM by tracking exactly what each binding reads, not by re-rendering. Every binding is backed by a fine-grained effect that re-runs only when one of its dependencies changes.
-
-While stores are reactive out of the box, state inside a scope is only reactive when you build it using Rouse's reactivity primitives:
-
-```js
-import { batch, computed, effect, reactive, signal } from 'rousejs';
-
-// count() reads, count(1) writes
-const count = signal(0);
-
-// Deep proxy; mutate in place
-const form = reactive({ name: '', tags: [] });
-
-// Cached derived value; label() reads
-const label = computed(() => `${form.name} (${count()})`);
-
-// Runs immediately and whenever label() changes
-const stop = effect(() => console.log(label()));
-
-// Tracks only form.name: reading count() inside the second function isn't tracked
-effect(
-  () => form.name,
-  (name) => document.title = `${name} (${count()})`,
-);
-
-// Effects run once after both writes complete
-const text = batch(() => {
-  form.name = 'Ada';
-  count(2);
-  return label(); // Reads inside batch() stay current: text is 'Ada (2)'
-});
-```
-
-### Reactivity API
-
-The reactivity primitives exported from `rousejs`:
+Rouse updates the DOM by tracking exactly what each binding reads, not by re-rendering. Every binding is backed by a fine-grained effect that re-runs only when one of its dependencies changes. While stores are reactive out of the box, state inside a scope is only reactive when you build it using Rouse's reactivity primitives exported from `rousejs`:
 
 | Function | Returns | Use for |
 | --- | --- | --- |
-| `signal(value)` | A signal function: `s()` reads, `s(v)` writes | Holding a single reactive value, exposed via a scope getter (plus a setter if `rz-model` writes to it) |
-| `reactive(object, options?)` | A deep proxy of a plain object or array | Objects and lists returned from a scope and mutated in place. Accepts optional `persist` settings (see [Persistence](#persistence)) |
+| `reactive(obj, options?)` | A deep proxy of a plain object or array | Objects and lists returned from a scope and mutated in place. Accepts optional `persist` settings (see [persistence](#persistence)) |
+| `signal(val)` | A signal function: `s()` reads, `s(v)` writes | A value that stands alone or is replaced as a whole, exposed via a scope getter (plus a setter if `rz-model` writes to it) |
 | `computed(fn)` | A cached derived value, read via `c()` | Derived state that recomputes lazily, only when a dependency read inside `fn` changes. Keep `fn` pure |
 | `effect(fn)` | A `stop()` function | Side effects that re-run whenever any dependency read inside `fn` changes. Return a function to run cleanup between runs and on stop |
-| `effect(compute, apply, options?)` | A `stop()` function | Side effects driven by a single tracked expression, `compute`. Calls `apply(value, prev, stop)` now and when `compute`'s value changes (`{ defer: true }` skips the initial run) |
+| `effect(compute, apply, options?)` | A `stop()` function | Side effects driven by a single tracked expression, `compute`. Calls `apply(val, prev, stop)` now and when `compute`'s value changes (`{ defer: true }` skips the initial run) |
 | `batch(fn)` | The return value of `fn` | Grouping multiple writes (`batch(() => { state.a = 1; state.b = 2; })`) so effects and DOM bindings flush once at the end. Rarely needed unless an effect does heavy work or you're reordering keyed `rz-render` items |
 
-### Writing state
+Writes are synchronous. The DOM updates as soon as you change state, which lets a handler write and then query an element that `rz-render` just inserted. Writing the value that's already there triggers nothing.
 
-Writes are synchronous. The DOM updates as soon as you mutate state. An event handler can write and then query an element that `rz-render` just inserted. Writing the value that's already there triggers nothing.
+`rousejs` also exports `selection()` for tracking selected items in an `rz-render` list (see [selected items](#selected-items)).
 
-When several writes should land together, wrap them in `batch(fn)`, and the DOM waits until the outermost `batch()` returns. Store operations such as sync responses, deposits, `update()`, and `revert()` already do this for you. Keep `fn` synchronous, since writes after an `await` run unbatched. A throw inside `fn` doesn't undo anything: effects still run for the earlier writes, and the error propagates.
+### Reactive proxies
 
-### What stays reactive
-
-Reactivity lives in the proxy and the signal, not in the values you read out of them. Writing `const { name } = form`, or returning `{ count: count() }` from a scope, takes a snapshot that never updates. Return getters instead, plus a setter if `rz-model` needs to write back:
+`reactive()` is the main way to write state in Rouse. It wraps a plain object or array in a deep proxy. You read and write it like the original, and changes are tracked however deeply they're nested. It suits forms, lists, and anything with more than one field, and a scope can return it as it is:
 
 ```js
-return {
-  get count() { return count(); },
-  set count(v) { count(v); },
-};
+app.scope('cart', () => {
+  const cart = reactive({
+    items: [{ name: 'Mug', qty: 1 }],
+    get count() {
+      return this.items.reduce((sum, item) => sum + item.qty, 0);
+    },
+  });
+
+  return {
+    cart,
+    add() {
+      cart.items.push({ name: 'Pen', qty: 1 });
+    },
+  };
+});
 ```
 
-Because those getters sit on a plain object, they aren't cached and run again on every read. Move expensive work into `computed()`, or into a getter on a `reactive()` object. Getters there are cached computeds, just as they are in stores; keep them pure.
+```html
+<div data-rz-scope="cart">
+  <button data-rz-on="click: add">Add a pen</button>
+  <span data-rz-text="cart.count"></span>
+</div>
+```
 
-`reactive()` proxies only plain objects and arrays. `Map`, `Set`, `Date`, and class instances come back as they are; changes inside them update nothing. Proxying is lazy, with nested objects becoming reactive on first read, and stable: `reactive(x)` always returns the same proxy, and passing in a proxy returns it unchanged. Arrays behave as you'd expect. Each mutator call (`push`, `splice`, `sort`, …) notifies once, and iteration callbacks (`map`, `find`, `forEach`) receive reactive items.
+Getters on a reactive object, like `count`, are cached: they recompute only when something they read changes, just as they do in stores. Keep them pure.
+
+Reactivity lives in the proxy, not in the values you read out of it. `const { items } = cart` still works, since `items` is a proxy itself, but copying a primitive out, as in `const total = cart.count`, takes a snapshot that never updates.
+
+Only plain objects and arrays are proxied. `Map`, `Set`, `Date`, and class instances come back as they are, and changes inside them update nothing. Proxying is lazy, with nested objects becoming reactive on first read, and stable: `reactive(x)` always returns the same proxy, and passing in a proxy returns it unchanged. Arrays behave as you'd expect. Each mutator call (`push`, `splice`, `sort`, …) notifies once, and iteration callbacks (`map`, `find`, `forEach`) receive reactive items.
+
+### Signals
+
+Most state belongs in `reactive()`. A signal is for a value that stands on its own, with no object to hold it. Call it with no argument to read, and with an argument to write. Because it's a function, you can pass it around and whoever has it reads the current value, while copying a property off an object only gets a snapshot.
+
+```js
+// One value for the whole page, shared by every scope that reads it
+const online = signal(navigator.onLine);
+window.addEventListener('online', () => online(true));
+window.addEventListener('offline', () => online(false));
+
+app.scope('network', () => ({
+  get online() {
+    return online();
+  },
+}));
+```
+
+```html
+<p data-rz-scope="network" data-rz-attr="hidden: online">You're offline.</p>
+```
+
+In a scope, expose a signal through a getter, which keeps bindings current, and add a setter if `rz-model` writes to it. Returning `{ online: online() }` instead takes a snapshot that never updates, and returning the bare signal lets a binding call it and overwrite its value.
+
+A signal also stores exactly what you give it, without a proxy. That suits a large result set you only ever replace, or data headed for an API that rejects proxies, such as `structuredClone()`. It notices only a new value, compared with `!==`, which means you write a new object or array instead of mutating the old one.
+
+### Computeds
+
+`computed()` derives a value from other state and caches it. Call it to read. It recomputes only when something it read has changed, and only once something asks for the value, which is why the function should be pure.
+
+When a value derives from one reactive object, write a getter on that object. Reach for `computed()` when the value draws on several sources, or has no object to live on. Here it combines scope state with a store:
+
+```js
+app.store('shop', { price: 20 });
+
+app.scope('order', () => {
+  const order = reactive({ quantity: 1 });
+  const shop = app.stores.get('shop');
+  const total = computed(() => order.quantity * shop.price);
+
+  return {
+    get total() {
+      return total();
+    },
+    add() {
+      order.quantity++;
+    },
+  };
+});
+```
+
+A getter on a plain object, like `total` in this scope, isn't cached and runs again on every read. That's fine for passing a value through, but expensive work belongs somewhere cached.
 
 ### Effects
 
 An effect comes in two forms. With `effect(fn)`, everything `fn` reads can trigger a re-run. When what you watch differs from what you update, as when syncing `document.title`, the URL, or a chart library, use `effect(compute, apply)` instead.
 
-The split form tracks only what `compute` reads, and a signal works as `compute` too, as in `effect(count, apply)`. Rouse calls `apply(value, prev, stop)` right away, with `prev` set to `undefined`, and again whenever `compute` returns a different value (`!==`). With `{ defer: true }`, it skips that first run, and the next call receives the initial value as `prev`. Calling `stop()` cancels the effect from any run, including the first.
+```js
+const inbox = reactive({ unread: 2, total: 40 });
+
+// Re-runs when either field changes
+effect(() => {
+  console.log(`${inbox.unread} unread of ${inbox.total}`);
+});
+
+// Re-runs only when unread changes
+effect(
+  () => inbox.unread,
+  (unread) => {
+    document.title = unread ? `(${unread}) Inbox` : 'Inbox';
+  },
+);
+```
+
+The split form tracks only what `compute` reads, and a signal works as `compute` too, as in `effect(count, apply)`. Rouse calls `apply(val, prev, stop)` right away, with `prev` set to `undefined`, and again whenever `compute` returns a different value (`!==`). With `{ defer: true }`, it skips that first run, and the next call receives the initial value as `prev`. Calling `stop()` cancels the effect from any run, including the first.
 
 Either form can clean up after itself. A function returned from `fn` or `apply` runs before every re-run and when the effect stops. Reads inside it aren't tracked, and any other return value is ignored:
 
@@ -422,13 +654,34 @@ effect(() => {
 });
 ```
 
-How long an effect lives depends on where you create it. Effects created during scope setup or `connect()` stop with the scope. One created later, in an event handler, in a timer, or after an `await`, is yours to stop, for example with `term.addEventListener('abort', effect(fn))`. An effect created inside another effect stops before the outer one runs again, and when the outer one stops.
+How long an effect lives depends on where you create it. Effects created during scope setup or `connect()` stop with the scope. One created later, in an event handler, in a timer, or after an `await`, is yours to stop, for example with `term.addEventListener('abort', effect(fn))`. `term` comes from the [setup context](#setup-context). An effect created inside another effect stops before the outer one runs again, and when the outer one stops.
 
 If `fn`, `compute`, or `apply` throws, the error surfaces at the write that triggered it, or out of the initial `effect()` call. The effect stays subscribed and runs again on the next change.
 
+### Batching
+
+Each write to reactive state runs the effects that depend on it right away, so two writes can run the same effect twice. When several writes should land together, wrap them in `batch(fn)`. Effects wait until the function returns, then run once:
+
+```js
+const person = reactive({ first: 'Charlie', last: 'Brown' });
+
+// Logs "Charlie Brown" now
+effect(() => console.log(`${person.first} ${person.last}`));
+
+// Logs "Lucy van Pelt" once, not "Lucy Brown" first
+batch(() => {
+  person.first = 'Lucy';
+  person.last = 'van Pelt';
+});
+```
+
+The DOM waits too, until the outermost `batch()` returns. Reads inside `fn` still see current values, and `batch()` returns whatever `fn` returns. Store operations such as sync responses, deposits, `update()`, and `revert()` are already batched for you.
+
+Keep `fn` synchronous, since writes after an `await` run unbatched. A throw inside `fn` doesn't undo anything: effects still run for the earlier writes, and the error propagates. Reordering keyed `rz-render` items with more than one write is the case that most needs a batch (see [keys](#keys)).
+
 ### Persistence
 
-Both `reactive()` and `app.store()` accept `persist` options to sync state with Web Storage across page loads:
+Both `reactive()` and `app.store()` accept `persist` options to sync state with Web Storage across page loads (see [persisted stores](#persisted-stores) for what's specific to stores):
 
 ```js
 const game = reactive({ guesses: [], gameId: 0 }, {
@@ -532,32 +785,29 @@ The markup inside `data-rz-scope="search"` names the keys the setup returned: `s
 </div>
 ```
 
-The object a setup returns is a plain API rather than reactive state. Reassigning one of its keys updates nothing. Anything that changes belongs in `reactive()` state or a `signal` (see [Reactivity](#reactivity)).
+The object a setup returns is a plain API rather than reactive state. Reassigning one of its keys updates nothing. Anything that changes belongs in `reactive()` state or a `signal` (see [reactivity](#reactivity)).
 
-Each scope also keeps to itself. A bare path resolves against the nearest enclosing scope and never reaches into an outer one, even when scopes are nested. When two scopes need to cooperate, put the shared state or methods in a store, or send a DOM event with `dispatch(el, 'name', detail)` from `rousejs`. The event bubbles to the app root, where a scope that isn't an ancestor of `el` can hear it with the `root` modifier, as in `data-rz-on="name|root: handler"`, or with `app.on`.
+Each scope also keeps to itself. A bare path resolves against the nearest enclosing scope and never reaches into an outer one, even when scopes are nested. When two scopes need to cooperate, put the shared state or methods in a [store](#stores), or send a DOM event with `dispatch(el, 'name', detail)` from `rousejs`. The event bubbles to the app root, where a scope that isn't an ancestor of `el` can hear it with the `root` modifier, as in `data-rz-on="name|root: handler"`, or with `app.on`.
 
 ### Delaying activation
 
-By default, a scope activates once the app is up. To hold one back until something happens, add `rz-wake` with one or more triggers, all of which have to fire:
+By default, a scope activates once the app is up. To hold one back until something happens, add `rz-wake` with one or more triggers separated by spaces, all of which have to fire:
 
 ```html
 <section data-rz-scope="comments" data-rz-wake="intersect">
 ```
 
-Until then, setup hasn't run and the scope's directives aren't bound, and a host removed while waiting never runs setup. Network directives are the exception. `rz-fetch`, `rz-pull`, `rz-push`, and `rz-sse` inside it listen from page load, so a `ready` trigger doesn't wait for the scope. Use the `wake` trigger instead, as in `data-rz-sse="wake: /events"`. The app's `wake` config option changes the default for every scope.
+Until then, setup hasn't run and the scope's directives aren't bound, and a host removed while waiting never runs setup. Network directives are the exception. `rz-fetch`, `rz-pull`, `rz-push`, and `rz-sse` inside it listen from page load, so a `ready` trigger doesn't wait for the scope. Use the `wake` trigger instead, as in `data-rz-sse="wake: /events"`. The app's `wake` config option changes the default for every scope. A comma in `rz-wake` rejects the whole value with a warning, and that default applies instead.
 
 ### Setup context
 
-The setup function receives one argument, `{ host, app, term, scan }` (`ScopeCtx`).
+The setup function receives one argument, `{ host, app, term }` (`ScopeCtx`).
 
 | Member | Is | Use it to |
 | --- | --- | --- |
 | `host` | The `rz-scope` element | Read `host.dataset` parameters, or target `app.on(host, …)` |
-| `app` | The app the scope is mounted in | Call `app.fetch`, `app.on`, `app.stores`, … |
+| `app` | The app the scope is mounted in | Call `app.fetch`, `app.on`, `app.stores`, … (see [app members](#app-members)) |
 | `term` | An `AbortSignal`, aborted on teardown | Pass `signal: term` to `app.on`, `app.fetch`, `app.sse`, and `app.interceptor` so they end with the scope |
-| `scan(node)` | A function | Bind a subtree you inserted right away. Safe to repeat |
-
-Rouse binds inserted markup on its own, on the next observer pass. `scan` brings that forward for the directives that show state or call methods, such as `rz-text`, `rz-model`, and `rz-on`, while network directives such as `rz-fetch` and nested scopes still wait for the pass. It reaches only this scope's region. Calling it during setup does nothing, since Rouse binds the whole region as soon as setup returns.
 
 ### Handler context
 
@@ -583,6 +833,45 @@ When a method throws or its promise rejects, Rouse logs the error, in production
 | `disconnect()` | On teardown: the host is removed or moves to another app, or `app.destroy()` | `term` aborts -> bindings detach -> `disconnect()` -> `rz:scope:disconnect` |
 
 Setup runs before any directive binds. Work that needs bound DOM, such as measuring, focusing, or mounting a third-party widget, belongs in `connect()`. If either hook throws, Rouse logs the error and still completes the mount or teardown.
+
+```js
+// Markup: <textarea data-rz-model="state.body"></textarea>
+app.scope('editor', ({ host }) => {
+  const state = reactive({ body: 'First draft' });
+  let editor;
+
+  return {
+    state,
+    connect() {
+      // rz-model has filled the textarea by now, so the widget starts with its text
+      editor = createEditor(host.querySelector('textarea'));
+    },
+    disconnect() {
+      editor?.destroy();
+    },
+  };
+});
+```
+
+Markup your code inserts after setup binds on its own, on the next microtask. If the same code needs to read what those bindings wrote right away, `await Promise.resolve()` after inserting the markup.
+
+```js
+app.scope('note', ({ host }) => {
+  const state = reactive({ title: 'Untitled' });
+
+  return {
+    state,
+    async rename() {
+      host.insertAdjacentHTML('beforeend', '<input data-rz-model="state.title">');
+      const input = host.lastElementChild;
+
+      // The input is still empty here, so wait for rz-model to fill it
+      await Promise.resolve();
+      input.select();
+    },
+  };
+});
+```
 
 For cleanup, reach for `signal: term` first, since teardown aborts it even when setup failed partway. Keep `disconnect()` for undo work `term` can't reach, such as a widget's own `destroy()`.
 
@@ -612,7 +901,7 @@ await app.stores.push('cart'); // PATCH /api/cart with the whole store
 app.on({ edit: 'cart' }, () => app.stores.push('cart'), { debounce: 400 });
 ```
 
-Using `url`, `app.stores.push()`, and the `edit`-to-push pattern requires the [sync plugin](#plugins). If you prefer keeping things declarative, you can define the store and its endpoint in a `<script>` tag and let `rz-push` handle saving on edit or click. The markup can also follow the sync through `@user::status`, a read-only [status object](#store-status) the plugin keeps for each store:
+Using `url`, `app.stores.push()`, and the `edit`-to-push pattern requires the [sync plugin](#the-sync-plugin). If you prefer keeping things declarative, you can define the store and its endpoint in a `<script>` tag and let `rz-push` handle saving on edit or click. The markup can also follow the sync through `@user::status`, a read-only [status object](#store-status) the plugin keeps for each store:
 
 ```html
 <!-- Autosaves 400 ms after the last edit; the button saves on demand -->
@@ -638,7 +927,7 @@ The root state must be a plain object, so passing an array, class instance, `Map
 
 ### Declarative stores
 
-You can declare a store directly in HTML with `<script type="application/json" data-rz-store="name">`. To sync it with your server, add an endpoint after the name, as in `data-rz-store="name: /endpoint"`, which needs the [sync plugin](#plugins). Rouse parses the script during `app.start()`, or whenever a matching script is inserted into the DOM later. The script's text content provides the initial state and must be a JSON object (an empty body initializes the store as `{}`). Invalid JSON logs an error—even in production—and skips creating the store.
+You can declare a store directly in HTML with `<script type="application/json" data-rz-store="name">`. To sync it with your server, add an endpoint after the name, as in `data-rz-store="name: /endpoint"`, which needs the [sync plugin](#the-sync-plugin). Rouse parses the script during `app.start()`, or whenever a matching script is inserted into the DOM later. The script's text content provides the initial state and must be a JSON object (an empty body initializes the store as `{}`). Invalid JSON logs an error—even in production—and skips creating the store.
 
 ```html
 <!-- When a server re-render swaps this script, the store re-seeds from the new body -->
@@ -656,7 +945,7 @@ The store outlives its script. Removing the `<script>` tag doesn't delete it, si
 
 ### Persisted stores
 
-Pass `persist` and `persistKey` in `config` to back a store with Web Storage (see [Persistence](#persistence)). Calling `app.stores.remove()` or `app.destroy()` stops future saves without wiping the stored entry. A store declared in markup (`<script data-rz-store>`) can't be persisted.
+Pass `persist` and `persistKey` in `config` to back a store with Web Storage (see [persistence](#persistence)). Calling `app.stores.remove()` or `app.destroy()` stops future saves without wiping the stored entry. A store declared in markup (`<script data-rz-store>`) can't be persisted.
 
 A persisted store can't also have an endpoint. With sync, combining `persist` with `url` in `app.store()` or `app.stores.config()` throws, because the server and the saved copy would both claim the state on load. You can still run a one-off sync by passing a URL:
 
@@ -668,11 +957,11 @@ The pull keeps edits made since the page loaded, as any pull does, and its resul
 
 ### Store sync
 
-With the [sync plugin](#plugins), any store configured with an endpoint syncs as a whole unit. **Pushing** (`rz-push`, `app.stores.push`) sends the store as a `PATCH` request with `Content-Type: application/merge-patch+json`, while **pulling** (`rz-pull`, `app.stores.pull`) refreshes it via `GET`.
+With the [sync plugin](#the-sync-plugin), any store configured with an endpoint syncs as a whole unit. **Pushing** (`rz-push`, `app.stores.push`) sends the store as a `PATCH` request with `Content-Type: application/merge-patch+json`, while **pulling** (`rz-pull`, `app.stores.pull`) refreshes it via `GET`.
 
 A push or pull from an `rz-push` or `rz-pull` element reads `rz-indicator` and `rz-disable` from that element, as a fetch does. One started from code, such as `app.stores.push()`, reads them from the store's `<script>` instead. For a store created in JavaScript, which has no script, pass `indicator` in the push or pull options to show one.
 
-Of the `Rouse-*` [response headers](#response-headers), a push or pull honors only `Rouse-Trigger`. Failures are reported as described in [Request errors](#request-errors).
+Of the `Rouse-*` [response headers](#response-headers), a push or pull honors only `Rouse-Trigger`. Failures are reported as described in [request errors](#request-errors).
 
 #### What a push sends
 
@@ -750,11 +1039,11 @@ When using the sync plugin, every store exposes a reactive, read-only status obj
 | Method | Returns | Notes |
 | --- | --- | --- |
 | `get(name)` | The store, or `undefined` | Returns the same reactive object that `@name` reads in markup and `app.store()` returns. Mutating it updates bindings and marks the store dirty. Declarative `<script>` stores become available once `start()` runs. |
-| `status(name)` *sync* | The store's status, or `undefined` | Returns the same reactive object as `@name::status` (see [Store status](#store-status)). |
+| `status(name)` *sync* | The store's status, or `undefined` | Returns the same reactive object as `@name::status` (see [store status](#store-status)). |
 | `isDirty(name, root?)` *sync* | `boolean` | Returns `true` if the store—or a specific top-level `root` key like `'items'` (not a nested path)—has unsynced edits. Updates on the microtask after an edit. |
 | `snapshot(name)` | Plain deep copy of current data | Strips reactivity, getters, and methods so the result is safe to serialize. Calls `toJSON()` where available (a `Date` becomes an ISO string) and converts other non-plain objects (`Map`, `Set`) to `{}` with a dev warning. |
 | `baseline(name)` *sync* | Plain deep copy of last synced data | The reference state that `revert()` restores and dirty checks compare against. Follows the same serialization rules as `snapshot()`. |
-| `push(name, options?)` / `pull(name, options?)` *sync* | `Promise<void>` (never rejects) | Syncs the store; inspect `status(name).error` to check for failures. `push()` waits for any request in flight (see [Store sync](#store-sync)). `pull()` does nothing during a push. `options` override the store's config for one request. |
+| `push(name, options?)` / `pull(name, options?)` *sync* | `Promise<void>` (never rejects) | Syncs the store; inspect `status(name).error` to check for failures. `push()` waits for any request in flight (see [store sync](#store-sync)). `pull()` does nothing during a push. `options` override the store's config for one request. |
 | `revert(name, path?)` *sync* | `boolean` (`true` if anything changed) | Rolls back to the last synced baseline, or restores a single field/branch when `path` is provided. |
 | `commit(name)` *sync* | `void` | Marks the current local state as synced without making a network request. Useful when data reached the server out-of-band. |
 | `update(name, state)` | The store | Replaces the store's data without sending a request. With sync, the new data becomes the `revert()` baseline and reads clean, so autosave never sends it. Use it only for data the server already holds, such as a server render. Throws if the store doesn't exist or `state` isn't a plain object. |
@@ -826,7 +1115,7 @@ Rouse moves the prototype out of the `<defs>` on mount; no query matches it, and
 
 ### Selected items
 
-A binding can't compare `~item::index` with a value. To mark selected, expanded, or active items, return a `selection()` from setup. Its item methods take the handler context, so a binding or a handler names them directly.
+A binding can't compare `~item::index` with a value. To mark selected, expanded, or active items, return a `selection()` from setup. Its item methods take the [handler context](#handler-context), so a binding or a handler names them directly.
 
 ```js
 import { selection } from 'rousejs';
@@ -969,7 +1258,7 @@ await app.fetch('/search', {
 
 The body's type decides how it's serialized: an object is sent as JSON, `URLSearchParams` as urlencoded, and strings and native bodies (`FormData`, `Blob`, …) as is. A declared `Content-Type` changes only the header: an object is still sent as JSON. A body on GET or HEAD fails as `INVALID_REQUEST`.
 
-Pass `triggerEl` and the element's data goes along as it would from markup. A `body` replaces that data, and `rz-send` is then ignored with a warning. Every option is listed under [Options for app.fetch](#options-for-app-fetch).
+Pass `triggerEl` and the element's data goes along as it would from markup. A `body` replaces that data, and `rz-send` is then ignored with a warning. Every option is listed under [options for app.fetch](#options-for-app-fetch).
 
 ### Request options
 
@@ -978,7 +1267,7 @@ Per-request options, written as `rz-request` pairs in markup or `app.fetch` opti
 | `rz-request` key | `app.fetch` option | Effect |
 | --- | --- | --- |
 | `timeout` | `timeout` | Abort after this long: a duration in markup (`5s`, `300`), ms in JS. Overrides the app `timeout`; an unreadable duration warns and keeps it |
-| `abort-key` | `abortKey` | Share an abort key with other requests; see [Overlapping requests](#overlapping-requests) |
+| `abort-key` | `abortKey` | Share an abort key with other requests (see [overlapping requests](#overlapping-requests)) |
 | `credentials` | `credentials` | `fetch` `credentials`: `omit`, `same-origin`, `include` |
 | `keepalive` | `keepalive` | Let the request outlive the page. A bare key is `true` |
 | `redirect` | `redirect` | `fetch` `redirect`: `follow`, `error`, `manual` |
@@ -1008,7 +1297,7 @@ A fetch from an element has an abort key: the element's own by default, or a sha
 | A read (`GET`, `HEAD`, `OPTIONS`, `QUERY`) | Aborts it; the old request fires `:abort` |
 | A write (any other method) | Is dropped, with no events |
 
-A newer request never aborts a write, because the server may already have acted on it, and aborting would only discard its response. That covers double submits too: a second click on Save is dropped while the first is in flight. Add [`rz-disable`](#directives) if you also want the button disabled.
+A newer request never aborts a write, because the server may already have acted on it, and aborting would only discard its response. That covers double submits too: a second click on Save is dropped while the first is in flight. Add `rz-disable` if you also want the button disabled (see [all directives](#all-directives)).
 
 The silent drop happens before a request starts. One that reaches a write's key later isn't sent either, but it ends as `CANCELED` and fires `:abort`. That happens when a `:config` listener or `request` interceptor changes its key, or when it's a store pull.
 
@@ -1044,7 +1333,7 @@ A response's `Content-Type` decides how Rouse parses the body (`data`), and that
 Because `text/plain` is placed as markup, escape any user input that a plain-text response echoes. Code can also take a response itself, from the `app.fetch` result or `rz:fetch:success`, and merge JSON into a store with `app.stores.deposit(name, data)`.
 
 - **Routing isn't an event.** Stopping an event's propagation can't block placement or deposit, which run right after `:success` or `:error`. To block one, cancel `rz:dom:place:before` or `rz:store:patch:before`.
-- **Not routed:** error responses, and an `app.fetch` without `triggerEl`, unless the server sends `Rouse-Place` or `Rouse-Deposit`. See [Request errors](#request-errors) for routing error responses.
+- **Not routed:** error responses, and an `app.fetch` without `triggerEl`, unless the server sends `Rouse-Place` or `Rouse-Deposit` (see [request errors](#request-errors) for routing error responses).
 - **Empty bodies.** A `204`, `205`, or `Content-Length: 0` response has nothing to route. `Rouse-Place` still applies and places `''`, so a `204` with `Rouse-Place: delete` removes the trigger. An empty HTML response without any of those is an empty string, which clears its target.
 
 ### Response headers
@@ -1063,7 +1352,7 @@ A redirect the browser follows (`3xx`) routes its final response like any other,
 
 ## Request errors
 
-A failed request is a result, not an exception. It never rejects: it resolves with `error` set and fires `rz:fetch:error` (`rz:push:error`, `rz:pull:error` for sync). Cancellations fire `:abort` instead, and some requests are dropped with no events; see [Error codes](#error-codes). Error responses skip `rz-place` and `rz-deposit`. A 4xx/5xx body reaches the page only if the server routes it with a header or your code renders it.
+A failed request is a result, not an exception. It never rejects: it resolves with `error` set and fires `rz:fetch:error` (`rz:push:error`, `rz:pull:error` for sync). Cancellations fire `:abort` instead, and some requests are dropped with no events (see [error codes](#error-codes)). Error responses skip `rz-place` and `rz-deposit`. A 4xx/5xx body reaches the page only if the server routes it with a header or your code renders it.
 
 ### Error codes
 
@@ -1191,15 +1480,15 @@ What each phase receives, when it runs, and what its return does.
 | --- | --- | --- | --- |
 | `request` | `(config) => config \| void` | After `:start`, before sending | Optional. An object is merged into the config one level deep, so returned `headers` replace them all |
 | `response` | `(data, response, config) => data` | On a 2xx response, before routing | Required. Replaces `data`; returning nothing sets it to `undefined` |
-| `error` | `(error, config, { resend, signal }) => error \| void` | On any failure, including HTTP errors, timeouts, and cancellations | Optional. An object replaces `error`, and anything else keeps it. The response from `resend()` ends the request with that response |
+| `error` | `(error, config, { resend, signal }) => error \| void` | On any failure, including HTTP errors, timeouts, and cancellations | Optional. An object replaces `error`, and anything else keeps it. The response from `resend()` ends the request with that response (see [retries](#retries)) |
 
-A `response` interceptor sees whatever the response parsed to, which includes HTML strings and `null`; pass through what you don't recognize. Don't sanitize HTML there: stream messages and `app.place()` content never reach it. Use [`rz:dom:place:before`](#lifecycle-events) instead.
+A `response` interceptor sees whatever the response parsed to, which includes HTML strings and `null`; pass through what you don't recognize. Don't sanitize HTML there: stream messages and `app.place()` content never reach it. Use `rz:dom:place:before` instead, one of the [lifecycle events](#all-lifecycle-events).
 
 A throw in a `request` interceptor fails the request as `NETWORK_ERROR`, with the thrown error as `original`, and runs the `error` phase, which can [retry](#retries) it. A throw in a `response` or `error` interceptor fails the request as `INTERNAL_ERROR` without running the `error` phase.
 
 ### Editing the request
 
-`config` is the object that's sent: the same one `:config` listeners edit and `response.config` carries, with an absolute `url`. Some of it is settled before a `request` interceptor runs:
+`config` is the object that's sent: the same one a `:config` [event listener](#all-lifecycle-events) edits and `response.config` carries, with an absolute `url`. Some of it is settled before a `request` interceptor runs:
 
 - **The body** is already built: a plain object for JSON, `URLSearchParams`, or `FormData`. Changing `Content-Type` doesn't convert it. A push's body is a JSON string, and editing it sends data that Rouse never records as saved.
 - **Indicators and `rz-disable`** resolved first, so changing `indicator` or `triggerEl` has no effect. Change these in `:config`.
@@ -1258,7 +1547,7 @@ However many attempts there are, `:config`, `:start`, the terminal event, `:end`
 
 ## Server-sent events
 
-Requires the [sse plugin](#plugins). Server-sent events let the server send updates without being asked, and a live feed uses the same `rz-place`, `rz-deposit`, and triggers as everything else. `rz-sse` opens an `EventSource`.
+Requires the [sse plugin](#the-sse-plugin). Server-sent events let the server send updates without being asked, and a live feed uses the same `rz-place`, `rz-deposit`, and triggers as everything else. `rz-sse` opens an `EventSource`.
 
 ```html
 <!-- Unnamed messages append to #log; "stale" pulls @feed; "done" closes the stream -->
@@ -1302,7 +1591,7 @@ app.on({ sse: 'cart-updated' }, (e) => refreshCart(e.detail.data));
 
 ### Opening and closing
 
-Any trigger opens the stream: `ready`, `wake`, `click`, …. An element carries one stream, and a trigger on a live one does nothing. `app.sse(url, options?)` opens one from JavaScript and returns a close function. Without `triggerEl`, it places and deposits nothing.
+Any trigger opens the stream: `ready`, `wake`, `click`, …. An element carries one stream, and a trigger on a live one does nothing. To close it, give `rz-close` one or more triggers separated by spaces, any of which closes it. A comma there rejects the whole value with a warning, and no trigger closes the stream. `app.sse(url, options?)` opens one from JavaScript and returns a close function. Without `triggerEl`, it places and deposits nothing.
 
 Elements and `app.sse` calls on the same URL, with the same `withCredentials` setting, share one connection. Each holds it separately, and the connection ends with the last hold. An element releases its own when `rz-close` fires or the element is removed. An `app.sse` call releases when you call its close function or its `signal` aborts, but not when its `triggerEl` is removed. `app.destroy()` releases them all. A named message arrives once per holder. A `|root` listener runs twice when two elements share a stream.
 
@@ -1367,16 +1656,16 @@ Methods and properties on the app that `rouse()` returns.
 
 | Member | Returns | Notes |
 | --- | --- | --- |
-| `app.scope(name, setup)` | The app | Registers a scope, so calls chain. Register before the markup that names it is scanned. Reusing a name replaces the setup, with a dev warning |
-| `app.store(name, data, config?)` | The store | Creates an app-wide store. Throws if the name is taken, `data` isn't a plain object, or `config` is invalid. See [Stores](#stores) |
+| `app.scope(name, setup)` | The app | Registers a scope, so calls chain. Register before the markup that names it is scanned. Reusing a name replaces the setup, with a dev warning (see [scopes](#scopes)) |
+| `app.store(name, data, config?)` | The store | Creates an app-wide store. Throws if the name is taken, `data` isn't a plain object, or `config` is invalid (see [stores](#stores)) |
 | `app.start()` | | Scans and binds the root. Calling it again, or after `destroy()`, warns and does nothing |
 | `app.destroy()` | | Unbinds everything, fires `rz:app:destroy`, and ends every listener, stream, and request. It's final, and does nothing before `start()` |
-| `app.fetch(url, options?)` | A promise of `{ data, error, status, headers, response, config }` | Sends a request through the app's config and interceptors, and never rejects. See [Options for app.fetch](#options-for-app-fetch) |
-| `app.on([target,] event, callback, options?)` | A teardown function | Listens until the app is destroyed or `options.signal` aborts. See [Listening from JavaScript](#listening-from-javascript) |
+| `app.fetch(url, options?)` | A promise of `{ data, error, status, headers, response, config }` | Sends a request through the app's config and interceptors, and never rejects (see [options for app.fetch](#options-for-app-fetch)) |
+| `app.on([target,] event, callback, options?)` | A teardown function | Listens until the app is destroyed or `options.signal` aborts (see [listening from JavaScript](#listening-from-javascript)) |
 | `app.place(target, html, options?)` | `true` if anything was placed | Inserts HTML the way `rz-place` does, without sanitizing it. `target` is an element, or a selector that matches every element within the app root. `options.position` is `innerHTML` (default), `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, or `delete`. Case doesn't matter, here or in `rz-place` and `Rouse-Place`. An unknown position warns and places nothing |
 | `app.sse(url, options?)` *sse* | A close function | Opens a stream, or joins one already open at that URL. Options: `triggerEl`, `withCredentials`, `signal`. Without `triggerEl`, nothing is placed or deposited; listen for `rz:sse:message`. Call the close function, abort `signal`, or destroy the app to end it, since removing `triggerEl` doesn't |
-| `app.interceptor(phase, fn, options?)` | A teardown function | Adds an interceptor for the `'request'`, `'response'`, or `'error'` phase. See [Interceptors](#interceptors) |
-| `app.stores` | The store manager | Reads, syncs, and manages stores by name. See [Store manager methods](#store-manager-methods) |
+| `app.interceptor(phase, fn, options?)` | A teardown function | Adds an interceptor for the `'request'`, `'response'`, or `'error'` phase (see [interceptors](#interceptors)) |
+| `app.stores` | The store manager | Reads, syncs, and manages stores by name (see [store manager methods](#store-manager-methods)) |
 | `app.root` | The root element | Resolved from `config.root` at creation. Every event bubbles to it, and `app.on` listens on it by default |
 | `app.config` | The resolved config | Read-only. Per-request options go in `rz-request`, `app.fetch` options, or a `request` interceptor |
 | `app.isReady` | A boolean | `true` once `rz:app:ready` has fired, on the frame after the first scan. From then on, a `ready` trigger fires immediately |
@@ -1418,12 +1707,12 @@ Named exports from `rousejs`. The plugins ship separately, as `sync` from `rouse
 | Export | Returns | Notes |
 | --- | --- | --- |
 | `rouse(config?)` | An app (`RouseApp`) | Also the default export. A second app on the same root throws. `new RouseApp(config)` does the same |
-| `signal(value)` | A signal: `s()` reads, `s(v)` writes | See [Reactivity API](#reactivity-api) |
-| `computed(fn)` | A cached derived value, read as `c()` | See [Reactivity API](#reactivity-api) |
-| `effect(fn)`, `effect(compute, apply, options?)` | A stop function | See [Reactivity API](#reactivity-api) |
-| `reactive(object, options?)` | A deep proxy of a plain object or array | See [Reactivity API](#reactivity-api) |
-| `batch(fn)` | `fn`'s result | See [Reactivity API](#reactivity-api) |
-| `selection(options?)` | A selection (`Selection`) | See [Selected items](#selected-items) |
+| `reactive(obj, options?)` | A deep proxy of a plain object or array | See [reactive proxies](#reactive-proxies) |
+| `signal(val)` | A signal: `s()` reads, `s(v)` writes | See [signals](#signals) |
+| `computed(fn)` | A cached derived value, read as `c()` | See [computeds](#computeds) |
+| `effect(fn)`, `effect(compute, apply, options?)` | A stop function | See [effects](#effects) |
+| `batch(fn)` | `fn`'s result | See [batching](#batching) |
+| `selection(options?)` | A selection (`Selection`) | See [selected items](#selected-items) |
 | `dispatch(el, name, detail?, init?)` | The `CustomEvent` | Dispatches a bubbling event from `el`, cancelable only if `init` says so. Use it to signal between nested scopes |
 
 ## Lifecycle events
@@ -1450,7 +1739,7 @@ app.on('rz:dom:place:before', (e) => {
 
 ### All lifecycle events
 
-Every `rz:*` event, when it fires, and its `detail`. The `rz:push:*` and `rz:pull:*` events need the [sync plugin](#plugins), and the `rz:sse:*` events need the [sse plugin](#plugins).
+Every `rz:*` event, when it fires, and its `detail`. The `rz:push:*` and `rz:pull:*` events need the [sync plugin](#the-sync-plugin), and the `rz:sse:*` events need the [sse plugin](#the-sse-plugin).
 
 | Event | When | Detail |
 | --- | --- | --- |
@@ -1462,8 +1751,8 @@ Every `rz:*` event, when it fires, and its `detail`. The `rz:push:*` and `rz:pul
 | `rz:fetch:config`<br>`rz:push:config`<br>`rz:pull:config` | Before sending. **Cancelable**: prevented, nothing else fires. Edit `config` in place (absolute `url`, `method`, `headers`); it's the object sent | `{ config }`; push/pull add `storeName` |
 | `rz:fetch:start`<br>`rz:push:start`<br>`rz:pull:start` | Indicators applied. Request interceptors run and the request is sent next | as `:config` |
 | `rz:fetch:success`<br>`rz:push:success`<br>`rz:pull:success` | A 2xx response that parsed and passed the `response` interceptors. Exactly one of `:success`, `:error`, `:abort` fires | Fetch: the response `{ data, error, status, headers, response, config }`. Push/pull: `{ storeName, result }` |
-| `rz:fetch:error`<br>`rz:push:error`<br>`rz:pull:error` | Any other failure, including an error status, network failure, timeout, unparseable body, or throwing interceptor. See [Error codes](#error-codes) | as `:success` |
-| `rz:fetch:abort`<br>`rz:push:abort`<br>`rz:pull:abort` | Canceled by a newer request, a `signal`, `app.destroy()`, or a write that holds its `abortKey` ([Overlapping requests](#overlapping-requests)) | as `:config` |
+| `rz:fetch:error`<br>`rz:push:error`<br>`rz:pull:error` | Any other failure, including an error status, network failure, timeout, unparseable body, or throwing interceptor (see [error codes](#error-codes)) | as `:success` |
+| `rz:fetch:abort`<br>`rz:push:abort`<br>`rz:pull:abort` | Canceled by a newer request, a `signal`, `app.destroy()`, or a write that holds its `abortKey` ([overlapping requests](#overlapping-requests)) | as `:config` |
 | `rz:fetch:end`<br>`rz:push:end`<br>`rz:pull:end` | Always last | as `:config` |
 | `rz:store:patch:before` | Before a payload is applied. **Cancelable**; `payload` can be rewritten | `{ storeName, operation, data, payload }` |
 | `rz:store:patch` | Payload applied | `{ storeName, operation, data, payload, response }` |
@@ -1560,14 +1849,14 @@ Import these with `import type { … } from 'rousejs'`, and the ones marked *syn
 | `RouseConfig` | Options for `rouse()` |
 | `RouseApp` | The app that `rouse()` returns |
 | `ScopeSetup<E>` | A setup function; `E` types `host` |
-| `ScopeCtx<E>` | The setup's argument; see [Setup context](#setup-context) |
-| `HandlerCtx<E>` | A handler's argument; see [Handler context](#handler-context) |
+| `ScopeCtx<E>` | The setup's argument (see [setup context](#setup-context)) |
+| `HandlerCtx<E>` | A handler's argument (see [handler context](#handler-context)) |
 | `RenderHandlerCtx<Item, E>` | `HandlerCtx` narrowed for a handler bound only inside `rz-render`: `render.item` is `Item`, `render.index` is never `null`. Same object at runtime |
 | `BindableValue` | What a binding can write |
 | `ReactiveOptions` | `reactive()`'s options: `persist` with `persistKey` |
 | `EffectOptions` | `effect(compute, apply, options?)`'s options: `defer` |
 | `PersistStorage` | `'local' \| 'session'`, the `persist` values |
-| `Selection<Key>` | What `selection()` returns; `Key` types `keys` and `set()` |
+| `Selection<Key>` | What `selection()` returns, for [selected items](#selected-items); `Key` types `keys` and `set()` |
 | `SelectionOptions` | `selection()`'s options: `multiple`, `key`, `clearOn` |
 | `LifecycleEvent` | Union of every lifecycle event name |
 | `LifecycleEventMap` | Lifecycle event name to `detail` type |
@@ -1582,7 +1871,7 @@ Import these with `import type { … } from 'rousejs'`, and the ones marked *syn
 | `StoreManager` | `app.stores` |
 | `SseOptions` | `app.sse()`'s options: `triggerEl`, `withCredentials`, `signal` |
 | `RouseSse` | The `app.sse` function |
-| `StoreStatus` *sync* | A store's sync status (`@name::status`) |
+| `StoreStatus` *sync* | A store's [sync status](#store-status) (`@name::status`) |
 | `SyncPolicy` *sync* | A store's sync config |
 | `SyncRequest` *sync* | `push()` / `pull()` options |
 
@@ -1592,17 +1881,17 @@ The development build catches most authoring mistakes. The ones below are easy t
 
 ### Markup and triggers
 
-- **Modifiers need a pipe.** `click.debounce-[400ms]` is one event named `click.debounce` and never fires. Write `click|debounce-[400ms]`.
+- **Modifiers need a pipe.** `click.debounce-[400ms]` is one event named `click.debounce` and never fires. Write `click|debounce-[400ms]` (see [modifiers](#modifiers)).
 - **The render item is always `~item`.** `~` takes no other name: `~row.title` reads `undefined` and writes nothing.
 - **Key names are exact.** `key-[entr]` never fires, and `keydown|enter` (no `key-[]`) fires on every key, and only a dev warning says why. `key-[ctrl]` is wrong: the key name is `control`, the modifier is `ctrl`.
 - **`rz-model` never creates a field.** Writing to a missing key warns and does nothing. Declare the field in the initial state, even as `''`.
 - **URLs can read as methods.** A relative URL spelled like an HTTP method is read as one: write `./query`, not `query`.
-- **Changing a directive attribute does nothing.** Rouse reads most directives once, when the element binds. Replace the element to rebind it. Only the attributes that configure a request are read fresh each time.
+- **Changing a directive attribute does nothing.** Rouse reads most directives once, when the element binds. Replace the element to rebind it. Only the attributes that configure a request are read fresh each time (see [what Rouse watches](#what-rouse-watches)).
 - **Some events fire off the element.** `visibilitychange` fires on `document`, on both show and hide: use `page-visible` or `page-hidden`. `load|window` never fires if the app starts after load; use `ready`.
 
 ### Reactivity and effects
 
-- **Scope state isn't reactive by default.** A plain field or `let` returned from setup renders once and never updates; return a `reactive` object, or a `signal` behind a getter. Don't return the bare signal: a binding calls it and overwrites its value.
+- **Scope state isn't reactive by default.** A plain field or `let` returned from setup renders once and never updates; return a `reactive` object, or a `signal` behind a getter. Don't return the bare signal: a binding calls it and overwrites its value (see [reactivity](#reactivity)).
 - **Only plain objects and arrays are reactive.** `reactive()` returns `Map`, `Set`, `Date`, and class instances unproxied. Changes inside them never update bindings.
 - **Late effects outlive the scope.** An `effect` created in a handler, in a timer, or after an `await` isn't stopped on teardown. Stop it when `term` aborts.
 - **`batch()` ends at the first `await`.** Writes after an `await` inside the callback run unbatched, and only a dev warning says so. Batch the synchronous writes on each side of the `await` separately.
@@ -1615,7 +1904,7 @@ The development build catches most authoring mistakes. The ones below are easy t
 ### Lists
 
 - **Duplicate keys drop items.** An item whose `rz-key` value repeats an earlier item's isn't rendered, and only a dev warning says so.
-- **Moving a keyed item takes one `batch()`.** `items.push(items.shift())` is two writes, and the first removes the item, so its instance is rebuilt without its input values or nested scope state. A swap also passes through a duplicate key and warns. Write `batch(() => items.push(items.shift()))`.
+- **Moving a keyed item takes one `batch()`.** `items.push(items.shift())` is two writes, and the first removes the item, so its instance is rebuilt without its input values or nested scope state. A swap also passes through a duplicate key and warns. Write `batch(() => items.push(items.shift()))` (see [keys](#keys)).
 
 ### Scopes and loading
 
@@ -1624,7 +1913,7 @@ The development build catches most authoring mistakes. The ones below are easy t
 - **Plugin markup needs its plugin.** Without `sync` or `sse` installed in that app, `rz-push`, `rz-pull`, `@store::status`, a store endpoint, `rz-sse`, and `sse-[name]` do nothing. The production build doesn't warn.
 - **Register before scanning.** Register scopes and stores before the markup that names them is scanned. A store that a scope's `setup` creates is too late for bindings outside that scope. Registering a scope later doesn't attach it to elements already skipped, and a store registered later stays `undefined` in those bindings for good.
 - **Network directives don't wait for a lazy scope.** `rz-fetch`, `rz-pull`, `rz-push`, and `rz-sse` listen from page load, even inside a scope still waiting on `rz-wake`, so a `ready` trigger doesn't wait. Use the `wake` trigger: `data-rz-sse="wake: /events"`.
-- **Wake waits for every trigger.** `rz-wake` is AND: `interact timeout-[5s]` waits for both.
+- **Wake waits for every trigger.** `rz-wake` is AND: `interact timeout-[5s]` waits for both (see [delaying activation](#delaying-activation)).
 - **Wake and close need a host directive.** `rz-wake` does nothing without `rz-scope`, and `rz-close` nothing without `rz-sse`.
 
 ### Requests and responses
@@ -1632,21 +1921,21 @@ The development build catches most authoring mistakes. The ones below are easy t
 - **A removed trigger's response still lands.** Removing a trigger doesn't cancel its request. A slow response can overwrite newer content in a shared target. Give competing triggers a shared `rz-request="abort-key: …"`.
 - **A `response` interceptor must return a value.** Its return replaces `data`, so returning nothing sets `data` to `undefined`.
 - **Placement defaults to the host.** Without `rz-place`, an `rz-fetch` or stream element writes HTML responses and unnamed stream messages into its own `innerHTML`, so a button loses its label. A store `<script>` is the exception. Use `data-rz-place="null"` to opt out.
-- **Commas separate placements.** `data-rz-place="beforeend: #log, #status"` appends to `#log` but replaces the content of `#status`, which gets the default position. Quote the list to share one position: `beforeend: '#log, #status'`.
+- **Commas separate placements.** `data-rz-place="beforeend: #log, #status"` appends to `#log` but replaces the content of `#status`, which gets the default position. Quote the list to share one position: `beforeend: '#log, #status'` (see [separating values](#separating-values)).
 - **CORS must allow the request.** A cross-origin server must list every header the app adds in `Access-Control-Allow-Headers`, or the request fails as `NETWORK_ERROR`. A push also needs `Content-Type` there and `PATCH` in `Access-Control-Allow-Methods`.
-- **Cross-origin responses can't direct Rouse.** `Rouse-*` headers from another origin are ignored, whatever CORS exposes.
+- **Cross-origin responses can't direct Rouse.** `Rouse-*` headers from another origin are ignored, whatever CORS exposes (see [response headers](#response-headers)).
 - **Scripts in placed HTML don't run.** `rz-place`, `Rouse-Place`, `rz-sse`, `rz-html`, and `app.place` insert HTML through `innerHTML`, which never runs `<script>`. Put behavior in a scope; the fragment's directives still bind.
 - **Sanitize in `rz:dom:place:before`.** Set `e.detail.payload` to the cleaned HTML. A sanitizer in a `response` interceptor misses stream messages and `app.place()` content, which never reach it. `rz-html` doesn't fire the event either, so sanitize the value before you bind it.
 
 ### Stores and sync
 
 - **Saved values beat changed defaults.** A persisted field restores its saved value on reload, so a new default, or an initial value read from a `data-*` attribute, applies only while nothing is saved. A field removed from the initial object also comes back from saved data.
-- **Null in a payload deletes.** A store can hold `null`, but a pushed `null` removes the field on the server, and a `null` in a response or deposit removes the key from the store. A server serializer that omits empty values (Go `omitempty`) can never clear a field.
-- **A local `delete` never reaches the server.** A push leaves the missing key out, so the server keeps it, the store reads clean, and the key comes back with the next response that includes it. Set the key to `null` instead.
-- **Push isn't plain JSON.** Push bodies are sent as `application/merge-patch+json` by default. A server parsing only `application/json` (Express `express.json()`) sees an empty body. Accept that type on the server, or set `Content-Type` in the store's `rz-headers`.
-- **Edit triggers watch data fields.** `edit-[@store.key]` filters on data fields. Watching an accessor's key never fires, because a setter writes its underlying field.
+- **Null in a payload deletes.** A store can hold `null`, but a pushed `null` removes the field on the server, and a `null` in a response or deposit removes the key from the store. A server serializer that omits empty values (Go `omitempty`) can never clear a field (see [responses](#responses)).
+- **A local `delete` never reaches the server.** A push leaves the missing key out, so the server keeps it, the store reads clean, and the key comes back with the next response that includes it. Set the key to `null` instead (see [what a push sends](#what-a-push-sends)).
+- **Push isn't plain JSON.** Push bodies are sent as `application/merge-patch+json` by default. A server parsing only `application/json` (Express `express.json()`) sees an empty body. Accept that type on the server, or set `Content-Type` in the store's `rz-headers` (see [what a push sends](#what-a-push-sends)).
+- **Edit triggers watch data fields.** `edit-[@store.key]` filters on data fields. Watching an accessor's key never fires, because a setter writes its underlying field (see [trigger sources](#trigger-sources)).
 
 ### Streams
 
 - **Stream events stay local.** `sse-[name]` hears only its own element's stream and descendants. A listener beside the stream needs `sse-[name]|root`.
-- **Streams send no headers.** `rz-headers`, `rz-request`, and interceptors don't apply to `rz-sse`; see [Server-sent events](#server-sent-events).
+- **Streams send no headers.** `rz-headers`, `rz-request`, and interceptors don't apply to `rz-sse` (see [server-sent events](#server-sent-events)).
