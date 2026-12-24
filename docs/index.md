@@ -1053,7 +1053,7 @@ When using the sync plugin, every store exposes a reactive, read-only status obj
 
 ## Render
 
-While most markup comes from the server, dynamic UI often needs to react to client state—like rendering a filtered list, toggling an empty-state message, or repeating SVG paths. `rz-render` handles this by stamping out instances of a `<template>`, or a `<defs>` inside SVG, based on a reactive value. Inside each rendered instance, `~item` points to that instance's value, while bare paths and `@store` paths resolve just as they do outside the template.
+While most markup comes from the server, dynamic UI often needs to react to client state—like rendering a filtered list, toggling an empty-state message, or repeating SVG paths. `rz-render` handles this by stamping out instances of a `<template>`, or a `<defs>` inside SVG, based on a reactive value. Inside each rendered instance, `~item` points to that instance's value, while bare paths and `@store` paths resolve just as they do outside the template. A [scope](#scopes) inside an instance, including on any of its top-level elements, reads bare paths from its own state and still sees the instance's `~item`.
 
 ```html
 <!-- A keyed list from a store; each row reads its item through `~item` -->

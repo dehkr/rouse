@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Bind the directives of a scope on any top-level element of an `rz-render` instance, and resolve `rz-send` paths against that scope's state.
+- Resolve `~item` and the handler's `render` for scopes inside `rz-render` instances instead of leaving both empty.
+- Bind `this` to the owning scope in scope methods and setters used inside an `rz-render` instance, fixing `#private` field access.
 - Release the abort-signal listener of an `app.on` listener removed through its returned function, preventing a memory leak on the app's signal until `destroy()`.
 - Read an `rz-fetch` element's `href` or `action` when its trigger fires, allowing a request to follow a URL set or changed after mount, such as by `rz-attr`.
 - Merge `headers` per key in `app.stores.config()`, preventing it from dropping headers set earlier, such as a store script's `rz-headers`.

@@ -1,6 +1,6 @@
 import type { AnyFn, BindableValue, DirectiveSlug, HandlerCtx, Scope } from '../types';
 import { err } from './diagnostics';
-import { renderCtxOf } from './render-context';
+import { baseState, renderCtxOf } from './render-context';
 import { resolveState } from './resolve';
 import type { StoreManager } from '../store';
 
@@ -69,7 +69,7 @@ export function resolveBoundValue(
 
 /**
  * Returns the object to call `path` on, such as `a.b` for `a.b.fn`. A name without a dot
- * is called on `scope`.
+ * is called on the scope, even from inside an `rz-render` instance.
  */
 export function holderOf(
   path: string,
@@ -77,5 +77,7 @@ export function holderOf(
   storeManager: StoreManager,
 ): unknown {
   const dot = path.lastIndexOf('.');
-  return dot === -1 ? scope : resolveState(path.slice(0, dot), scope, storeManager);
+  return dot === -1
+    ? baseState(scope)
+    : resolveState(path.slice(0, dot), scope, storeManager);
 }

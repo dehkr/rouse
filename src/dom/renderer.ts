@@ -13,14 +13,14 @@
 
 import { signal } from 'alien-signals';
 import type { RouseApp } from '../app';
-import { RENDER_FRAME } from '../core/constants';
 import { warn } from '../core/diagnostics';
 import { directiveSelector } from '../core/elements';
 import { getNestedVal } from '../core/path';
+import { createRenderContext } from '../core/render-context';
 import { isPlainObject } from '../core/serializable';
 import { effect } from '../reactivity/effect';
 import { toReactive, untracked } from '../reactivity/reactive';
-import type { RenderContext, RenderFrame, Scope, VoidFn } from '../types';
+import type { Scope, VoidFn } from '../types';
 import {
   bindDirectives,
   markRenderOwned,
@@ -237,22 +237,7 @@ export function renderTemplate(
 
     const itemSig: ItemSignal = signal(toReactive(item as object));
     const indexSig: IndexSignal = signal(index);
-    const frame: RenderFrame = {
-      get item() {
-        return itemSig();
-      },
-      get index() {
-        return indexSig();
-      },
-      parent: parentState,
-    };
-
-    // The parent as receiver keeps `this` correct in the parent's getters
-    const ctx = new Proxy(parentState, {
-      get(t, k) {
-        return k === RENDER_FRAME ? frame : Reflect.get(t, k, t);
-      },
-    }) as RenderContext;
+    const ctx = createRenderContext(parentState, itemSig, indexSig);
 
     elementRoots.forEach((root) => markRenderOwned(root, ctx));
 

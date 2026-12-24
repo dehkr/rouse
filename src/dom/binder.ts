@@ -9,6 +9,9 @@
  * boundary must be added to it, `boundElements`, and `closestScope`. A nested app's root
  * is such a boundary: a scope above it belongs to another app.
  *
+ * A scope on an `rz-render` instance root owns that element, not the instance. Any scope
+ * inside an instance binds against its own state with the instance's `~item` layered on.
+ *
  * A bound directive whose key is its subject needs `singleValue: true`. Without it,
  * `a, b` binds twice on one element and the last effect to run wins, with no warning.
  */
@@ -19,6 +22,7 @@ import { APP_ROOT_SELECTOR } from '../core/constants';
 import { err, warn } from '../core/diagnostics';
 import { dispatchFrom } from '../core/dispatch';
 import { parseDirectiveValue } from '../core/parser';
+import { createRenderContext, renderFrame } from '../core/render-context';
 import { EMPTY_SCOPE } from '../core/resolve';
 import type { BoundDirective, Scope, VoidFn } from '../types';
 
@@ -28,7 +32,7 @@ const globalBindings = new WeakMap<Element, VoidFn[]>();
 const scopeBindings = new WeakMap<Element, HTMLElement>();
 /** Maps `rz-render` instance roots to their render context. */
 const renderOwned = new WeakMap<Element, Scope>();
-/** Maps awake scope elements (subtree bound, `connect` hook run) to their instance. */
+/** Maps awake scope elements (subtree bound, `connect` hook run) to their bound state. */
 const awakeScopes = new WeakMap<Element, Scope>();
 /** Maps app roots to their attached `RouseApp` instance. */
 const appInstances = new WeakMap<Element, RouseApp>();
@@ -112,17 +116,42 @@ export function unmarkRenderOwned(el: Element): void {
 }
 
 /**
- * Returns the state `el` binds against: the nearest render context or scope within `root`.
- * Returns `EMPTY_SCOPE` if there's neither, or if the nearest scope isn't awake.
+ * Layers the item of the `rz-render` instance enclosing `scopeEl` over `state`. Returns
+ * `state` as is outside an instance.
+ */
+function withRenderItem(state: Scope, scopeEl: Element, root: Element): Scope {
+  for (let node: Element | null = scopeEl; node; node = node.parentElement) {
+    const ctx = renderOwned.get(node);
+    if (ctx) {
+      const frame = renderFrame(ctx)!;
+      return createRenderContext(
+        state,
+        () => frame.item,
+        () => frame.index,
+      );
+    }
+    if (node === root) {
+      break;
+    }
+  }
+
+  return state;
+}
+
+/**
+ * Returns the state `el` binds against: the nearest scope or render context within `root`.
+ * With neither, or with a scope that isn't awake, only an enclosing instance's `~item`
+ * resolves.
  */
 export function resolveOwnerState(el: Element, root: Element): Scope {
   for (let node: Element | null = el; node; node = node.parentElement) {
+    // Before the render check: a scope on an instance root owns that element
+    if (node.matches(SCOPE_SELECTOR)) {
+      return awakeScopes.get(node) ?? withRenderItem(EMPTY_SCOPE, node, root);
+    }
     const ctx = renderOwned.get(node);
     if (ctx) {
       return ctx;
-    }
-    if (node.matches(SCOPE_SELECTOR)) {
-      return awakeScopes.get(node) ?? EMPTY_SCOPE;
     }
     if (node === root) {
       break;
@@ -178,8 +207,9 @@ export function* boundElements(
     return;
   }
 
-  // Render-owned subtrees are bound by `rz-render` itself with item context
-  if (renderOwned.has(root)) {
+  // Render-owned subtrees are bound by `rz-render` itself with item context. A scope on
+  // an instance root binds its own.
+  if (renderOwned.has(root) && !root.matches(SCOPE_SELECTOR)) {
     return;
   }
 
@@ -317,6 +347,7 @@ function runHook(instance: Scope, name: 'connect' | 'disconnect', root: Element)
  */
 export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
   const elementCleanups = new Map<Element, VoidFn[]>();
+  const state = withRenderItem(instance, root, app.root);
 
   function runCleanup(el: Element) {
     // Only this scope's elements: a removed subtree can hold a nested scope's
@@ -336,7 +367,7 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
     const cleanups: VoidFn[] = [];
     elementCleanups.set(el, cleanups);
     scopeBindings.set(el, root);
-    cleanups.push(...bindDirectives(el, instance, app));
+    cleanups.push(...bindDirectives(el, state, app));
   }
 
   function scan(startEl: Element) {
@@ -369,7 +400,7 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
 
   // Mark before dispatch: an `rz:scope:connect` listener that swaps in DOM triggers a
   // scan, and `rz-wake` inside it must find an awake scope.
-  awakeScopes.set(root, instance);
+  awakeScopes.set(root, state);
 
   dispatchFrom(root, app.root, 'rz:scope:connect', { instance, host: root });
 

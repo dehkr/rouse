@@ -239,6 +239,99 @@ describe('rz-render', () => {
     expect(document.activeElement).toBe(input);
     expect(li.getAnimations()).toHaveLength(1);
   });
+  it.each([
+    ['on the top element', '', ''],
+    ['inside a wrapper', '<section>', '</section>'],
+  ])('binds a scope %s of an instance, with the row’s ~item', async (_, open, close) => {
+    const urls: string[] = [];
+    worker.use(
+      http.get('/api/search', ({ request }) => {
+        urls.push(new URL(request.url).search);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const hear = vi.fn();
+    const pick = vi.fn();
+    const { $, root } = await mount(
+      `<template data-rz-render="@list.items">${open}
+        <div data-rz-scope="row" data-rz-on="hello|root: hear">
+          <b data-rz-text="q"></b><i data-rz-text="~item.name"></i>
+          <button data-rz-on="click: ~item.pick"></button>
+          <input name="v" data-rz-model="q" data-rz-fetch="change: /api/search" data-rz-send="q, ~item.id" data-rz-place="null">
+        </div>${close}
+      </template>`,
+      {
+        stores: { list: { items: [{ id: 1, name: 'a', pick }] } },
+        scopes: { row: () => reactive({ q: 'old', hear }) },
+      },
+    );
+    expect($('b').textContent).toBe('old');
+    expect($('i').textContent).toBe('a');
+
+    const input = $<HTMLInputElement>('input');
+    input.value = 'new';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await expect.poll(() => urls).toEqual(['?v=new&q=new&id=1']);
+    expect($('b').textContent).toBe('new');
+
+    root.dispatchEvent(new CustomEvent('hello'));
+    expect(hear.mock.calls[0]![0].render.index).toBe(0);
+
+    $('button').click();
+    expect(pick).toHaveBeenCalledOnce();
+  });
+
+  it('calls a scope method from an instance with this as the scope', async () => {
+    class Counter {
+      #count = 0;
+      rows = 1;
+      seen: number[] = [];
+      add() {
+        this.seen.push(++this.#count);
+      }
+    }
+    const own = new Counter();
+    const parent = new Counter();
+    const { $ } = await mount(
+      `<div data-rz-scope="parent">
+        <template data-rz-render="rows">
+          <div data-rz-scope="row"><b data-rz-on="click: add"></b></div>
+          <i data-rz-on="click: add"></i>
+        </template>
+      </div>`,
+      { scopes: { parent: () => parent, row: () => own } },
+    );
+    $('b').click();
+    $('i').click();
+    expect(own.seen).toEqual([1]);
+    expect(parent.seen).toEqual([1]);
+  });
+  it('runs a scope setter from an instance with this as the scope', async () => {
+    class Form {
+      #name = 'a';
+      rows = 1;
+      get name() {
+        return this.#name;
+      }
+      set name(value: string) {
+        this.#name = value;
+      }
+    }
+    const form = new Form();
+    const { $ } = await mount(
+      `<div data-rz-scope="form">
+        <template data-rz-render="rows"><input data-rz-model="name"></template>
+      </div>`,
+      { scopes: { form: () => form } },
+    );
+    const input = $<HTMLInputElement>('input');
+    expect(input.value).toBe('a');
+
+    input.value = 'b';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(form.name).toBe('b');
+  });
 });
 
 describe('rz-render on <defs>', () => {
