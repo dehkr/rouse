@@ -74,4 +74,54 @@ describe('a binding that throws', () => {
       expect.objectContaining({ message: 'boom' }),
     );
   });
+
+  it.each<[string, string, string?]>([
+    ['in a scope', `<div id="w" data-rz-scope="s"><b data-rz-text="@list.v"></b></div>`],
+    [
+      'added to a mounted scope',
+      `<div data-rz-scope="s"><div id="w"></div></div>`,
+      `<b data-rz-text="@list.v"></b>`,
+    ],
+    ['outside any scope', `<div id="w"><b data-rz-text="@list.v"></b></div>`],
+    [
+      'in an rz-render instance',
+      `<div id="w"><template data-rz-render="@list.rows"><b data-rz-text="@list.v"></b></template></div>`,
+    ],
+  ])(
+    'updates once its getter recovers, until it is removed, %s',
+    async (_, html, added) => {
+      const getter = vi.fn((ok: boolean) => {
+        if (!ok) {
+          throw new Error('boom');
+        }
+        return 'fine';
+      });
+      const list = {
+        ok: false,
+        rows: [1],
+        get v() {
+          return getter(this.ok);
+        },
+      };
+      const { app, $ } = await mount(html, {
+        scopes: { s: () => ({}) },
+        stores: { list },
+      });
+      if (added) {
+        $('#w').innerHTML = added;
+      }
+      await expect.poll(() => getter.mock.calls.length).toBe(1);
+      const store = app.stores.get('list') as typeof list;
+
+      store.ok = true;
+      expect($('b').textContent).toBe('fine');
+
+      $('#w').remove();
+      // Teardown runs in a MutationObserver callback
+      await new Promise((resolve) => setTimeout(resolve));
+      getter.mockClear();
+      store.ok = false;
+      expect(getter).not.toHaveBeenCalled();
+    },
+  );
 });

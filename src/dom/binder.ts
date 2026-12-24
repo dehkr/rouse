@@ -16,6 +16,7 @@
  * `a, b` binds twice on one element and the last effect to run wins, with no warning.
  */
 
+import { effectScope } from 'alien-signals';
 import type { RouseApp } from '../app';
 import { directiveSelector, getDirectiveValue, SCOPE_SELECTOR } from '../core/elements';
 import { APP_ROOT_SELECTOR } from '../core/constants';
@@ -163,7 +164,7 @@ export function resolveOwnerState(el: Element, root: Element): Scope {
 
 /**
  * Attaches all bound directives on `el` and returns their cleanups. A binding that throws is
- * reported and skipped.
+ * reported, and the rest still bind.
  */
 export function bindDirectives(el: Element, scope: Scope, app: RouseApp): VoidFn[] {
   return boundDirectiveList.flatMap((directive) => {
@@ -187,13 +188,18 @@ export function bindDirectives(el: Element, scope: Scope, app: RouseApp): VoidFn
     }
 
     return parsed.flatMap(([key, val]) => {
-      // A throw here would lose the cleanups of everything bound so far
-      try {
-        return directive.bind(el, scope, app, key, val ?? '');
-      } catch (error) {
-        err(`rz-${directive.slug}: binding failed.`, el, error);
-        return [];
-      }
+      let cleanups: VoidFn[] | undefined;
+      // An effect that throws on creation stays subscribed but returns no stop function.
+      // The scope owns it, so teardown can still stop it.
+      const stop = effectScope(() => {
+        // A throw here would lose the cleanups of everything bound so far
+        try {
+          cleanups = directive.bind(el, scope, app, key, val ?? '');
+        } catch (error) {
+          err(`rz-${directive.slug}: binding failed.`, el, error);
+        }
+      });
+      return cleanups ?? [stop];
     });
   });
 }
