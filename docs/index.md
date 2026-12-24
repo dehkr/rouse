@@ -597,7 +597,7 @@ A signal also stores exactly what you give it, without a proxy. That suits a lar
 
 ### Computeds
 
-`computed()` derives a value from other state and caches it. Call it to read. It recomputes only when something it read has changed, and only once something asks for the value, which is why the function should be pure.
+`computed()` derives a value from other state and caches it. Call it to read. It recomputes only when something it read has changed, and only once something asks for the value, which is why the function should be pure. If the function throws, every read throws the same error until something it read changes. Getters on reactive objects and stores behave the same way.
 
 When a value derives from one reactive object, write a getter on that object. Reach for `computed()` when the value draws on several sources, or has no object to live on. Here it combines scope state with a store:
 

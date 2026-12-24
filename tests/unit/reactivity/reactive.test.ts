@@ -187,6 +187,53 @@ describe('accessors', () => {
     state.v = 2;
     expect(state._v).toBe(20);
   });
+
+  describe('that throw', () => {
+    const make = (ok: boolean) =>
+      reactive({
+        ok,
+        get v() {
+          if (!this.ok) {
+            throw new Error('boom');
+          }
+          return 'fine';
+        },
+        get outer() {
+          return `outer ${this.v}`;
+        },
+      });
+
+    it.each(['v', 'outer'] as const)(
+      'throw on every read of `%s` until it recovers',
+      (key) => {
+        const state = make(false);
+        expect(() => state[key]).toThrow('boom');
+        expect(() => state[key]).toThrow('boom');
+        state.ok = true;
+        expect(state[key]).toContain('fine');
+        state.ok = false;
+        expect(() => state[key]).toThrow('boom');
+        expect(() => state[key]).toThrow('boom');
+      },
+    );
+
+    it('re-run an effect created while they throw', () => {
+      const state = make(false);
+      const seen: string[] = [];
+      expect(() => track(() => seen.push(state.v))).toThrow('boom');
+      state.ok = true;
+      expect(seen).toEqual(['fine']);
+    });
+
+    it('re-run an effect after they throw in a re-run', () => {
+      const state = make(true);
+      const seen: string[] = [];
+      track(() => seen.push(state.v));
+      expect(() => (state.ok = false)).toThrow('boom');
+      state.ok = true;
+      expect(seen).toEqual(['fine', 'fine']);
+    });
+  });
 });
 
 describe('arrays', () => {

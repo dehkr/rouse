@@ -8,11 +8,6 @@
  * next `apply`. A manual check would re-run on every change to what `compute` reads, and
  * fire the cleanup even when `apply` is skipped.
  *
- * Catch a throw inside the `computed` and rethrow it from the effect body. alien-signals
- * evaluates the `computed` in its dirty check, before it re-arms the effect, so a throw
- * escaping there stops the effect for good. A fresh `ComputeError` always compares
- * changed, and the deps read before the throw stay tracked, so the next write recovers.
- *
  * Only a function return is a cleanup. alien-signals calls any truthy return before
  * the next run, so a concise arrow such as `(t) => document.title = t` would throw.
  * Internal call sites that import alien-signals' `effect` directly skip this guard.
@@ -21,7 +16,8 @@
  * own effect leaves a cleanup nothing calls. Run that cleanup immediately instead.
  */
 
-import { computed, effectScope, effect as rawEffect } from 'alien-signals';
+import { effectScope, effect as rawEffect } from 'alien-signals';
+import { computed } from './computed';
 import { untracked } from './reactive';
 
 type Cleanup = () => void;
@@ -30,14 +26,6 @@ type Cleanup = () => void;
 export interface EffectOptions {
   /** Skip the first `apply`. The next call gets the initial value as `prev`. */
   defer?: boolean;
-}
-
-/** Carries a throw in `compute` out of the `computed`, to rethrow from the effect. */
-class ComputeError {
-  readonly error: unknown;
-  constructor(error: unknown) {
-    this.error = error;
-  }
 }
 
 function asCleanup(value: unknown): Cleanup | undefined {
@@ -123,23 +111,12 @@ export function effect<T>(
 
   let run: () => Cleanup | undefined;
   if (apply) {
-    // alien-signals passes the previous value to a computed getter. A bare signal
-    // as `compute` would write it back, so call `compute` with no arguments.
-    const value = computed<T | ComputeError>(() => {
-      try {
-        return computeOrFn();
-      } catch (error) {
-        return new ComputeError(error);
-      }
-    });
+    const value = computed(computeOrFn);
     let prev: T | undefined;
     let first = true;
 
     run = () => {
       const next = value();
-      if (next instanceof ComputeError) {
-        throw next.error;
-      }
       if (first) {
         first = false;
         if (options?.defer) {

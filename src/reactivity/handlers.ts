@@ -1,5 +1,6 @@
-import { computed, signal, trigger } from 'alien-signals';
+import { signal, trigger } from 'alien-signals';
 import { methodIntercepts } from './arrays';
+import { computed } from './computed';
 import { batch, getRaw, proxiable, toReactive, untracked } from './reactive';
 import { propagateTracker, reportEdit } from './tracking';
 
