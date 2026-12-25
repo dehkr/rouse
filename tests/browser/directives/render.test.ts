@@ -137,20 +137,30 @@ describe('rz-render', () => {
     expect(requested).toHaveBeenCalledTimes(4);
   });
 
-  it('never runs setup for a waiting scope in an instance moved, then removed', async () => {
-    const setup = vi.fn(() => ({}));
-    const items = reactive([{ id: 1 }, { id: 2 }, { id: 3 }]);
-    await mount(
-      `<ul data-rz-scope="s"><template data-rz-render="items" data-rz-key="id">
-        <li><section data-rz-scope="lazy" data-rz-wake="timeout-[30ms]"></section></li>
-      </template></ul>`,
-      { scopes: { s: () => ({ items }), lazy: setup } },
+  it('stops a request in an instance when only its element is removed', async () => {
+    const sent = vi.fn();
+    const { $ } = await mount(
+      `<template data-rz-render="@list.rows">
+        <li><b data-rz-fetch="ping|window: /api/ping" data-rz-place="null"></b></li>
+      </template>`,
+      {
+        stores: { list: { rows: [1] } },
+        setup: (app) =>
+          app.interceptor('request', () => {
+            sent();
+          }),
+      },
     );
-    items.reverse();
+    worker.use(http.get('/api/ping', () => new HttpResponse('pong')));
+    window.dispatchEvent(new Event('ping'));
+    await expect.poll(() => sent.mock.calls.length).toBe(1);
+
+    $('b').remove();
     await nextMicrotask();
-    items.length = 0;
-    await delay(60);
-    expect(setup).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('ping'));
+    await delay(30);
+
+    expect(sent).toHaveBeenCalledOnce();
   });
 
   it('removes a keyed instance without moving the instances after it', async () => {

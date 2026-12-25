@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { mount } from '../helpers/mount';
+import { mount, nextMicrotask } from '../helpers/mount';
 
 /** Sets `document.visibilityState` and fires `visibilitychange`, as a tab switch does. */
 function setVisibility(state: DocumentVisibilityState) {
@@ -72,6 +72,45 @@ describe('page-visible and page-hidden', () => {
 
     setVisibility('hidden');
     setVisibility('visible');
+    expect(fired).toHaveBeenCalledOnce();
+  });
+});
+
+describe('ready and media once their condition holds', () => {
+  it.each(['ready', { media: 'all' }] as const)(
+    'fires after the code that registered it: %o',
+    async (trigger) => {
+      const fired = vi.fn();
+      const { app } = await mount('');
+
+      app.on(trigger as 'ready', fired);
+      expect(fired).not.toHaveBeenCalled();
+
+      await nextMicrotask();
+      expect(fired).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['ready', { media: 'all' }] as const)(
+    "doesn't fire if removed first: %o",
+    async (trigger) => {
+      const fired = vi.fn();
+      const { app } = await mount('');
+
+      app.on(trigger as 'ready', fired)();
+      await nextMicrotask();
+
+      expect(fired).not.toHaveBeenCalled();
+    },
+  );
+
+  it('fires a matching media query once with once', async () => {
+    const fired = vi.fn();
+    const { app } = await mount('');
+
+    app.on({ media: 'all' }, fired, { once: true });
+    await nextMicrotask();
+
     expect(fired).toHaveBeenCalledOnce();
   });
 });

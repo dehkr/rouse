@@ -24,7 +24,8 @@ const mounted = new Set<RouseApp>();
 
 /**
  * Renders `html` into a fresh root, starts an app on it, and resolves after
- * `rz:app:ready`, once `ready`-woken scopes have bound. Unmounted after each test.
+ * `rz:app:ready`. Directives are bound and scopes connected as soon as it's called, before
+ * it resolves. Unmounted after each test.
  */
 export async function mount(html: string, options: MountOptions = {}): Promise<Mounted> {
   const root = document.createElement('div');

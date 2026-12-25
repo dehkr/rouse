@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { rouse } from '../../../src/index';
 import type { RouseApp } from '../../../src/app';
 import { mount, nextFrame } from '../helpers/mount';
@@ -110,27 +110,5 @@ describe('nested app inside an outer scope', () => {
     await nextFrame();
 
     expect(readyStates).toEqual([true]);
-  });
-
-  it("doesn't fire its wake trigger when the outer scope connects", async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const hits: string[] = [];
-    let inner!: RouseApp;
-    await mount(MARKUP.replace('click: @label.hit', 'wake: @label.hit'), {
-      scopes: { outer: () => ({}) },
-      stores: outerStores(hits),
-      setup: (app) => {
-        inner = labelApp(app.root.querySelector('#inner')!, 'inner', hits);
-      },
-    });
-    inner.start();
-    await nextFrame();
-
-    expect(hits).toEqual([]);
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(`'wake' trigger requires an enclosing scope`),
-      expect.anything(),
-    );
-    warn.mockRestore();
   });
 });

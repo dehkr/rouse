@@ -13,8 +13,7 @@ import { openStream, type SseRelease } from './engine';
 
 /**
  * Returns the triggers that close the stream `rz-sse` opened on the same element.
- * The first to fire closes it, unlike `rz-wake`, which waits for all of its triggers.
- * Does nothing without `rz-sse`.
+ * The first to fire closes it. Does nothing without `rz-sse`.
  */
 function readClose(el: Element): TriggerDef[] {
   return core.parseTriggers(getDirectiveValue(el, 'close'));

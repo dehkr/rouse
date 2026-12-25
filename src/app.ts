@@ -24,7 +24,7 @@ import { on, type TriggerSource, triggerSources } from './dom/events';
 import {
   addMountedSlug,
   flushMutations,
-  mountSubtree,
+  mountApp,
   observeApp,
   releaseSubtree,
   unmountSubtree,
@@ -46,14 +46,12 @@ import type {
   RouseFetch,
   ScopeSetup,
   MountedDirective,
-  TriggerDef,
   VoidFn,
 } from './types';
 import { bindToSignal } from './core/abort';
 import { APP_ROOT_SELECTOR } from './core/constants';
 import { fail, info, warn } from './core/diagnostics';
 import { dispatchFrom } from './core/dispatch';
-import { parseTriggers } from './core/parser';
 import { ScopeRegistry } from './core/scope-registry';
 import { isPlainObject } from './core/serializable';
 import { installPlugins, type RousePlugin, resolvePlugins } from './plugin-api';
@@ -75,8 +73,6 @@ export interface RouseConfig {
   credentials?: RequestCredentials;
   /** Default request timeout in milliseconds. `0` (the default) means no timeout. */
   timeout?: number;
-  /** Default scope activation strategy. Overridden by `rz-wake`. */
-  wake?: string;
   /** Plugins to install when the app is created. Throws if a plugin's version doesn't match core. */
   plugins?: readonly RousePlugin[];
 }
@@ -92,7 +88,6 @@ interface ResolvedConfig {
   // Left unset so fetch() applies its own default
   credentials?: RequestCredentials;
   timeout: number;
-  wake: string;
   /** The installed plugins, each listed once. */
   plugins: readonly RousePlugin[];
 }
@@ -127,12 +122,6 @@ export class RouseApp {
   public readonly stores: StoreManager;
   /** @internal */
   public _registry: ScopeRegistry;
-  /**
-   * The `wake` config, parsed once. A scope without `rz-wake` waits on these.
-   *
-   * @internal
-   */
-  public readonly _wakeTriggers: TriggerDef[];
 
   /**
    * Makes a network request using the app's configuration. Registered interceptors,
@@ -224,13 +213,8 @@ export class RouseApp {
       headers: config.headers ?? {},
       credentials: config.credentials,
       timeout: config.timeout ?? 0,
-      wake: config.wake?.trim() || 'ready',
       plugins,
     };
-
-    // Malformed `wake` warns once here and falls back to `'ready'`
-    const wake = parseTriggers(this.config.wake);
-    this._wakeTriggers = wake.length ? wake : [{ event: 'ready', options: {} }];
 
     this._interceptors = {
       request: new Set(),
@@ -408,7 +392,8 @@ export class RouseApp {
 
   /**
    * Scans markup under `root`, creates stores, mounts scopes, binds directives, and
-   * starts observing DOM mutations.
+   * starts observing DOM mutations. Each scope's setup and `connect()` run before this
+   * returns, so register stores, scopes, and interceptors first.
    *
    * Fires `rz:app:start` before scanning, and `rz:app:ready` on the next animation frame
    * once `isReady` is true. Subsequent calls or calls after `destroy()` warn and do
@@ -440,7 +425,7 @@ export class RouseApp {
     // Observe before mounting so DOM added by scope setups is still scanned
     observeApp(this);
 
-    mountSubtree(this.root, this);
+    mountApp(this);
 
     requestAnimationFrame(() => {
       if (this.#destroyed) {

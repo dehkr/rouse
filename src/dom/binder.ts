@@ -33,8 +33,8 @@ const globalBindings = new WeakMap<Element, VoidFn[]>();
 const scopeBindings = new WeakMap<Element, HTMLElement>();
 /** Maps `rz-render` instance roots to their render context. */
 const renderOwned = new WeakMap<Element, Scope>();
-/** Maps awake scope elements (subtree bound, `connect` hook run) to their bound state. */
-const awakeScopes = new WeakMap<Element, Scope>();
+/** Maps scope elements to the state their directives bind against. */
+const scopeStates = new WeakMap<Element, Scope>();
 /** Maps app roots to their attached `RouseApp` instance. */
 const appInstances = new WeakMap<Element, RouseApp>();
 
@@ -93,11 +93,6 @@ export function closestScope(el: Element, app: RouseApp): HTMLElement | null {
   return scopeEl && app.root.contains(scopeEl) ? scopeEl : null;
 }
 
-/** Checks whether a scope element is awake. */
-export function isScopeAwake(el: Element): boolean {
-  return awakeScopes.has(el);
-}
-
 /** Sets the bound directives to scan for. `app.ts` calls it once, at module load. */
 export function registerBoundDirectives(directives: readonly BoundDirective[]): void {
   boundDirectiveList = directives;
@@ -141,14 +136,14 @@ function withRenderItem(state: Scope, scopeEl: Element, root: Element): Scope {
 
 /**
  * Returns the state `el` binds against: the nearest scope or render context within `root`.
- * With neither, or with a scope that isn't awake, only an enclosing instance's `~item`
- * resolves.
+ * With neither, or with a scope that failed to set up, only an enclosing instance's
+ * `~item` resolves.
  */
 export function resolveOwnerState(el: Element, root: Element): Scope {
   for (let node: Element | null = el; node; node = node.parentElement) {
     // Before the render check: a scope on an instance root owns that element
     if (node.matches(SCOPE_SELECTOR)) {
-      return awakeScopes.get(node) ?? withRenderItem(EMPTY_SCOPE, node, root);
+      return scopeStates.get(node) ?? withRenderItem(EMPTY_SCOPE, node, root);
     }
     const ctx = renderOwned.get(node);
     if (ctx) {
@@ -355,16 +350,18 @@ function runHook(instance: Scope, name: 'connect' | 'disconnect', root: Element)
 }
 
 /**
- * Binds a scope instance to its DOM subtree: scans and binds directives, runs the `connect`
- * hook, and dispatches `rz:scope:connect`. Returns the scope's DOM lifecycle handle:
+ * Binds a scope instance to its DOM subtree. Returns the scope's DOM lifecycle handle:
  *
+ * - `connect()`: run the `connect` hook, then dispatch `rz:scope:connect`.
  * - `scan(el)`: bind directives on a newly added node within the scope.
  * - `teardown(el)`: run cleanups for a removed node and its subtree.
- * - `unbindDom()`: run all cleanups, then `disconnect` and `rz:scope:disconnect`.
+ * - `unbindDom()`: run all cleanups, then `disconnect` and `rz:scope:disconnect` if the
+ *   scope connected.
  */
 export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
   const elementCleanups = new Map<Element, VoidFn[]>();
   const state = withRenderItem(instance, root, app.root);
+  let connected = false;
 
   function runCleanup(el: Element) {
     // Only this scope's elements: a removed subtree can hold a nested scope's
@@ -411,24 +408,26 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
     }
   }
 
-  scan(root);
-
-  runHook(instance, 'connect', root);
-
-  // Mark before dispatch: an `rz:scope:connect` listener that swaps in DOM triggers a
-  // scan, and `rz-wake` inside it must find an awake scope.
-  awakeScopes.set(root, state);
-
-  dispatchFrom(root, app.root, 'rz:scope:connect', { instance, host: root });
+  function connect() {
+    connected = true;
+    runHook(instance, 'connect', root);
+    dispatchFrom(root, app.root, 'rz:scope:connect', { instance, host: root });
+  }
 
   function unbindDom() {
     for (const el of elementCleanups.keys()) {
       runCleanup(el);
     }
-    runHook(instance, 'disconnect', root);
-    awakeScopes.delete(root);
-    dispatchFrom(root, app.root, 'rz:scope:disconnect', { instance, host: root });
+    if (connected) {
+      runHook(instance, 'disconnect', root);
+      dispatchFrom(root, app.root, 'rz:scope:disconnect', { instance, host: root });
+    }
+    scopeStates.delete(root);
   }
 
-  return { unbindDom, scan, teardown };
+  // Set before binding, so a request sent during the scan or `connect()` reads this state
+  scopeStates.set(root, state);
+  scan(root);
+
+  return { connect, unbindDom, scan, teardown };
 }

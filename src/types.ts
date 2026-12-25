@@ -293,9 +293,9 @@ export type ActionFn = (e?: Event) => void;
  * state/methods.
  */
 export type Scope = Record<string, any> & {
-  /** Lifecycle hook, run when the scope connects (bindings attached). */
+  /** Lifecycle hook, run once the page or inserted markup is scanned and its directives attached. */
   connect?: () => void;
-  /** Lifecycle hook, run when the scope disconnects (bindings detached). */
+  /** Lifecycle hook, run when a connected scope is torn down, after its bindings detach. */
   disconnect?: () => void;
 };
 
@@ -444,7 +444,7 @@ export type EventCallback<E> = ((ev: E) => void) | { handleEvent(ev: E): void };
 
 /**
  * Binds state to an element, once per `key: value` segment. Paths resolve against the
- * nearest render item or awake scope; outside both, only `@store` paths resolve.
+ * nearest render item or scope; outside both, only `@store` paths resolve.
  */
 export interface BoundDirective {
   /** The `rz-*` attribute name (prefix omitted) this directive handles. */
@@ -472,8 +472,9 @@ export interface BoundDirective {
 }
 
 /**
- * Acts on an element's `[trigger]: [subject]` pairs without binding to state, so it
- * mounts once per element when the element appears, whether or not its scope is awake.
+ * Acts on an element's `[trigger]: [subject]` pairs without binding to state, so the app
+ * owns it, not a scope. It mounts once per element when the element appears, and works even
+ * if the enclosing scope fails to set up.
  */
 export interface MountedDirective {
   /** The `rz-*` attribute name (prefix omitted) this directive handles. */

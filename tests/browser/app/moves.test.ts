@@ -262,13 +262,20 @@ describe('an element moved within its app', () => {
     expect(span.textContent).toBe('two');
   });
 
-  it('does not resend a ready request when its trigger moves', async () => {
+  it.each([
+    ['outside any scope', '<div>', '<section></section>'],
+    [
+      'to another scope',
+      '<div data-rz-scope="a">',
+      '<section data-rz-scope="b"></section>',
+    ],
+  ])('does not resend a ready request when its trigger moves %s', async (_, from, to) => {
     worker.use(http.get('/api/ping', () => new HttpResponse('pong')));
     let sent = 0;
     const { $ } = await mount(
-      `<div><button data-rz-fetch="ready: /api/ping" data-rz-place="null"></button></div>
-       <section></section>`,
+      `${from}<button data-rz-fetch="ready: /api/ping" data-rz-place="null"></button></div>${to}`,
       {
+        scopes: { a: () => ({}), b: () => ({}) },
         setup: (a) =>
           a.interceptor('request', () => {
             sent++;

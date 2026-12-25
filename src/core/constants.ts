@@ -28,7 +28,6 @@ export const DIRECTIVE_SLUGS = [
   'place',
   'request',
   'send',
-  'wake',
 ] as const;
 
 /** Directive name without the `data-rz-` prefix. */

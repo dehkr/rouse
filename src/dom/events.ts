@@ -5,7 +5,10 @@
  * after a native event shadows it on every element. Filtering by page state does justify
  * a source: `page-visible` and `page-hidden` split `visibilitychange`, which the grammar
  * can't. A source that only fans out to DOM events earns a place only when the grammar
- * can't express the combination, as with `interact` under `rz-wake`'s AND.
+ * can't express the combination.
+ *
+ * A source never fires while it attaches, since that would run its action before the scopes
+ * in the scan connect. One whose condition already holds fires through `afterScan`.
  *
  * A source taking an argument needs its type in `TriggerSourceArgs` (plus the
  * `RequiredArgSource` exclusion if it's optional), a `fromArg` if the HTML text isn't
@@ -18,10 +21,8 @@
 
 import type { RouseApp } from '../app';
 import { bindToSignal } from '../core/abort';
-import { getDirectiveValue } from '../core/elements';
 import { STORE_PREFIX } from '../core/constants';
 import { warn } from '../core/diagnostics';
-import { parseTriggers } from '../core/parser';
 import { parseStoreRef } from '../core/resolve';
 import { hasPlugin, needsPlugin, PLUGIN_TRIGGERS } from '../core/plugins';
 import { getPathRoot } from '../core/path';
@@ -36,7 +37,6 @@ import type {
   TriggerModifiers,
   VoidFn,
 } from '../types';
-import { closestScope, getApp, isScopeAwake } from './binder';
 import { compileModifiers, resolveListenerTarget } from './modifiers';
 
 export interface TriggerContext {
@@ -302,9 +302,6 @@ export function dispatchTrigger(
  * Runs a trigger source with `once` enforced centrally, so no source hand-rolls it.
  * Teardown runs before the action, matching `attachListener`, so a throwing action
  * still detaches.
- *
- * A source can fire while it's still attaching, before its teardown exists, as with a
- * `media` query that already matches. `fired` is checked after attach to catch that.
  */
 function attachTriggerSource(
   handler: TriggerSourceHandler,
@@ -314,80 +311,30 @@ function attachTriggerSource(
     return handler(ctx);
   }
 
-  const action = ctx.action;
-  let cleanup: VoidFn | null = null;
-  let fired = false;
-
-  ctx.action = (e?: Event) => {
-    if (fired) {
-      return;
-    }
-    fired = true;
-    cleanup?.();
-    action(e);
-  };
-
-  cleanup = handler(ctx);
-  if (fired) {
-    cleanup?.();
-  }
+  const cleanup = handler({
+    ...ctx,
+    action: (e?: Event) => {
+      cleanup?.();
+      ctx.action(e);
+    },
+  });
 
   return cleanup;
 }
 
 /**
- * Fires `onWake` once every `rz-wake` trigger has fired. Returns a cleanup that aborts
- * pending triggers on early teardown. `triggers` is never empty: a scope without `rz-wake`
- * uses the app's `wake` config.
+ * Runs `action` from a microtask, once the scan attaching the trigger has connected its
+ * scopes. Returns a function that cancels it.
  */
-export function attachWakeStrategies(
-  el: Element,
-  app: RouseApp,
-  triggers: TriggerDef[],
-  onWake: VoidFn,
-): VoidFn {
-  let pending = triggers.length;
-  let isAwake = false;
-  let cleanups: VoidFn[] = [];
-  const teardown = () => cleanups.forEach((cleanup) => cleanup());
-
-  // Whitespace means AND here and nowhere else. To wake on any of several signals, use a
-  // trigger source that fans out behind one trigger, like `interact`.
-  const satisfy = () => {
-    pending--;
-
-    if (pending === 0) {
-      isAwake = true;
-      teardown();
-      onWake();
+function afterScan(action: ActionFn): VoidFn {
+  let live = true;
+  queueMicrotask(() => {
+    if (live) {
+      action();
     }
-  };
-
-  cleanups = triggers.map((trigger) => {
-    let satisfied = false;
-
-    return dispatchTrigger(trigger, {
-      el,
-      app,
-      action: () => {
-        if (satisfied) {
-          return;
-        }
-        satisfied = true;
-        satisfy();
-      },
-    });
   });
-
-  // A gate can be satisfied while it's still attaching, before its cleanup exists
-  if (isAwake) {
-    teardown();
-  }
-
   return () => {
-    if (!isAwake) {
-      teardown();
-    }
+    live = false;
   };
 }
 
@@ -396,11 +343,10 @@ export const triggerSources: Record<string, TriggerSource> = {
   /** Fires when the RouseApp instance is fully initialized. */
   ready: {
     attach: ({ app, action }) => {
-      // Fires immediately for anything bound after the app is up, which is why there
-      // isn't a separate source for "this element was just mounted".
+      // Fires for anything bound after the app is up, which is why there isn't a
+      // separate source for "this element was just mounted".
       if (app.isReady) {
-        action();
-        return null;
+        return afterScan(action);
       }
 
       // Only act on `rz:app:ready` from this app, not one that bubbles from a nested app
@@ -416,53 +362,13 @@ export const triggerSources: Record<string, TriggerSource> = {
     },
   },
 
-  /** Fires when the nearest enclosing scope wakes. */
-  wake: {
-    attach: ({ el, app, action }) => {
-      const scopeEl = closestScope(el, app);
-
-      if (!scopeEl) {
-        if (__DEV__) {
-          warn(`The 'wake' trigger requires an enclosing scope element.`, el);
-        }
-        return null;
-      }
-
-      if (!getApp(scopeEl, app)) {
-        return null;
-      }
-
-      // `closest` includes the element, so a scope gated on `wake` waits for itself. Keep the
-      // rule uniform, without treating `wake` on a scope element as the parent scope's.
-      if (__DEV__ && scopeEl === el && gatesOnWake(el)) {
-        warn(`The 'wake' trigger can't be used to wake its own scope element.`, el);
-      }
-
-      // A directive mounted into a scope that connected earlier missed the event.
-      // The listener still attaches, so a later reconnect fires too.
-      if (isScopeAwake(scopeEl)) {
-        action();
-      }
-
-      const onConnect = (e: Event) => {
-        // rz:scope:connect bubbles, so a descendant scope's connect would trigger action
-        if (e.target === scopeEl) {
-          action(e);
-        }
-      };
-
-      scopeEl.addEventListener('rz:scope:connect', onConnect);
-      return () => scopeEl.removeEventListener('rz:scope:connect', onConnect);
-    },
-  },
-
   /** Fires once after a specified period (`setTimeout`). */
   timeout: { attach: (ctx) => attachTimingSource('timeout', ctx) },
 
   /** Fires repeatedly on a timer (`setInterval`). */
   interval: { attach: (ctx) => attachTimingSource('interval', ctx) },
 
-  /** Fires when a media query matches, including on attach if it already does. */
+  /** Fires when a media query matches, including after the scan if it already does. */
   media: {
     attach: ({ el, arg: query, action }) => {
       if (typeof query !== 'string' || !query) {
@@ -482,9 +388,7 @@ export const triggerSources: Record<string, TriggerSource> = {
         warn(`Invalid media query '${query}'. It will never match.`, el);
       }
 
-      if (mql.matches) {
-        action();
-      }
+      const cancel = mql.matches ? afterScan(action) : undefined;
 
       const changeHandler = (e: MediaQueryListEvent) => {
         if (e.matches) {
@@ -493,7 +397,10 @@ export const triggerSources: Record<string, TriggerSource> = {
       };
 
       mql.addEventListener('change', changeHandler);
-      return () => mql.removeEventListener('change', changeHandler);
+      return () => {
+        cancel?.();
+        mql.removeEventListener('change', changeHandler);
+      };
     },
   },
 
@@ -652,12 +559,6 @@ function attachTimingSource(type: 'timeout' | 'interval', ctx: TriggerContext) {
 
   const id = setup(ctx.action, ms);
   return () => clear(id);
-}
-
-/** Checks if an element's own `rz-wake` includes `wake`. */
-function gatesOnWake(el: Element): boolean {
-  const value = getDirectiveValue(el, 'wake');
-  return !!value && parseTriggers(value).some((trigger) => trigger.event === 'wake');
 }
 
 /**

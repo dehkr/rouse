@@ -10,78 +10,42 @@
 import { effectScope } from 'alien-signals';
 import type { RouseApp } from '../app';
 import { err, fail, warn } from '../core/diagnostics';
-import type { ScopeCtx, ScopeSetup, VoidFn, TriggerDef } from '../types';
+import type { ScopeCtx, ScopeSetup, VoidFn } from '../types';
 import { bindScope } from './binder';
-import { attachWakeStrategies } from './events';
 import { getDirectiveValue } from '../core/elements';
-import { parseTriggers } from '../core/parser';
 
 type ScopeHandle = ReturnType<typeof createScope>;
 const instanceMap = new WeakMap<HTMLElement, ScopeHandle>();
-/** Cancel functions for the `rz-wake` gates of scopes that haven't woken yet. */
-const pendingWakes = new WeakMap<HTMLElement, VoidFn>();
+/** Scope elements already set up or attempted, so a re-scan doesn't repeat a failed setup. */
+const initialized = new WeakSet<HTMLElement>();
 
 /**
- * Initializes a scope element by resolving its setup function and attaching its `rz-wake` gate.
+ * Runs the setup registered for scope element `el` and binds its region. Returns a function
+ * that connects the scope, for the scan to call once everything in it is attached.
  */
-export function initScopeElement(el: HTMLElement, app: RouseApp) {
-  // A re-scan of a mounted or waiting host, such as a moved `rz-render` instance,
-  // must not attach a second wake gate: the first gate's cancel would be lost.
-  if (instanceMap.has(el) || pendingWakes.has(el)) {
+export function initScopeElement(el: HTMLElement, app: RouseApp): VoidFn | undefined {
+  if (initialized.has(el)) {
     return;
   }
+  initialized.add(el);
 
-  const scopeName = readScope(el);
-  if (scopeName === null) {
-    return;
-  }
-
-  let setup: ScopeSetup;
-
-  if (scopeName === '') {
-    setup = () => ({});
-  } else {
-    const scope = app._registry.get(scopeName);
-    if (!scope) {
-      if (__DEV__) {
-        warn(`Scope '${scopeName}' is not defined.`);
-      }
-      return;
+  const name = getDirectiveValue(el, 'scope');
+  const setup: ScopeSetup | undefined = name ? app._registry.get(name) : () => ({});
+  if (!setup) {
+    if (__DEV__) {
+      warn(`Scope '${name}' is not defined.`);
     }
-    setup = scope;
-  }
-
-  const strategies = readWake(el, app);
-
-  let waked = false;
-  const cancel = attachWakeStrategies(el, app, strategies, () => {
-    waked = true;
-    pendingWakes.delete(el);
-    initScopeInstance(el, app, setup);
-  });
-
-  // A gate satisfied while attaching has nothing left to cancel
-  if (!waked) {
-    pendingWakes.set(el, cancel);
-  }
-}
-
-/** Initializes a scope instance on `el`. */
-function initScopeInstance(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
-  if (instanceMap.has(el)) {
     return;
   }
-  instanceMap.set(el, createScope(el, app, setup));
+
+  const scope = createScope(el, app, setup);
+  instanceMap.set(el, scope);
+  return scope._connect;
 }
 
-/**
- * Tears down `el`'s scope instance, or cancels its pending `rz-wake` gate, which keeps setup
- * from running on a detached host. `_destroy()` fires `rz:scope:disconnect`.
- */
+/** Tears down `el`'s scope instance. A scope that connected fires `rz:scope:disconnect`. */
 export function destroyInstance(el: HTMLElement) {
-  pendingWakes.get(el)?.();
-  pendingWakes.delete(el);
-
+  initialized.delete(el);
   instanceMap.get(el)?._destroy();
   instanceMap.delete(el);
 }
@@ -156,20 +120,18 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
     cleanups.push(stopBindingScope);
   }
 
+  // Runs in its own effect scope, so effects created in `connect()` stop with the scope.
+  // Skips a host that an earlier `connect()` in the scan removed.
+  const connect = () => {
+    if (binding && !isDestroyed && app.root.contains(el)) {
+      cleanups.push(effectScope(binding.connect));
+    }
+  };
+
   return {
+    _connect: connect,
     _scan: (node: Element) => binding?.scan(node),
     _teardown: (node: Element) => binding?.teardown(node),
     _destroy: destroy,
   };
-}
-
-/** Returns `el`'s `rz-scope` value, or `null` if it has none. */
-function readScope(el: Element): string | null {
-  return getDirectiveValue(el, 'scope');
-}
-
-/** Returns the triggers in `el`'s `rz-wake`. Without any, returns the app's `wake` config. */
-function readWake(el: Element, app: RouseApp): TriggerDef[] {
-  const triggers = parseTriggers(getDirectiveValue(el, 'wake'));
-  return triggers.length ? triggers : app._wakeTriggers;
 }

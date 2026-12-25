@@ -7,9 +7,9 @@
  * that group's step:
  *
  * - Bound, when it binds state per segment: an entry in `BOUND_DIRECTIVES`.
- * - Mounted, when it acts on its triggers without binding state, so it mounts whether or
- *   not a scope is awake: an entry in `MOUNTED_DIRECTIVES`, or `app._addMountedDirective`
- *   in a plugin's `install`.
+ * - Mounted, when it acts on its triggers without binding state, so the app owns it, not a
+ *   scope: an entry in `MOUNTED_DIRECTIVES`, or `app._addMountedDirective` in a plugin's
+ *   `install`.
  *   A plugin-owned slug also goes in `PLUGIN_DIRECTIVES` (`core/plugins.ts`).
  * - Config, when it only configures other behavior: a `read<Slug>` function in the module
  *   that reads it, with no registration.

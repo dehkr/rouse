@@ -1,10 +1,13 @@
 /*
- * Mount order is behavior: stores -> global bound directives -> scopes -> scope scan ->
- * mounted directives. Stores come first so `@store` references resolve for the rest.
- * Whatever can fire events or read values comes after the bindings that hear or fill
- * them: scope setup and `connect()` run during the mount of markup added after
- * `rz:app:ready`, as do `ready` triggers. A store that a scope's setup creates is too
- * late for bindings outside the scope, on page load as much as after it.
+ * Mount order is behavior, and the same on page load as for markup added later: stores ->
+ * bound directives outside the new scopes -> each new scope in document order -> mounted
+ * directives -> every `connect()`.
+ *
+ * - Stores come first so `@store` references resolve for the rest. A store that a scope's
+ *   setup creates is too late for bindings outside the scope.
+ * - Mounted directives come after bindings, so `rz-model` writes before a request on the
+ *   same event reads.
+ * - `connect()` comes last, so an event it dispatches reaches every directive in the scan.
  *
  * Mounted directives mount one pass per directive, since mount order decides request
  * order, and tear down element by element through one selector. The mount record holds
@@ -159,10 +162,34 @@ function forEachOwned<T extends Element>(
 }
 
 /**
+ * Sets up every scope in `root`'s subtree that belongs to `app`, and adds its connect
+ * function to `connects`.
+ */
+function mountScopes(root: Element, app: RouseApp, connects: VoidFn[]) {
+  // A `NodeIterator` is live. It reaches scopes in the rows `rz-render` adds as a scope
+  // binds, and skips a host that an earlier setup removed.
+  const nodes = document.createNodeIterator(root, NodeFilter.SHOW_ELEMENT);
+  for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+    const el = node as HTMLElement;
+    if (!el.matches(SCOPE_SELECTOR) || !getApp(el, app)) {
+      continue;
+    }
+    // An async setup throws, which must not stop the rest of the scan
+    isolate(() => {
+      const connect = initScopeElement(el, app);
+      if (connect) {
+        connects.push(connect);
+      }
+    });
+  }
+}
+
+/**
  * Sets up everything in `root`'s subtree, root included, that belongs to `app`. Shared by
  * `app.start()` and the observer, so a directive registered here is scanned on both paths.
+ * The caller runs `connects` once its whole scan is done.
  */
-export function mountSubtree(root: Element, app: RouseApp) {
+function mountSubtree(root: Element, app: RouseApp, connects: VoidFn[]) {
   // Before every scan, so none of them binds or checks a `<defs>` prototype
   captureRenderDefs(root);
 
@@ -188,19 +215,26 @@ export function mountSubtree(root: Element, app: RouseApp) {
     }
   }
 
-  forEachOwned<HTMLElement>(root, SCOPE_SELECTOR, app, (el) => initScopeElement(el, app));
-
   // `closest` matches self, so a scope element would scan itself and double-bind.
-  // `initScopeElement` already handled it above.
+  // `mountScopes` handles it.
   if (ownerScope && !hasDirective(root, 'scope') && getApp(ownerScope, app)) {
     scanScopeNode(ownerScope, root);
   }
+
+  mountScopes(root, app, connects);
 
   for (const directive of app._mountedDirectives.values()) {
     forEachOwned(root, directiveSelector(directive.slug), app, (el) =>
       mountDirective(el, app, directive),
     );
   }
+}
+
+/** Mounts everything in `app.root`, then connects its scopes. */
+export function mountApp(app: RouseApp) {
+  const connects: VoidFn[] = [];
+  mountSubtree(app.root, app, connects);
+  connects.forEach((connect) => connect());
 }
 
 /**
@@ -277,12 +311,14 @@ export function flushMutations() {
 }
 
 function applyMutations(mutations: MutationRecord[]) {
+  const connects: VoidFn[] = [];
+
   for (const mutation of mutations) {
     for (const node of mutation.addedNodes) {
       // A subtree added and removed in the same task is reported but detached, and
       // mounting it would raise false ownership warnings.
       if (node.nodeType === Node.ELEMENT_NODE && node.isConnected) {
-        mountAdded(node as Element);
+        mountAdded(node as Element, connects);
       }
     }
 
@@ -296,6 +332,8 @@ function applyMutations(mutations: MutationRecord[]) {
       );
     }
   }
+
+  connects.forEach((connect) => connect());
 }
 
 /**
@@ -319,12 +357,12 @@ function movedWithinApp(el: Element, oldParent: Node): boolean {
  * Mounts an added subtree for each app it touches: the apps whose root contains it,
  * and the apps whose root it contains, which moved with it.
  */
-function mountAdded(node: Element) {
+function mountAdded(node: Element, connects: VoidFn[]) {
   for (const app of observedApps) {
     if (app.root.contains(node)) {
-      isolate(() => mountSubtree(node, app));
+      isolate(() => mountSubtree(node, app, connects));
     } else if (node.contains(app.root)) {
-      isolate(() => mountSubtree(app.root, app));
+      isolate(() => mountSubtree(app.root, app, connects));
     }
   }
 }
