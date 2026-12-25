@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Log a binding that throws, such as `rz-text` on a failing getter, and bind the rest, instead of aborting `app.start()` or leaving the rest of its scope unbound and never torn down.
+- Log an error thrown by a binding, such as `rz-text` on a failing getter, instead of aborting `app.start()` or leaving other bindings unbound, stale, or never torn down.
 - Ensure a `computed()` or a `reactive()` object or store getter that throws does so on every read, and re-run the effects and bindings that read it once it recovers.
 - Bind the directives of a scope on any top-level element of an `rz-render` instance, and resolve `rz-send` paths against that scope's state.
 - Resolve `~item` and the handler's `render` for scopes inside `rz-render` instances instead of leaving both empty.

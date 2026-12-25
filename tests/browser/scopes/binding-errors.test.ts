@@ -124,4 +124,111 @@ describe('a binding that throws', () => {
       expect(getter).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ['rz-text', `<i data-rz-text="@list.bad"></i>`],
+    ['rz-model', `<input data-rz-model="@list.bad">`],
+    ['rz-render', `<template data-rz-render="@list.bad"><i></i></template>`],
+    ['rz-prop', `<progress data-rz-prop="value: @list.rejected"></progress>`],
+  ])('keeps later bindings current when %s fails on an update', async (slug, html) => {
+    const list = {
+      n: 0,
+      get bad() {
+        if (this.n === 1) {
+          throw new Error('boom');
+        }
+        return [this.n];
+      },
+      // `<progress>` throws on a value that isn't a number
+      get rejected() {
+        return this.n === 1 ? 'abc' : this.n;
+      },
+      get double() {
+        return this.n * 2;
+      },
+    };
+    const { app, $ } = await mount(`${html}<b data-rz-text="@list.double"></b>`, {
+      stores: { list },
+    });
+    const store = app.stores.get('list') as typeof list;
+
+    store.n = 1;
+    expect($('b').textContent).toBe('2');
+    expect(console.error).toHaveBeenCalledOnce();
+    expect(vi.mocked(console.error).mock.calls[0]![0]).toContain(slug);
+
+    store.n = 2;
+    expect($('b').textContent).toBe('4');
+  });
+
+  it('clears the element while its getter fails', async () => {
+    const list = {
+      ok: true,
+      get v() {
+        if (!this.ok) {
+          throw new Error('boom');
+        }
+        return 'fine';
+      },
+    };
+    const { app, $ } = await mount(`<b data-rz-text="@list.v"></b>`, {
+      stores: { list },
+    });
+    const store = app.stores.get('list') as typeof list;
+
+    store.ok = false;
+    expect($('b').textContent).toBe('');
+    store.ok = true;
+    expect($('b').textContent).toBe('fine');
+  });
+
+  it('still writes state from rz-model when the getter fails at bind', async () => {
+    const list = {
+      ok: false,
+      text: 'a',
+      get v() {
+        if (!this.ok) {
+          throw new Error('boom');
+        }
+        return this.text;
+      },
+      set v(next: string) {
+        this.text = next;
+      },
+    };
+    const { app, $ } = await mount(`<input data-rz-model="@list.v">`, {
+      stores: { list },
+    });
+    const store = app.stores.get('list') as typeof list;
+    store.ok = true;
+
+    const input = $('input') as HTMLInputElement;
+    expect(input.value).toBe('a');
+    input.value = 'b';
+    input.dispatchEvent(new Event('input'));
+    expect(store.text).toBe('b');
+  });
+
+  it('is stopped with its element when the bind itself throws', async () => {
+    const readKey = vi.fn(() => {
+      throw new Error('boom');
+    });
+    const makeRow = () => ({
+      get id() {
+        return readKey();
+      },
+    });
+    const { app, $ } = await mount(
+      `<div id="w"><template data-rz-render="@list.rows" data-rz-key="id"><i></i></template></div>`,
+      { stores: { list: { rows: [makeRow()] } } },
+    );
+    expect(console.error).toHaveBeenCalledOnce();
+
+    $('#w').remove();
+    // Teardown runs in a MutationObserver callback
+    await new Promise((resolve) => setTimeout(resolve));
+    readKey.mockClear();
+    (app.stores.get('list') as { rows: unknown[] }).rows = [makeRow()];
+    expect(readKey).not.toHaveBeenCalled();
+  });
 });

@@ -1,6 +1,6 @@
 import { effect } from 'alien-signals';
 import { warn } from '../core/diagnostics';
-import { resolveBoundValue } from '../core/invoke';
+import { resolveBoundValue, runBinding } from '../core/invoke';
 import {
   applyStyles,
   setStyleProperty,
@@ -31,12 +31,10 @@ function writerDirective(
     bind(el, scope, app, key, value) {
       return [
         effect(() => {
-          write(
-            el,
-            key,
-            resolveBoundValue(value || key, scope, app.stores, el, slug),
-            value,
-          );
+          runBinding(el, slug, () => {
+            const resolved = resolveBoundValue(value || key, scope, app.stores, el, slug);
+            write(el, key, resolved, value);
+          });
         }),
       ];
     },

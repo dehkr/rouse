@@ -821,7 +821,7 @@ Methods called from directives receive `{ el, e, render }` (`HandlerCtx`).
 
 Inside a method, `this` is the object that holds it, as in any JS method call: the scope for `save`, `actions` for `actions.save`, the store for `@cart.clear`, and the item for `~item.toggle`. Because `rz-on` resolves its path on each trigger, a keyed `rz-render` instance always calls the method on its current item. The path must already name a function when `rz-on` binds, though. If it doesn't, `rz-on` warns and attaches no triggers, and a function assigned to that path later never gets called. Display bindings call functions the same way, so when a path in `rz-text`, `rz-attr`, or a similar directive names a function, Rouse calls it and writes the return value.
 
-When a method throws or its promise rejects, Rouse logs the error, in production too, and doesn't rethrow it. The trigger keeps working, and a binding whose function throws writes `undefined`. To react to a failure, catch it inside the method.
+When a method throws or its promise rejects, Rouse logs the error, in production too, and doesn't rethrow it. The trigger keeps working, and a binding whose function throws writes `undefined`. A getter that throws is handled the same way, and the element updates once the getter recovers. To react to a failure, catch it inside the method.
 
 ### Lifecycle hooks
 
@@ -832,7 +832,7 @@ When a method throws or its promise rejects, Rouse logs the error, in production
 | `connect()` | Once per instance, after the region's directives bind | setup -> bind -> `connect()` -> `rz:scope:connect` |
 | `disconnect()` | On teardown: the host is removed or moves to another app, or `app.destroy()` | `term` aborts -> bindings detach -> `disconnect()` -> `rz:scope:disconnect` |
 
-Setup runs before any directive binds. Work that needs bound DOM, such as measuring, focusing, or mounting a third-party widget, belongs in `connect()`. If either hook throws, Rouse logs the error and still completes the mount or teardown. A getter that throws while a directive binds is handled the same way: Rouse logs the error and binds the rest. The element updates once the getter stops throwing.
+Setup runs before any directive binds. Work that needs bound DOM, such as measuring, focusing, or mounting a third-party widget, belongs in `connect()`. If either hook throws, Rouse logs the error and still completes the mount or teardown.
 
 ```js
 // Markup: <textarea data-rz-model="state.body"></textarea>
