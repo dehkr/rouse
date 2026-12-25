@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** Report an error thrown when an `effect()` re-runs or cleans up through `reportError()` instead of throwing it from the write that triggered it, so other effects and bindings still update. Replace a `try`/`catch` around the write with one inside the effect.
 - Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
 - Fire a `timeout` trigger with a delay of `0` on the next task, matching `setTimeout`, instead of never firing.
 - Ignore the `outside` modifier on `sse-[name]` triggers.

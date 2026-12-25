@@ -656,7 +656,7 @@ effect(() => {
 
 How long an effect lives depends on where you create it. Effects created during scope setup or `connect()` stop with the scope. One created later, in an event handler, in a timer, or after an `await`, is yours to stop, for example with `term.addEventListener('abort', effect(fn))`. `term` comes from the [setup context](#setup-context). An effect created inside another effect stops before the outer one runs again, and when the outer one stops.
 
-If `fn`, `compute`, or `apply` throws, the error surfaces at the write that triggered it, or out of the initial `effect()` call. The effect stays subscribed and runs again on the next change.
+If `fn`, `compute`, or `apply` throws on the first run, the error comes out of the `effect()` call. On a later run, Rouse passes the error to `reportError()`, so it appears in the console as uncaught and reaches `window.onerror`. The write that triggered the run doesn't throw, and other effects and bindings still update. A cleanup that throws is reported the same way. Either way, the effect stays subscribed and runs again on the next change. To handle a failure, catch it inside the effect.
 
 ### Batching
 

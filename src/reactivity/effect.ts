@@ -14,6 +14,10 @@
  *
  * alien-signals stores a run's cleanup after the run returns, so a run that stops its
  * own effect leaves a cleanup nothing calls. Run that cleanup immediately instead.
+ *
+ * Report a throw in a re-run or a cleanup instead of letting it escape. alien-signals drops
+ * every effect queued after one that throws, and a dropped effect that reads a `computed`
+ * misses later writes too. Bindings share that queue, so they would go stale.
  */
 
 import { effectScope, effect as rawEffect } from 'alien-signals';
@@ -30,6 +34,11 @@ export interface EffectOptions {
 
 function asCleanup(value: unknown): Cleanup | undefined {
   return typeof value === 'function' ? (value as Cleanup) : undefined;
+}
+
+/** Reports `error` as uncaught. Untracked, since `error` listeners run synchronously. */
+function report(error: unknown): void {
+  untracked(() => reportError(error));
 }
 
 /**
@@ -65,6 +74,9 @@ function runOwned(fn: () => unknown): Cleanup {
  *
  * If `fn` returns a function, that function is a cleanup. It runs before each re-run
  * and when the effect stops. Any other return value is ignored.
+ *
+ * An error on the first run is thrown from this call. A later one is reported as an uncaught
+ * error, and the effect runs again on the next change.
  *
  * Stops with the scope when called during setup or `connect()`, and with the outer effect
  * when created inside one. Otherwise it runs until the returned function is called.
@@ -135,18 +147,29 @@ export function effect<T>(
   let creating = true;
   let creationFailure: { error: unknown } | undefined;
   handle = rawEffect(() => {
-    let cleanup: Cleanup | undefined;
+    let result: Cleanup | undefined;
     try {
-      cleanup = run();
+      result = run();
     } catch (error) {
-      if (!creating) {
-        throw error;
+      if (creating) {
+        // Rethrow once `handle` exists, so `stop` still works after the effect recovers
+        creationFailure = { error };
+      } else {
+        report(error);
       }
-      // Rethrow once `handle` exists, so `stop` still works after the effect recovers
-      creationFailure = { error };
       return;
     }
-    if (stopped && cleanup) {
+    if (!result) {
+      return;
+    }
+    const cleanup = () => {
+      try {
+        result();
+      } catch (error) {
+        report(error);
+      }
+    };
+    if (stopped) {
       untracked(cleanup);
       return;
     }

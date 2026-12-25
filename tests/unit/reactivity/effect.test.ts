@@ -11,7 +11,12 @@ function keep(stop: () => void) {
   return stop;
 }
 
+// Node has no `reportError`
+const reportError = vi.fn();
+vi.stubGlobal('reportError', reportError);
+
 afterEach(() => {
+  reportError.mockReset();
   stops.splice(0).forEach((stop) => stop());
 });
 
@@ -312,7 +317,8 @@ describe('effect(compute, apply)', () => {
       }, apply),
     );
 
-    expect(() => count(1)).toThrow('compute');
+    count(1);
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('compute'));
     count(2);
     count(3);
     expect(calls(apply)).toEqual([
@@ -363,7 +369,8 @@ describe('effect(compute, apply)', () => {
     });
     keep(effect(() => count(), apply));
 
-    expect(() => count(1)).toThrow('apply');
+    count(1);
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('apply'));
     count(2);
     expect(calls(apply).at(-1)).toEqual([2, 1]);
   });
@@ -438,5 +445,76 @@ describe('effect(compute, apply)', () => {
     inner(1);
     expect(apply).not.toHaveBeenCalled();
     expect(innerRuns).not.toHaveBeenCalled();
+  });
+});
+
+describe('an effect that throws', () => {
+  /** Creates an effect that reads a getter, queued after the effects created so far. */
+  function watchDouble(state: { double: number }) {
+    const seen: number[] = [];
+    keep(effect(() => seen.push(state.double)));
+    return seen;
+  }
+
+  const make = () =>
+    reactive({
+      n: 0,
+      get double() {
+        return this.n * 2;
+      },
+    });
+
+  const failAtOne = (n: number) => {
+    if (n === 1) {
+      throw new Error('boom');
+    }
+  };
+
+  it.each<[string, (state: { n: number }) => () => void]>([
+    ['fn', (state) => effect(() => failAtOne(state.n))],
+    [
+      'compute',
+      (state) =>
+        effect(
+          () => failAtOne(state.n),
+          () => {},
+        ),
+    ],
+    ['apply', (state) => effect(() => state.n, failAtOne)],
+    [
+      'a cleanup',
+      (state) =>
+        effect(() => {
+          const { n } = state;
+          return () => failAtOne(n + 1);
+        }),
+    ],
+  ])('reports a throw in %s on a re-run and runs later effects', (_, create) => {
+    const state = make();
+    keep(create(state));
+    const seen = watchDouble(state);
+
+    state.n = 1;
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('boom'));
+    state.n = 2;
+    expect(seen).toEqual([0, 2, 4]);
+  });
+
+  it('still throws from the call on the first run', () => {
+    expect(() => effect(() => failAtOne(1))).toThrow('boom');
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
+  it("doesn't track reads made by an error listener", () => {
+    const count = signal(0);
+    const other = signal(0);
+    reportError.mockImplementation(() => other());
+    const fn = vi.fn(() => failAtOne(count()));
+    keep(effect(fn));
+
+    count(1);
+    fn.mockClear();
+    other(1);
+    expect(fn).not.toHaveBeenCalled();
   });
 });
