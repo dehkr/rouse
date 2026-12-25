@@ -231,4 +231,33 @@ describe('a binding that throws', () => {
     (app.stores.get('list') as { rows: unknown[] }).rows = [makeRow()];
     expect(readKey).not.toHaveBeenCalled();
   });
+
+  it('keeps later bindings current when an rz-key getter throws on an update', async () => {
+    const reportError = vi.spyOn(window, 'reportError').mockImplementation(() => {});
+    const list = {
+      rows: [{ id: 1 }],
+      get double() {
+        return this.rows.length * 2;
+      },
+    };
+    const { app, $ } = await mount(
+      `<template data-rz-render="@list.rows" data-rz-key="id"><i data-rz-text="~item.id"></i></template>
+      <b data-rz-text="@list.double"></b>`,
+      { stores: { list } },
+    );
+    const store = app.stores.get('list') as typeof list;
+    const failingRow = {
+      get id(): number {
+        throw new Error('boom');
+      },
+    };
+
+    store.rows = [failingRow, { id: 2 }];
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('boom'));
+    expect($('b').textContent).toBe('4');
+
+    store.rows = [{ id: 3 }];
+    expect($('i').textContent).toBe('3');
+    expect($('b').textContent).toBe('2');
+  });
 });
