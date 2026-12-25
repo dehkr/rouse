@@ -41,6 +41,11 @@ export function initScopeElement(el: HTMLElement, app: RouseApp): VoidFn | undef
   }
 
   const scope = createScope(el, app, setup);
+  // Setup can tear down its own element, such as by destroying the app
+  if (!instanceMap.has(el)) {
+    scope._destroy();
+    return;
+  }
   instanceMap.set(el, scope);
   return scope._connect;
 }

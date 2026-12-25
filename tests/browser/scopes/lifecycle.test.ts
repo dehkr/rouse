@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { dispatch, reactive } from '../../../src/index';
+import { dispatch, reactive, rouse } from '../../../src/index';
 import { sync } from '../../../src/plugins/sync';
 import type { ScopeCtx } from '../../../src/types';
 import { mount, nextFrame } from '../helpers/mount';
@@ -461,6 +461,30 @@ describe('a scope that fails to set up', () => {
 });
 
 describe('setup()', () => {
+  it('that destroys the app tears down its scope and leaves the element reusable', async () => {
+    let term!: AbortSignal;
+    const { root, $ } = await mountBy(
+      'inserted',
+      `<p data-rz-scope="s"><b data-rz-text="v"></b></p>`,
+      {
+        scopes: {
+          s: (ctx) => {
+            term = ctx.term;
+            ctx.app.destroy();
+            return { v: 'first' };
+          },
+        },
+      },
+    );
+    expect(term.aborted).toBe(true);
+
+    const next = rouse({ root });
+    next.scope('s', () => ({ v: 'second' }));
+    next.start();
+    expect($('b').textContent).toBe('second');
+    next.destroy();
+  });
+
   it.each(PATHS)('never runs for a host an earlier setup removed, %s', async (path) => {
     const setup = vi.fn(() => ({}));
     await mountBy(
