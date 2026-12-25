@@ -438,19 +438,6 @@ export const triggerSources: Record<string, TriggerSource> = {
     },
   },
 
-  /**
-   * Fires on pointer or focus interaction with the element. `pointerover` covers
-   * mouse, touch, and pen. `focusin` covers keyboard.
-   */
-  interact: {
-    attach: ({ el, action }) => {
-      const events = ['pointerover', 'focusin'];
-      events.forEach((evt) => el.addEventListener(evt, action, { passive: true }));
-
-      return () => events.forEach((evt) => el.removeEventListener(evt, action));
-    },
-  },
-
   /** Fires once when the browser is idle (`requestIdleCallback`). */
   idle: {
     attach: ({ action }) => {
