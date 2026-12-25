@@ -136,8 +136,8 @@ function withRenderItem(state: Scope, scopeEl: Element, root: Element): Scope {
 
 /**
  * Returns the state `el` binds against: the nearest scope or render context within `root`.
- * With neither, or with a scope that failed to set up, only an enclosing instance's
- * `~item` resolves.
+ * With neither, or with a scope whose setup is still running or failed, only an enclosing
+ * instance's `~item` resolves.
  */
 export function resolveOwnerState(el: Element, root: Element): Scope {
   for (let node: Element | null = el; node; node = node.parentElement) {

@@ -3,7 +3,7 @@ import { ITEM_NAME, ITEM_PREFIX, isItemNamespace, STORE_PREFIX } from './constan
 import { warn, warnOnce } from './diagnostics';
 import { needsPlugin, PLUGIN_NAMESPACES } from './plugins';
 import { getNestedVal, getPathParts, setNestedVal } from './path';
-import { renderFrame, renderItem, renderParent } from './render-context';
+import { baseState, renderFrame, renderItem } from './render-context';
 import type { StoreManager } from '../store';
 
 // Compared by identity, so `writeState` can warn on a scope path used outside a scope
@@ -141,7 +141,7 @@ export function writeState(
     return;
   }
 
-  if (renderParent(scope) === EMPTY_SCOPE) {
+  if (baseState(scope) === EMPTY_SCOPE) {
     if (__DEV__) {
       warnOnce(
         warnedWrites,

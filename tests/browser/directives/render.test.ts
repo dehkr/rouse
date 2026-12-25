@@ -291,6 +291,53 @@ describe('rz-render', () => {
     expect(own.seen).toEqual([1]);
     expect(parent.seen).toEqual([1]);
   });
+  it('calls a scope method from a nested instance with this as the scope', async () => {
+    class Picker {
+      #count = 0;
+      groups = [{ rows: [1] }];
+      seen: number[] = [];
+      pick() {
+        this.seen.push(++this.#count);
+      }
+    }
+    const picker = new Picker();
+    const { $ } = await mount(
+      `<div data-rz-scope="picker">
+        <template data-rz-render="groups">
+          <p><template data-rz-render="~item.rows"><b data-rz-on="click: pick"></b></template></p>
+        </template>
+      </div>`,
+      { scopes: { picker: () => picker } },
+    );
+    $('b').click();
+    expect(picker.seen).toEqual([1]);
+  });
+
+  it("sends the row's ~item with a request from the setup of a scope inside it", async () => {
+    const urls: string[] = [];
+    worker.use(
+      http.get('/api/details', ({ request }) => {
+        urls.push(new URL(request.url).search);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await mount(
+      `<template data-rz-render="@list.items">
+        <p data-rz-scope="row" data-rz-send="~item.id" data-rz-place="null"></p>
+      </template>`,
+      {
+        stores: { list: { items: [{ id: 7 }] } },
+        scopes: {
+          row: ({ app, host }) => {
+            void app.fetch('/api/details', { triggerEl: host });
+            return {};
+          },
+        },
+      },
+    );
+    await expect.poll(() => urls).toEqual(['?id=7']);
+  });
+
   it('runs a scope setter from an instance with this as the scope', async () => {
     class Form {
       #name = 'a';

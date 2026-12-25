@@ -46,11 +46,6 @@ export function renderItem(scope: Scope): unknown {
   return renderFrame(scope)?.item;
 }
 
-/** Returns the state an instance context layers over. Any other scope is returned as is. */
-export function renderParent(scope: Scope): Scope {
-  return renderFrame(getRaw(scope))?.parent ?? scope;
-}
-
 /** Returns the state under every render context layered on `scope`. */
 export function baseState(scope: Scope): Scope {
   let state = scope;
