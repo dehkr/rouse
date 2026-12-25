@@ -137,32 +137,6 @@ describe('rz-render', () => {
     expect(requested).toHaveBeenCalledTimes(4);
   });
 
-  it('stops a request in an instance when only its element is removed', async () => {
-    const sent = vi.fn();
-    const { $ } = await mount(
-      `<template data-rz-render="@list.rows">
-        <li><b data-rz-fetch="ping|window: /api/ping" data-rz-place="null"></b></li>
-      </template>`,
-      {
-        stores: { list: { rows: [1] } },
-        setup: (app) =>
-          app.interceptor('request', () => {
-            sent();
-          }),
-      },
-    );
-    worker.use(http.get('/api/ping', () => new HttpResponse('pong')));
-    window.dispatchEvent(new Event('ping'));
-    await expect.poll(() => sent.mock.calls.length).toBe(1);
-
-    $('b').remove();
-    await nextMicrotask();
-    window.dispatchEvent(new Event('ping'));
-    await delay(30);
-
-    expect(sent).toHaveBeenCalledOnce();
-  });
-
   it('removes a keyed instance without moving the instances after it', async () => {
     const items = reactive([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
     const { $ } = await mount(

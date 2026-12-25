@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { mount, nextFrame } from '../helpers/mount';
 
 describe('binding inserted markup', () => {
@@ -24,5 +24,21 @@ describe('binding inserted markup', () => {
 
     expect(inits).toBe(1);
     expect(clicks).toBe(1);
+  });
+
+  it('warns once about a network directive when the observer visits it twice', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { $ } = await mount('<section></section>');
+
+    const box = document.createElement('div');
+    $('section').append(box);
+    box.innerHTML = '<button data-rz-fetch=""></button>';
+    await nextFrame();
+
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('at least one trigger is required'),
+      $('button'),
+    );
   });
 });

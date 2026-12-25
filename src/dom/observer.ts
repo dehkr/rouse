@@ -9,9 +9,10 @@
  *   same event reads.
  * - `connect()` comes last, so an event it dispatches reaches every directive in the scan.
  *
- * Mounted directives mount one pass per directive, since mount order decides request
- * order, and tear down element by element through one selector. The mount record holds
- * cleanups, never directive objects: a removed node no longer resolves to an app.
+ * Mounted directives keep a pass of their own because the app owns them, while a scope owns
+ * its bindings. Binding both together would resend `ready` requests when an element moves
+ * to another scope, and stop the requests in a scope whose setup failed. The mount record
+ * holds cleanups, never directive objects: a removed node no longer resolves to an app.
  *
  * A new structural directive needs its own selector pass in `mountSubtree` and
  * `unmountSubtree`. Sharing another directive's pass misses elements carrying only the
@@ -50,7 +51,7 @@ import {
   getApp,
   mountGlobalBinding,
   resolveRemovedOwner,
-  runCleanups,
+  runRegistered,
   teardownGlobalBindings,
   boundElements,
 } from './binder';
@@ -61,18 +62,21 @@ import {
   scanScopeNode,
   teardownScopeNode,
 } from './scope';
-import type { DirectiveSlug, MountedDirective, VoidFn } from '../types';
+import type { DirectiveSlug, VoidFn } from '../types';
 
-/** Each element's mounted directives and their cleanups, by slug. */
-const mounted = new WeakMap<Element, Map<DirectiveSlug, VoidFn[]>>();
+/** Cleanups for each element's mounted directives. */
+const mounted = new WeakMap<Element, VoidFn[]>();
 /** Store scripts already declared, so a moved script doesn't re-seed its store. */
 const declaredScripts = new WeakSet<Element>();
-/** Every mounted directive slug any app registered, and a selector matching any of them. */
+/**
+ * Every mounted directive slug any app registered, and a selector matching any of them. It
+ * can match an element whose directive comes from a plugin its own app doesn't have.
+ */
 const mountedSlugs = new Set<DirectiveSlug>();
 
 let mountedSelector = '';
 
-/** Adds `slug` to the selector that finds elements to tear down. */
+/** Adds `slug` to the selector that finds mounted directives. */
 export function addMountedSlug(slug: DirectiveSlug): void {
   if (mountedSlugs.has(slug)) {
     return;
@@ -81,38 +85,28 @@ export function addMountedSlug(slug: DirectiveSlug): void {
   mountedSelector = [...mountedSlugs].map((s) => directiveSelector(s)).join(', ');
 }
 
-/**
- * Mounts `directive` on `el` unless it already is. Records the mount even when it
- * bound nothing, so a re-scan doesn't repeat its warnings.
- */
-function mountDirective(el: Element, app: RouseApp, directive: MountedDirective) {
-  const { slug } = directive;
-  let record = mounted.get(el);
-  if (record?.has(slug)) {
+/** Mounts the mounted directives on `el`, once per element. */
+function mountDirectives(el: Element, app: RouseApp) {
+  if (mounted.has(el)) {
     return;
   }
 
-  const pairs = parseTriggerSubjectPairs(getDirectiveValue(el, slug));
-  if (__DEV__ && pairs.length === 0) {
-    warn(`rz-${slug}: at least one trigger is required.`, el);
-  }
-  const cleanups = pairs.length > 0 ? directive.mount(el, app, pairs) : [];
+  const cleanups = [...app._mountedDirectives.values()].flatMap((directive) => {
+    const { slug } = directive;
+    const value = getDirectiveValue(el, slug);
+    if (value === null) {
+      return [];
+    }
 
-  if (!record) {
-    record = new Map();
-    mounted.set(el, record);
-  }
-  record.set(slug, cleanups);
-}
+    const pairs = parseTriggerSubjectPairs(value);
+    if (__DEV__ && pairs.length === 0) {
+      warn(`rz-${slug}: at least one trigger is required.`, el);
+    }
+    return pairs.length > 0 ? directive.mount(el, app, pairs) : [];
+  });
 
-/** Runs the cleanups of every mounted directive on `el`, in mount order. */
-function teardownMounted(el: Element) {
-  const record = mounted.get(el);
-  if (!record) {
-    return;
-  }
-  mounted.delete(el);
-  record.forEach((cleanups) => runCleanups(el, cleanups));
+  // Recorded even when empty so a re-scan doesn't repeat warnings
+  mounted.set(el, cleanups);
 }
 
 /**
@@ -223,11 +217,7 @@ function mountSubtree(root: Element, app: RouseApp, connects: VoidFn[]) {
 
   mountScopes(root, app, connects);
 
-  for (const directive of app._mountedDirectives.values()) {
-    forEachOwned(root, directiveSelector(directive.slug), app, (el) =>
-      mountDirective(el, app, directive),
-    );
-  }
+  forEachOwned(root, mountedSelector, app, (el) => mountDirectives(el, app));
 }
 
 /** Mounts everything in `app.root`, then connects its scopes. */
@@ -249,9 +239,7 @@ export function unmountSubtree(root: Element, app?: RouseApp) {
 
   forEachOwned<HTMLElement>(root, SCOPE_SELECTOR, app, destroyInstance);
 
-  if (mountedSelector) {
-    forEachOwned(root, mountedSelector, app, teardownMounted);
-  }
+  forEachOwned(root, mountedSelector, app, (el) => runRegistered(mounted, el));
 }
 
 /**

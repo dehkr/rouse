@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { dispatch, reactive } from '../../../src/index';
+import { sync } from '../../../src/plugins/sync';
 import type { ScopeCtx } from '../../../src/types';
 import { mount, nextFrame } from '../helpers/mount';
 import { delay, HttpResponse, http, worker } from '../helpers/network';
@@ -145,6 +146,34 @@ describe('mount order', () => {
       ]);
     },
   );
+});
+
+describe('network directives', () => {
+  it.each(PATHS)('send ready requests in document order, %s', async (path) => {
+    const sent: string[] = [];
+    await mountBy(
+      path,
+      `<div>
+        <i data-rz-pull="ready: @a"></i>
+        <section data-rz-scope="">
+          <i data-rz-fetch="ready: /api/b" data-rz-place="null"></i>
+        </section>
+        <i data-rz-pull="ready: @c"></i>
+      </div>`,
+      {
+        plugins: [sync],
+        setup: (app) => {
+          app.store('a', {}, { url: '/api/a' });
+          app.store('c', {}, { url: '/api/c' });
+          app.interceptor('request', (config) => {
+            sent.push(config.url.split('/').pop()!);
+          });
+        },
+      },
+    );
+
+    await expect.poll(() => sent).toEqual(['a', 'b', 'c']);
+  });
 });
 
 describe('connect()', () => {

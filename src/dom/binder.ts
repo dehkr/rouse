@@ -321,7 +321,7 @@ export function runCleanups(el: Element, cleanups: VoidFn[]): void {
  * Removes `el`'s entry from `registry` and runs its cleanups. Removing first keeps a
  * cleanup that reaches `el` again from running the entry twice.
  */
-function runRegistered(
+export function runRegistered(
   registry: Map<Element, VoidFn[]> | WeakMap<Element, VoidFn[]>,
   el: Element,
 ): void {

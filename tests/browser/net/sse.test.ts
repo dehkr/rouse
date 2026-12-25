@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { sse as ssePlugin } from '../../../src/plugins/sse';
-import { delay, sse, worker } from '../helpers/network';
+import { delay, HttpResponse, http, sse, worker } from '../helpers/network';
 import { mount } from '../helpers/mount';
 import type { HandlerCtx } from '../../../src/types';
 
@@ -228,6 +228,47 @@ describe('rz-sse', () => {
     await expect.poll(() => closes.map((e) => e.detail.reason)).toEqual(['teardown']);
     expect(closes[0]!.target).toBe(root);
     expect(closes[0]!.detail.config.triggerEl).toBe(host);
+  });
+
+  it('closes when only its element is removed from an rz-render instance', async () => {
+    const s = stream('/api/live');
+    const reasons: string[] = [];
+    const { $ } = await mountSse(
+      `<template data-rz-render="@list.rows">
+        <p><b data-rz-sse="ready: /api/live"></b></p>
+      </template>`,
+      {
+        stores: { list: { rows: [1] } },
+        setup: (a) => a.on('rz:sse:close', (e) => reasons.push(e.detail.reason)),
+      },
+    );
+    await s.open();
+
+    $('b').remove();
+
+    await expect.poll(() => reasons).toEqual(['teardown']);
+  });
+
+  it('runs beside rz-fetch on one element, and closes when it is removed', async () => {
+    const s = stream('/api/live');
+    const fetched = vi.fn();
+    worker.use(
+      http.get('/api/item', () => {
+        fetched();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const reasons: string[] = [];
+    const { $ } = await mountSse(
+      `<b data-rz-fetch="ready: /api/item" data-rz-sse="ready: /api/live" data-rz-place="null"></b>`,
+      { setup: (a) => a.on('rz:sse:close', (e) => reasons.push(e.detail.reason)) },
+    );
+    await s.open();
+    await expect.poll(() => fetched.mock.calls.length).toBe(1);
+
+    $('b').remove();
+
+    await expect.poll(() => reasons).toEqual(['teardown']);
   });
 
   it('opens a stream from app.sse and stops on close', async () => {

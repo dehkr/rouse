@@ -437,7 +437,7 @@ export class RouseApp {
   }
 
   /**
-   * Registers a mounted directive on this app and adds its slug to the teardown selector.
+   * Registers a mounted directive on this app and adds its slug to the scan selector.
    *
    * @internal
    */
