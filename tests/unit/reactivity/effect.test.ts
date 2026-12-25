@@ -221,7 +221,8 @@ describe('effect(compute, apply)', () => {
       }
       return count();
     };
-    expect(() => effect(compute, apply)).toThrow('compute');
+    keep(effect(compute, apply));
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('compute'));
 
     count(1);
     count(2);
@@ -235,7 +236,8 @@ describe('effect(compute, apply)', () => {
       stop();
       throw new Error('apply');
     });
-    expect(() => effect(count, apply)).toThrow('apply');
+    keep(effect(count, apply));
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('apply'));
 
     count(1);
     count(2);
@@ -252,7 +254,8 @@ describe('effect(compute, apply)', () => {
         stop();
       }
     });
-    expect(() => effect(count, apply)).toThrow('apply');
+    keep(effect(count, apply));
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('apply'));
 
     count(1);
     count(2);
@@ -284,25 +287,29 @@ describe('effect(compute, apply)', () => {
   it('restores the active subscriber after a throw in compute or apply', () => {
     const before = getActiveSub();
 
-    expect(() =>
+    keep(
       effect(
         () => {
           throw new Error('compute');
         },
         () => {},
       ),
-    ).toThrow('compute');
+    );
     expect(getActiveSub()).toBe(before);
 
-    expect(() =>
+    keep(
       effect(
         () => 1,
         () => {
           throw new Error('apply');
         },
       ),
-    ).toThrow('apply');
+    );
     expect(getActiveSub()).toBe(before);
+    expect(reportError.mock.calls).toEqual([
+      [new Error('compute')],
+      [new Error('apply')],
+    ]);
   });
 
   it('keeps tracking after compute throws on a re-run, with the last good value as prev', () => {
@@ -337,7 +344,8 @@ describe('effect(compute, apply)', () => {
       }
       return count();
     };
-    expect(() => effect(compute, apply)).toThrow('compute');
+    keep(effect(compute, apply));
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('compute'));
 
     count(2);
     expect(calls(apply)).toEqual([[2, undefined]]);
@@ -352,7 +360,8 @@ describe('effect(compute, apply)', () => {
       }
       return count();
     };
-    expect(() => effect(compute, apply, { defer: true })).toThrow('compute');
+    keep(effect(compute, apply, { defer: true }));
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('compute'));
 
     count(2);
     expect(apply).not.toHaveBeenCalled();
@@ -411,7 +420,7 @@ describe('effect(compute, apply)', () => {
   it('stops an effect created in apply when apply then throws', () => {
     const inner = signal(0);
     const innerRuns = vi.fn();
-    expect(() =>
+    keep(
       effect(
         () => 0,
         () => {
@@ -419,7 +428,8 @@ describe('effect(compute, apply)', () => {
           throw new Error('apply');
         },
       ),
-    ).toThrow('apply');
+    );
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('apply'));
 
     innerRuns.mockClear();
     inner(1);
@@ -500,9 +510,17 @@ describe('an effect that throws', () => {
     expect(seen).toEqual([0, 2, 4]);
   });
 
-  it('still throws from the call on the first run', () => {
-    expect(() => effect(() => failAtOne(1))).toThrow('boom');
-    expect(reportError).not.toHaveBeenCalled();
+  it('reports a throw on the first run and still returns its stop function', () => {
+    const count = signal(1);
+    const fn = vi.fn(() => failAtOne(count()));
+    const stop = effect(fn);
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('boom'));
+
+    count(2);
+    expect(fn).toHaveBeenCalledTimes(2);
+    stop();
+    count(3);
+    expect(fn).toHaveBeenCalledTimes(2);
   });
 
   it("doesn't track reads made by an error listener", () => {

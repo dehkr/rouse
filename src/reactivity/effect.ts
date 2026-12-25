@@ -15,9 +15,11 @@
  * alien-signals stores a run's cleanup after the run returns, so a run that stops its
  * own effect leaves a cleanup nothing calls. Run that cleanup immediately instead.
  *
- * Report a throw in a re-run or a cleanup instead of letting it escape. alien-signals drops
- * every effect queued after one that throws, and a dropped effect that reads a `computed`
- * misses later writes too. Bindings share that queue, so they would go stale.
+ * Report every throw instead of letting it escape. On a re-run or in a cleanup,
+ * alien-signals drops every effect queued after one that throws, and a dropped effect that
+ * reads a `computed` misses later writes too. Bindings share that queue, so they would go
+ * stale. On the first run, the effect stays subscribed, but the caller would get no stop
+ * function.
  */
 
 import { effectScope, effect as rawEffect } from 'alien-signals';
@@ -75,8 +77,8 @@ function runOwned(fn: () => unknown): Cleanup {
  * If `fn` returns a function, that function is a cleanup. It runs before each re-run
  * and when the effect stops. Any other return value is ignored.
  *
- * An error on the first run is thrown from this call. A later one is reported as an uncaught
- * error, and the effect runs again on the next change.
+ * An error in `fn` or its cleanup is reported as uncaught rather than thrown from this call,
+ * and the effect runs again on the next change.
  *
  * Stops with the scope when called during setup or `connect()`, and with the outer effect
  * when created inside one. Otherwise it runs until the returned function is called.
@@ -144,19 +146,12 @@ export function effect<T>(
     run = () => asCleanup(computeOrFn());
   }
 
-  let creating = true;
-  let creationFailure: { error: unknown } | undefined;
   handle = rawEffect(() => {
     let result: Cleanup | undefined;
     try {
       result = run();
     } catch (error) {
-      if (creating) {
-        // Rethrow once `handle` exists, so `stop` still works after the effect recovers
-        creationFailure = { error };
-      } else {
-        report(error);
-      }
+      report(error);
       return;
     }
     if (!result) {
@@ -175,12 +170,8 @@ export function effect<T>(
     }
     return cleanup;
   });
-  creating = false;
   if (stopped) {
     handle();
-  }
-  if (creationFailure) {
-    throw creationFailure.error;
   }
   return stop;
 }

@@ -8,8 +8,8 @@
  *
  * Never gate a failure that can first occur in production. These `err` calls are bare on
  * purpose:
- * - `invokeHandler`, `runBinding`, `readBoundState`, `bindDirectives`, `runCleanups`, and
- *   a scope's `setup`, `connect`, and `disconnect`
+ * - `invokeHandler`, `runBinding`, `runCleanups`, and a scope's `setup`, `connect`, and
+ *   `disconnect`
  * - the JSON parse and object check in `rz-store`
  * - the catches in `runFetch`, `runRequestLifecycle`, and `StoreSync#sendAndApply`. Each
  *   turns a throw into `INTERNAL_ERROR`, so the report is the only trace of its cause

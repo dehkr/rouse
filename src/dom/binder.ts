@@ -16,12 +16,12 @@
  * `a, b` binds twice on one element and the last effect to run wins, with no warning.
  */
 
-import { effectScope } from 'alien-signals';
 import type { RouseApp } from '../app';
 import { directiveSelector, getDirectiveValue, SCOPE_SELECTOR } from '../core/elements';
 import { APP_ROOT_SELECTOR } from '../core/constants';
 import { err, warn } from '../core/diagnostics';
 import { dispatchFrom } from '../core/dispatch';
+import { runBinding } from '../core/invoke';
 import { parseDirectiveValue } from '../core/parser';
 import { createRenderContext, renderFrame } from '../core/render-context';
 import { EMPTY_SCOPE } from '../core/resolve';
@@ -183,18 +183,11 @@ export function bindDirectives(el: Element, scope: Scope, app: RouseApp): VoidFn
     }
 
     return parsed.flatMap(([key, val]) => {
-      let cleanups: VoidFn[] | undefined;
-      // An effect that throws on creation stays subscribed but returns no stop function.
-      // The scope owns it, so teardown can still stop it.
-      const stop = effectScope(() => {
-        // A throw here would lose the cleanups of everything bound so far
-        try {
-          cleanups = directive.bind(el, scope, app, key, val ?? '');
-        } catch (error) {
-          err(`rz-${directive.slug}: binding failed.`, el, error);
-        }
-      });
-      return cleanups ?? [stop];
+      // A throw here would lose the cleanups of everything bound so far
+      const cleanups = runBinding(el, directive.slug, () =>
+        directive.bind(el, scope, app, key, val ?? ''),
+      );
+      return cleanups ?? [];
     });
   });
 }

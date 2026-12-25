@@ -182,6 +182,25 @@ describe('a binding that throws', () => {
     expect($('b').textContent).toBe('fine');
   });
 
+  it('leaves the value of an rz-model input alone while its getter fails', async () => {
+    const list = {
+      ok: true,
+      get v() {
+        if (!this.ok) {
+          throw new Error('boom');
+        }
+        return 'fine';
+      },
+    };
+    const { app, $ } = await mount(`<input data-rz-model="@list.v">`, {
+      stores: { list },
+    });
+
+    (app.stores.get('list') as typeof list).ok = false;
+    expect(console.error).toHaveBeenCalledOnce();
+    expect(($('input') as HTMLInputElement).value).toBe('fine');
+  });
+
   it('still writes state from rz-model when the getter fails at bind', async () => {
     const list = {
       ok: false,
@@ -209,7 +228,28 @@ describe('a binding that throws', () => {
     expect(store.text).toBe('b');
   });
 
-  it('is stopped with its element when the bind itself throws', async () => {
+  it("doesn't stop later directives from binding when rz-on can't read its handler", async () => {
+    const list = {
+      n: 1,
+      get bad(): { go(): void } {
+        throw new Error('boom');
+      },
+    };
+    const { $ } = await mount(
+      `<button data-rz-on="click: @list.bad.go"></button><i data-rz-text="@list.n"></i>`,
+      { stores: { list } },
+    );
+
+    expect($('i').textContent).toBe('1');
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('rz-on'),
+      $('button'),
+      new Error('boom'),
+    );
+  });
+
+  it('is stopped with its element when an rz-key getter throws on the first render', async () => {
+    const reportError = vi.spyOn(window, 'reportError').mockImplementation(() => {});
     const readKey = vi.fn(() => {
       throw new Error('boom');
     });
@@ -222,7 +262,7 @@ describe('a binding that throws', () => {
       `<div id="w"><template data-rz-render="@list.rows" data-rz-key="id"><i></i></template></div>`,
       { stores: { list: { rows: [makeRow()] } } },
     );
-    expect(console.error).toHaveBeenCalledOnce();
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(new Error('boom'));
 
     $('#w').remove();
     // Teardown runs in a MutationObserver callback

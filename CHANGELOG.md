@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fire already-satisfied `ready` and `media` triggers after `connect()`. `app.on` no longer calls their callback before it returns.
   - Bind inserted markup before setting up the scopes inside it. A store created in an inner scope's setup no longer resolves in the outer scope's bindings; register it with `app.store()` before `start()`.
   - Send `ready` requests in document order instead of every `rz-fetch` first. To send one before another, put its element first.
-- **Breaking:** Report an error thrown when an `effect()` re-runs or cleans up through `reportError()` instead of throwing it from the write that triggered it, so other effects and bindings still update. Replace a `try`/`catch` around the write with one inside the effect.
+- **Breaking:** Report every error thrown in an `effect()` or its cleanup through `reportError()`, instead of throwing it from the `effect()` call or the write that triggered it, so other effects and bindings still update. Move a surrounding `try`/`catch` into the effect.
 - Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
 - Fire a `timeout` trigger with a delay of `0` on the next task, matching `setTimeout`, instead of never firing.
 - Ignore the `outside` modifier on `sse-[name]` triggers.

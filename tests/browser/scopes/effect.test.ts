@@ -1,6 +1,7 @@
 import { signal } from 'alien-signals';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { effect, reactive } from '../../../src/index';
+import type { ScopeCtx } from '../../../src/types';
 import { mount } from '../helpers/mount';
 
 /** Records each `apply` value and each run of an effect created inside `apply`. */
@@ -54,6 +55,33 @@ describe('split effect in a scope', () => {
 
     $('section').remove();
     await expect.poll(() => isStopped(p)).toBe(true);
+  });
+});
+
+describe('an effect that throws on its first run in setup', () => {
+  it('leaves the scope bound and runs again once its data arrives', async () => {
+    const reportError = vi.spyOn(window, 'reportError').mockImplementation(() => {});
+    const store = { user: null as { name: string } | null };
+    const names: string[] = [];
+    const { app, $ } = await mount(
+      `<section data-rz-scope="s"><b data-rz-text="label"></b></section>`,
+      {
+        stores: { session: store },
+        scopes: {
+          s: ({ app }: ScopeCtx) => {
+            const session = app.stores.get('session') as typeof store;
+            effect(() => names.push(session.user!.name));
+            return { label: 'bound' };
+          },
+        },
+      },
+    );
+
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.any(TypeError));
+    expect($('b').textContent).toBe('bound');
+
+    (app.stores.get('session') as typeof store).user = { name: 'Ann' };
+    expect(names).toEqual(['Ann']);
   });
 });
 

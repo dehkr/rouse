@@ -39,37 +39,27 @@ export function invokeHandler(
 }
 
 /**
- * Runs a binding's update. A throw is logged, since letting it escape would make
- * alien-signals drop every effect queued after this one and leave their bindings stale.
+ * Runs `fn` for a binding on `el`. A throw is logged and yields `undefined`, since letting it
+ * escape an effect would make alien-signals drop every effect queued after it and leave
+ * their bindings stale.
  */
-export function runBinding(el: Element, slug: DirectiveSlug, update: () => void): void {
-  try {
-    update();
-  } catch (error) {
-    err(`rz-${slug}: failed to update.`, el, error);
-  }
-}
-
-/** Resolves a binding path. A getter that throws is logged and yields `undefined`. */
-export function readBoundState(
-  path: string,
-  scope: Scope,
-  storeManager: StoreManager,
+export function runBinding<T>(
   el: Element,
   slug: DirectiveSlug,
-): unknown {
+  fn: () => T,
+): T | undefined {
   try {
-    return resolveState<unknown>(path, scope, storeManager);
+    return fn();
   } catch (error) {
-    err(`rz-${slug}: failed to read '${path}'.`, el, error);
+    err(`rz-${slug}: binding failed.`, el, error);
     return undefined;
   }
 }
 
 /**
  * Resolves a one-way binding path. A function is called with its containing object as
- * `this` and a synthetic `rz:${slug}` event. An absent path returns `undefined`, so
- * callers clear stale content.
+ * `this` and a synthetic `rz:${slug}` event. An absent path or a getter that throws returns
+ * `undefined`, so callers clear stale content.
  */
 export function resolveBoundValue(
   raw: string,
@@ -79,7 +69,9 @@ export function resolveBoundValue(
   slug: DirectiveSlug,
 ): BindableValue {
   const key = raw.trim();
-  const state = readBoundState(key, scope, storeManager, el, slug);
+  const state = runBinding(el, slug, () =>
+    resolveState<unknown>(key, scope, storeManager),
+  );
 
   if (typeof state === 'function') {
     return invokeHandler(

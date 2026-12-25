@@ -1,9 +1,9 @@
 import { effect } from 'alien-signals';
 import type { RouseApp } from '../app';
 import { warn } from '../core/diagnostics';
-import { readBoundState, runBinding } from '../core/invoke';
+import { runBinding } from '../core/invoke';
 import { parseTriggers } from '../core/parser';
-import { writeState } from '../core/resolve';
+import { resolveState, writeState } from '../core/resolve';
 import { dispatchTrigger } from '../dom/events';
 import { getModelableValue, setModelableValue } from '../dom/updater';
 import type { BindableValue, BoundDirective, Scope, TriggerDef, VoidFn } from '../types';
@@ -61,10 +61,9 @@ function bind(
   return [
     effect(() => {
       // State -> DOM
-      runBinding(el, 'model', () => {
-        const state = readBoundState(subject, scope, app.stores, el, 'model');
-        setModelableValue(el, state as BindableValue);
-      });
+      runBinding(el, 'model', () =>
+        setModelableValue(el, resolveState<BindableValue>(subject, scope, app.stores)),
+      );
     }),
     ...triggers.map((trigger) => dispatchTrigger(trigger, { el, app, action })),
   ];

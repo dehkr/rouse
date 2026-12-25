@@ -652,7 +652,7 @@ effect(() => {
 
 How long an effect lives depends on where you create it. Effects created during scope setup or `connect()` stop with the scope. One created later, in an event handler, in a timer, or after an `await`, is yours to stop, for example with `term.addEventListener('abort', effect(fn))`. `term` comes from the [setup context](#setup-context). An effect created inside another effect stops before the outer one runs again, and when the outer one stops.
 
-If `fn`, `compute`, or `apply` throws on the first run, the error comes out of the `effect()` call. On a later run, Rouse passes the error to `reportError()`, so it appears in the console as uncaught and reaches `window.onerror`. The write that triggered the run doesn't throw, and other effects and bindings still update. A cleanup that throws is reported the same way. Either way, the effect stays subscribed and runs again on the next change. To handle a failure, catch it inside the effect.
+If `fn`, `compute`, `apply`, or a cleanup throws, Rouse passes the error to `reportError()`, so it appears in the console as uncaught and reaches `window.onerror`. Neither the `effect()` call nor the write that triggered the run throws, and other effects and bindings still update. The effect stays subscribed and runs again on the next change, so one that fails during setup, such as before its data has loaded, doesn't keep the scope from binding. To handle a failure, catch it inside the effect.
 
 ### Batching
 
@@ -843,7 +843,7 @@ Methods called from directives receive `{ el, e, render }` (`HandlerCtx`).
 
 Inside a method, `this` is the object that holds it, as in any JS method call: the scope for `save`, `actions` for `actions.save`, the store for `@cart.clear`, and the item for `~item.toggle`. Because `rz-on` resolves its path on each trigger, a keyed `rz-render` instance always calls the method on its current item. The path must already name a function when `rz-on` binds, though. If it doesn't, `rz-on` warns and attaches no triggers, and a function assigned to that path later never gets called. Display bindings call functions the same way, so when a path in `rz-text`, `rz-attr`, or a similar directive names a function, Rouse calls it and writes the return value.
 
-When a method throws or its promise rejects, Rouse logs the error, in production too, and doesn't rethrow it. The trigger keeps working, and a binding whose function throws writes `undefined`. A getter that throws is handled the same way, and the element updates once the getter recovers. To react to a failure, catch it inside the method.
+When a method throws or its promise rejects, Rouse logs the error, in production too, and doesn't rethrow it. The trigger keeps working, and a binding whose function throws writes `undefined`. A getter that throws is handled the same way, except that an `rz-model` input keeps its value. The element updates once the getter recovers. To react to a failure, catch it inside the method.
 
 ### Lifecycle hooks
 
