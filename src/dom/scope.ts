@@ -15,19 +15,21 @@ import { bindScope } from './binder';
 import { getDirectiveValue } from '../core/elements';
 
 type ScopeHandle = ReturnType<typeof createScope>;
-const instanceMap = new WeakMap<HTMLElement, ScopeHandle>();
-/** Scope elements already set up or attempted, so a re-scan doesn't repeat a failed setup. */
-const initialized = new WeakSet<HTMLElement>();
+/**
+ * Maps scope elements to their handle. An element whose scope isn't registered maps to
+ * `undefined`, so a re-scan doesn't repeat the warning.
+ */
+const instanceMap = new WeakMap<HTMLElement, ScopeHandle | undefined>();
 
 /**
  * Runs the setup registered for scope element `el` and binds its region. Returns a function
  * that connects the scope, for the scan to call once everything in it is attached.
  */
 export function initScopeElement(el: HTMLElement, app: RouseApp): VoidFn | undefined {
-  if (initialized.has(el)) {
+  if (instanceMap.has(el)) {
     return;
   }
-  initialized.add(el);
+  instanceMap.set(el, undefined);
 
   const name = getDirectiveValue(el, 'scope');
   const setup: ScopeSetup | undefined = name ? app._registry.get(name) : () => ({});
@@ -45,7 +47,6 @@ export function initScopeElement(el: HTMLElement, app: RouseApp): VoidFn | undef
 
 /** Tears down `el`'s scope instance. A scope that connected fires `rz:scope:disconnect`. */
 export function destroyInstance(el: HTMLElement) {
-  initialized.delete(el);
   instanceMap.get(el)?._destroy();
   instanceMap.delete(el);
 }
@@ -91,27 +92,22 @@ function createScope(el: HTMLElement, app: RouseApp, setup: ScopeSetup) {
   // Leave the region unbound after a failed setup, so the setup error is the only report.
   // Otherwise every directive would warn about resolving against nothing. Teardown still
   // works, and the scan that mounted the scope continues.
-  let setupFailed = false;
   const stopSetupScope = effectScope(() => {
     try {
-      instance = setup(context) || {};
+      const result = setup(context) || {};
+      // `effectScope` can't track what runs after an `await`, which would leak
+      if (result instanceof Promise) {
+        fail('Scope setup must be synchronous.');
+      }
+      instance = result;
     } catch (error) {
       err('Scope setup failed. Its directives were not bound:', el, error);
-      instance = {};
-      setupFailed = true;
     }
   });
 
-  // Reject async setups. `effectScope` can't track what runs after an `await`, which would leak.
-  if (instance instanceof Promise) {
-    stopSetupScope();
-    abortCtrl.abort();
-    fail('Scope setup must be synchronous.');
-  }
-
   cleanups.push(stopSetupScope);
 
-  if (!setupFailed) {
+  if (instance) {
     const stopBindingScope = effectScope(() => {
       binding = bindScope(el, instance, app);
       cleanups.push(binding.unbindDom);

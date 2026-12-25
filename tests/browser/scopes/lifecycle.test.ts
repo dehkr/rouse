@@ -271,6 +271,22 @@ describe('connect()', () => {
       expect(events).not.toHaveBeenCalled();
     },
   );
+
+  it('is skipped once an earlier one destroys the app', async () => {
+    const connect = vi.fn();
+    await mountBy(
+      'inserted',
+      `<p data-rz-scope="destroyer"></p><p data-rz-scope="later"></p>`,
+      {
+        scopes: {
+          destroyer: ({ app }) => ({ connect: () => app.destroy() }),
+          later: () => ({ connect }),
+        },
+      },
+    );
+
+    expect(connect).not.toHaveBeenCalled();
+  });
 });
 
 describe('triggers already satisfied when a scope is inserted', () => {
@@ -369,33 +385,37 @@ describe('a scope in a rendered row', () => {
 });
 
 describe('a scope that fails to set up', () => {
-  const uncaught: string[] = [];
-  const onError = (e: ErrorEvent) => {
-    uncaught.push(e.message);
-    e.preventDefault();
-  };
-
   beforeEach(() => {
-    uncaught.length = 0;
-    window.addEventListener('error', onError);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
-  afterEach(() => window.removeEventListener('error', onError));
-
   it('leaves the rest of the page mounted when setup is async', async () => {
+    let term!: AbortSignal;
+    const async = async (ctx: ScopeCtx) => {
+      term = ctx.term;
+      return {};
+    };
     const { $, app } = await mount(
       `<section data-rz-scope="async"></section>
        <section data-rz-scope="ok"><b data-rz-text="v"></b></section>
        <i data-rz-fetch="ready: /api/after" data-rz-place="null"></i>`,
-      { scopes: { async: (async () => ({})) as any, ok: () => ({ v: 'bound' }) } },
+      { scopes: { async: async as any, ok: () => ({ v: 'bound' }) } },
     );
 
-    expect(uncaught).toEqual([expect.stringContaining('must be synchronous')]);
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      $('[data-rz-scope="async"]'),
+      expect.objectContaining({
+        message: expect.stringContaining('must be synchronous'),
+      }),
+    );
     expect(app.isReady).toBe(true);
     expect($('b').textContent).toBe('bound');
     await expect.poll(() => requests).toEqual(['after']);
+
+    $('[data-rz-scope="async"]').remove();
+    await expect.poll(() => term.aborted).toBe(true);
   });
 
   it.each(PATHS)('is tried once in a rendered row, %s', async (path) => {

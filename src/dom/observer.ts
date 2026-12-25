@@ -168,13 +168,10 @@ function mountScopes(root: Element, app: RouseApp, connects: VoidFn[]) {
     if (!el.matches(SCOPE_SELECTOR) || !getApp(el, app)) {
       continue;
     }
-    // An async setup throws, which must not stop the rest of the scan
-    isolate(() => {
-      const connect = initScopeElement(el, app);
-      if (connect) {
-        connects.push(connect);
-      }
-    });
+    const connect = initScopeElement(el, app);
+    if (connect) {
+      connects.push(connect);
+    }
   }
 }
 
