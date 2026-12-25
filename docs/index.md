@@ -16,7 +16,7 @@ Rouse is a JavaScript library for reactive UI and server-driven HTML. Keep rende
 
 **State synchronization:** With the [sync plugin](#the-sync-plugin), give a store an endpoint and keep it in [sync with your server](#store-sync) over plain HTTP, with [dirty tracking](#store-status) and protection for [edits made mid-request](#unsaved-edits).
 
-**Deferred activation:** A setup function turns any element into a scope, and that scope can delay its setup and bindings [until they're needed](#delaying-activation): on visibility, user interaction, browser idle time, a media query match, or any DOM or custom event. [Lifecycle hooks](#lifecycle-hooks) and built-in teardown give your code and third-party libraries a clean mount and unmount.
+**Scopes with a lifecycle:** A setup function turns any element into a [scope](#scopes), with state and methods that the directives inside refer to by name. [Lifecycle hooks](#lifecycle-hooks) and built-in teardown give your code and third-party libraries a clean mount and unmount.
 
 **Isolated apps:** Create [multiple apps](#multiple-apps) on one page, side by side or nested. Each has its own stores, scopes, [interceptors](#interceptors), and listeners.
 
@@ -64,7 +64,7 @@ For subresource integrity, use the import map's `integrity` field. A `<script in
 
 ### Create and start an app
 
-An app owns one region of your page (the whole document by default). To set one up, you create it with `rouse()`, register what your markup and requests will need (such as [scopes](#scopes) and [stores](#stores)), then start it. `start()` scans the app region and binds every directive it finds.
+An app owns one region of your page (the whole document by default). To set one up, you create it with `rouse()`, register what your markup and requests will need (such as [scopes](#scopes) and [stores](#stores)), then start it. `start()` scans the app region, sets up its scopes, and binds every directive it finds, all before it returns.
 
 ```js
 import { rouse } from 'rousejs';
@@ -78,7 +78,7 @@ app.store('prefs', { theme: 'dark' }); // Stores provide app-wide state
 app.interceptor('request', addAuth); // Interceptors hook requests, responses, and errors
 app.on('rz:fetch:error', showToast); // Listeners hear events from the whole app
 
-// Scan the root and bind directives
+// Scan the root, set up scopes, and bind directives
 app.start();
 ```
 
@@ -88,7 +88,7 @@ To shut an app down, call `destroy()`. It stops watching the page, tears down sc
 
 ### What Rouse watches
 
-After the first scan, Rouse watches for added and removed nodes—HTML you insert later is bound automatically. A node moved within the app isn't torn down: scopes keep their state, `ready` triggers don't fire again, and bindings follow the scope the node lands in.
+After the first scan, Rouse watches for added and removed nodes—HTML you insert later is bound automatically. A node moved within the app isn't torn down: scopes keep their state, `ready` requests aren't sent again, and bindings follow the scope the node lands in.
 
 Rouse doesn't watch attributes. Adding, changing, or removing a directive attribute on an element already in the page does nothing until you replace the element. The exception is the attributes that shape a request's payload, headers, options, and response handling: `rz-send`, `rz-place`, `rz-deposit`, `rz-indicator`, and `rz-disable`, plus `rz-headers` and `rz-request` on a fetch trigger. Rouse reads those fresh for every request, so you can change them between requests. The `rz-fetch` value (trigger, method, and URL) is read once when the element binds, but a link's `href` and a form's `action` are read on every request. To send later requests somewhere else, change those (with `rz-attr` for example) rather than the `rz-fetch` value:
 
@@ -169,7 +169,6 @@ const app = rouse({
 | `headers` | `{}` | Sent with every fetch, push, and pull, except that a push ignores an app-wide `Content-Type`; a `null` value removes a header |
 | `credentials` | browser's (`same-origin`) | `fetch` `credentials` for every fetch, push, and pull |
 | `timeout` | `0` (none) | Aborts a fetch, push, or pull after this many ms; a per-request `timeout` overrides it |
-| `wake` | `ready` | Default scope activation; `rz-wake` overrides it per scope (see [delaying activation](#delaying-activation)) |
 | `plugins` | `[]` | Plugins to install (see [plugins](#plugins)) |
 
 `baseUrl` acts like a directory rather than a string prefix. With `baseUrl: '/api'`, `users` requests `/api/users`, but a leading slash replaces the base path: `/users` requests `/users`. A full `http(s)` URL ignores the base.
@@ -275,11 +274,11 @@ A todo form shows how they fit together. It submits without a page load, and eac
 
 ```html
 <!--
-The todos scope exposes draft and isEmpty. It activates on the first hover or focus
-inside the section. On submit, POST the form's fields to its action (/todos) and append
-the returned HTML to #todo-list. The fieldset is disabled while the request runs.
+The todos scope exposes draft and isEmpty. On submit, POST the form's fields to its
+action (/todos) and append the returned HTML to #todo-list. The fieldset is disabled
+while the request runs.
 -->
-<section data-rz-scope="todos" data-rz-wake="interact">
+<section data-rz-scope="todos">
   <form
     action="/todos"
     method="post"
@@ -304,7 +303,6 @@ Every directive, its job, and a typical value. Those marked *sync* or *sse* need
 | Directive | What it does |
 | --- | --- |
 | `rz-scope` | Binds a registered scope to the element and everything inside it. Bare paths resolve against the nearest scope and never reach an outer one. An empty value starts an anonymous scope with no state. An unregistered name warns, and the bindings inside stay unbound (see [scopes](#scopes)).<br>**Example:**<br>`data-rz-scope="search"` |
-| `rz-wake` | Delays a scope until *all* listed triggers fire. Takes space-separated triggers with no subject, and defaults to the app's `wake` option. Network directives inside don't wait. Needs `rz-scope` on the same element (see [delaying activation](#delaying-activation)).<br>**Example:**<br>`data-rz-wake="intersect timeout-[2s]"` |
 | `rz-text` | Writes a value as the element's text, replacing anything inside. `null` and `undefined` clear it.<br>**Examples:**<br>`data-rz-text="@user.name"`<br>`data-rz-text="formattedPrice"` |
 | `rz-html` | Writes a string as the element's `innerHTML`. Directives in that HTML bind too, so never give it user input or other unsanitized markup.<br>**Example:**<br>`data-rz-html="previewHtml"` |
 | `rz-attr` | Sets attributes from `name: path` pairs. `false`, `null`, or `undefined` removes one, `true` sets it empty, and `aria-*` booleans write `"true"` or `"false"`. Use `rz-class` and `rz-style` for `class` and `style`.<br>**Example:**<br>`data-rz-attr="href: profileUrl, aria-expanded: open"` |
@@ -315,7 +313,7 @@ Every directive, its job, and a typical value. Those marked *sync* or *sse* need
 | `rz-on` | Calls a method on the scope, a store, or `~item` when a trigger fires. The method gets `{ el, e, render }` and no other arguments, so pass values in `data-*` attributes. The path must name a function when the element binds.<br>**Examples:**<br>`data-rz-on="submit\|prevent: @cart.checkout"`<br>`data-rz-on="keydown\|key-[enter]: save, keydown\|key-[escape]: cancel"` |
 | `rz-render` | On a `<template>`, or a `<defs>` inside `<svg>`: renders an array (per item), number (n copies), object (once), or boolean (if). `~item` is the current value. Instances are inserted after the `<template>`, and each can have several top-level elements (see [render](#render)).<br>**Examples:**<br>`<template data-rz-render="@todos.items">`<br>`<defs data-rz-render="routes">` |
 | `rz-key` | Names the field that identifies each item, as a dot path without `~item`. Without it, instances are matched by position, so focus and input values don't follow reordered items. Duplicate keys aren't rendered. Add it when a list reorders or refetches (see [keys](#keys)).<br>**Example:**<br>`data-rz-key="id"` |
-| `rz-fetch` | Sends a request on a trigger. The value is `[METHOD] URL`, and a link or form can supply the URL itself. An HTML response replaces the element's content unless `rz-place` says otherwise. Listens from page load, even in a scope that hasn't woken (see [URL and method](#url-and-method)).<br>**Example:**<br>`data-rz-fetch="click: POST /todos"` |
+| `rz-fetch` | Sends a request on a trigger. The value is `[METHOD] URL`, and a link or form can supply the URL itself (see [URL and method](#url-and-method)). An HTML response replaces the element's content unless `rz-place` says otherwise.<br>**Example:**<br>`data-rz-fetch="click: POST /todos"` |
 | `rz-send` | Adds to a fetch's payload, beside the element's own values. A path is sent under its last segment, and `@store` or `~item` sends its data fields. Also takes inline JSON and `selector: <css>`. Later sources win on a shared key (see [payload](#payload)).<br>**Example:**<br>`data-rz-send='query, @filters, {"page": 2}'` |
 | `rz-headers` | Sets headers as `key: value` pairs or inline JSON, overriding the app's one key at a time. `null` removes one. For push and pull, put it on the store's script.<br>**Example:**<br>`data-rz-headers="X-Tenant: 42"` |
 | `rz-request` | Sets request options: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache`. For push and pull, put it on the store's script (see [request options](#request-options)).<br>**Example:**<br>`data-rz-request="timeout: 5s, keepalive"` |
@@ -395,7 +393,7 @@ Each value is a list of `triggers: subject` pairs. The triggers say *when*, and 
 - `rz-push` and `rz-pull` name a store.
 - `rz-model` names a state path.
 
-`rz-model` can leave off the trigger, and `rz-fetch` on a link or form can leave off the subject (see [two-way binding](#two-way-binding-with-rz-model) and [URL and method](#url-and-method)). `rz-wake` and `rz-close` take only triggers, separated by spaces.
+`rz-model` can leave off the trigger, and `rz-fetch` on a link or form can leave off the subject (see [two-way binding](#two-way-binding-with-rz-model) and [URL and method](#url-and-method)). `rz-close` takes only triggers, separated by spaces.
 
 A comma and a space separate one pair from the next. Within a pair, triggers separated by spaces share the subject—`data-rz-on="pointerover focusin: preload"` fires on either.
 
@@ -418,7 +416,7 @@ Modifiers refine a trigger without any code in your method. They filter which ev
 <textarea data-rz-on="keydown|ctrl.key-[enter].prevent: send"></textarea>
 
 <!-- Brackets hold one argument, so spaces and commas inside are literal -->
-<section data-rz-scope="gallery" data-rz-wake="media-[(min-width: 640px)]">
+<section data-rz-on="media-[(min-width: 640px)]|once: expand"></section>
 ```
 
 | Modifier | What it does |
@@ -492,7 +490,7 @@ Two cases are left to the browser:
 
 ### Trigger sources
 
-Trigger sources cover the moments that DOM events don't: app startup and scope activation, timers, changes in what's on screen, store edits, and server messages. Write one wherever you'd write an event name. Removing the element stops it.
+Trigger sources cover the moments that DOM events don't: app startup, timers, changes in what's on screen, store edits, and server messages. Write one wherever you'd write an event name. Removing the element stops it.
 
 ```html
 <!-- Brackets hold the source's argument, and once still applies -->
@@ -504,14 +502,12 @@ Trigger sources cover the moments that DOM events don't: app startup and scope a
 
 | Source | What it does |
 | --- | --- |
-| `ready` | Fires once the app has started. An element added or bound later fires it right away, so it also works as an "on mount" trigger.<br>**Example:**<br>`data-rz-fetch="ready: /stats"` |
-| `wake` | Fires when the enclosing scope activates, and again each time it reconnects. It needs an enclosing scope, and can't wake that scope from its own `rz-wake`. Use it on network directives inside a delayed scope, which don't wait for it (see [delaying activation](#delaying-activation)).<br>**Example:**<br>`data-rz-fetch="wake: /comments"` |
+| `ready` | Fires once the app has started. An element added or bound later fires it right away, so it also works as an "on mount" trigger. On an element within a [scope](#scopes), it fires after the scope is set up and its `connect()` [hook](#lifecycle-hooks) has run, so requests and handlers can rely on the scope's state.<br>**Example:**<br>`data-rz-fetch="ready: /stats"` |
 | `timeout-[delay]` | Fires once, after `delay`. A delay of `0` fires on the next task, as `setTimeout` does.<br>**Example:**<br>`data-rz-on="timeout-[5s]: dismiss"` |
 | `interval-[delay]` | Fires every `delay`, starting one `delay` in, so add `ready` to fire at once too. A delay of `0` or less warns and never fires.<br>**Example:**<br>`data-rz-fetch="ready interval-[30s]: /stats"` |
-| `idle` | Fires once, when the browser is idle. In browsers without `requestIdleCallback`, it fires almost at once.<br>**Example:**<br>`data-rz-wake="idle"` |
-| `media-[query]` | Fires when the media query matches, including at the start if it already does, and again each time it matches anew. It doesn't fire when the query stops matching.<br>**Example:**<br>`data-rz-wake="media-[(min-width: 640px)]"` |
+| `idle` | Fires once, when the browser is idle. In browsers without `requestIdleCallback`, it fires almost at once.<br>**Example:**<br>`data-rz-fetch="idle: /recommendations"` |
+| `media-[query]` | Fires when the media query matches, including at the start if it already does, and again each time it matches anew. It doesn't fire when the query stops matching. On an element within a scope, a match at the start waits for setup and `connect()`, as `ready` does.<br>**Example:**<br>`data-rz-on="media-[(min-width: 640px)]: expand"` |
 | `intersect`,<br>`intersect-[ratio]` | Fires each time the element enters the viewport with at least `ratio` visible, including at the start. The ratio runs from 0 to 1 and defaults to 0. A high ratio never fires on an element too large to show that much of itself.<br>**Example:**<br>`data-rz-fetch="intersect\|once: /comments"` |
-| `interact` | Fires on each `pointerover` or `focusin` on the element or its contents, which covers mouse, touch, and keyboard. Add `once` for the first only. In `rz-wake`, where every listed trigger has to fire, it stands for either kind of input.<br>**Examples:**<br>`data-rz-wake="interact"`<br>`data-rz-fetch="interact\|once: /menu"` |
 | `page-visible`,<br>`page-hidden` | Fires each time the page is shown or hidden, as on a tab switch or minimize. Neither fires at the start, so pair `page-visible` with `ready`. A request sent as the page closes needs `keepalive` (see [request options](#request-options)).<br>**Examples:**<br>`data-rz-fetch="ready page-visible: /feed"`<br>`data-rz-on="page-hidden: pause, page-visible: resume"` |
 | `edit-[@store]`,<br>`edit-[@store.key]` | Fires when your code (handlers, effects, timers) or `rz-model` edits the store, or that top-level key, once for all the writes in a tick. A deeper path such as `@store.a.b` watches `a`. Name a data field, since a getter or setter's key never fires. Sync responses, deposits, `update()`, and `revert()` don't count. To follow every change, use an [effect](#effects).<br>**Examples:**<br>`data-rz-fetch="edit-[@filters.query]\|debounce-[400ms]: /search"`<br>`data-rz-push="edit-[@cart]\|debounce-[800ms]: @cart"` |
 | `sse-[name]` *sse* | Fires on a server-sent event named `name` from a stream on this element or its descendants. Add `root` to hear every stream in the app, and use `sse-[message]` for unnamed messages (see [server-sent events](#server-sent-events)).<br>**Examples:**<br>`data-rz-fetch="sse-[cart-updated]: /cart"`<br>`data-rz-on="sse-[tick]\|root: count"` |
@@ -724,7 +720,7 @@ localStorage.removeItem('myapp:game'); // or sessionStorage
 
 A scope gives one region of the page its behavior. The server renders the markup, the scope attaches state and methods to it, and the directives inside refer to them by name. It isn't a component, though: there's no template, no props, and no re-render.
 
-In code, a scope is a synchronous setup function that returns a plain object. You register it once on the app with `app.scope(name, setup)`, never from inside another setup. An async setup throws, and if setup fails partway, Rouse logs the error, leaves the region unbound, and runs neither lifecycle hook.
+In code, a scope is a synchronous setup function that returns a plain object. You register it once on the app with `app.scope(name, setup)`, never from inside another setup. If setup throws or is async, Rouse reports the error, leaves the region's bindings unattached, and runs neither lifecycle hook. Network directives such as `rz-fetch` attach separately, so they still send requests, but without any data from the scope.
 
 ```js
 import { reactive } from 'rousejs';
@@ -789,15 +785,41 @@ The object a setup returns is a plain API rather than reactive state. Reassignin
 
 Each scope also keeps to itself. A bare path resolves against the nearest enclosing scope and never reaches into an outer one, even when scopes are nested. When two scopes need to cooperate, put the shared state or methods in a [store](#stores), or send a DOM event with `dispatch(el, 'name', detail)` from `rousejs`. The event bubbles to the app root, where a scope that isn't an ancestor of `el` can hear it with the `root` modifier, as in `data-rz-on="name|root: handler"`, or with `app.on`.
 
-### Delaying activation
+### Deferring work
 
-By default, a scope activates once the app is up. To hold one back until something happens, add `rz-wake` with one or more triggers separated by spaces, all of which have to fire:
+Scopes set up while the page is being scanned, so keep setup light. When part of a region is costly, or may never be needed, defer that part and let the rest bind right away.
+
+Content from the server can wait behind a [trigger](#trigger-sources). This placeholder requests the comments when it scrolls into view. Any scopes in the response set up as it's inserted, so their work is deferred along with the markup:
 
 ```html
-<section data-rz-scope="comments" data-rz-wake="intersect">
+<div data-rz-fetch="intersect|once: /comments"></div>
 ```
 
-Until then, setup hasn't run and the scope's directives aren't bound, and a host removed while waiting never runs setup. Network directives are the exception. `rz-fetch`, `rz-pull`, `rz-push`, and `rz-sse` inside it listen from page load, so a `ready` trigger doesn't wait for the scope. Use the `wake` trigger instead, as in `data-rz-sse="wake: /events"`. The app's `wake` config option changes the default for every scope. A comma in `rz-wake` rejects the whole value with a warning, and that default applies instead.
+Markup that's already on the page can wait in a `<template>`. [Render](#render) it when it's needed, such as after a click. Until then, its content isn't rendered, its scope isn't set up, and its requests aren't sent:
+
+```html
+<div data-rz-scope="report">
+  <button data-rz-on="click: toggle">Details</button>
+  <template data-rz-render="state.open">
+    <section data-rz-scope="details">…</section>
+  </template>
+</div>
+```
+
+When `state.open` becomes false, `rz-render` removes the region and tears down its scope. Rendering it again runs setup from scratch.
+
+For work in JavaScript, listen for a trigger with `app.on`:
+
+```js
+app.scope('chart', ({ host, app, term }) => {
+  // The scope binds right away; only the drawing waits
+  app.on(host, 'intersect', () => drawChart(host), { once: true, signal: term });
+
+  return {};
+});
+```
+
+An [effect](#effects) created in that callback starts after setup has finished, so it doesn't stop with the scope. Stop it when `term` aborts.
 
 ### Setup context
 
@@ -829,10 +851,19 @@ When a method throws or its promise rejects, Rouse logs the error, in production
 
 | Hook | Runs | Order |
 | --- | --- | --- |
-| `connect()` | Once per instance, after the region's directives bind | setup -> bind -> `connect()` -> `rz:scope:connect` |
-| `disconnect()` | On teardown: the host is removed or moves to another app, or `app.destroy()` | `term` aborts -> bindings detach -> `disconnect()` -> `rz:scope:disconnect` |
+| `connect()` | Once per instance, after everything in the scan is attached | setup -> bind -> `connect()` -> `rz:scope:connect` |
+| `disconnect()` | On teardown: the host is removed or moves to another app, or `app.destroy()`. Skipped if the scope never connected | `term` aborts -> bindings detach -> `disconnect()` -> `rz:scope:disconnect` |
 
-Setup runs before any directive binds. Work that needs bound DOM, such as measuring, focusing, or mounting a third-party widget, belongs in `connect()`. If either hook throws, Rouse logs the error and still completes the mount or teardown.
+A scope mounts as one step in a scan of the page, or of markup added later. Both follow the same order:
+
+1. Stores declared in markup are created.
+2. Directives outside the new scopes bind. In markup inserted into an existing scope, they bind to that scope.
+3. Each scope runs setup, then binds the directives inside it. Scopes go in document order, so an outer scope is bound before the ones it contains.
+4. Network directives (`rz-fetch`, `rz-push`, `rz-pull`, and `rz-sse`) attach.
+5. Each scope connects, in the same order: `connect()`, then `rz:scope:connect`.
+6. Triggers that are already satisfied fire: a `media` query that matches, and `ready`. On page load, `ready` waits for `rz:app:ready`, one frame later.
+
+Setup therefore runs before its own region is bound, and before later scopes are set up. By `connect()`, every directive in the scan is attached, in this scope and all the others. Work that needs bound DOM belongs there, such as measuring, focusing, or mounting a third-party widget. Dispatch events and write to stores there too, since anything listening for them is attached by then. If either hook throws, Rouse logs the error and still completes the mount or teardown.
 
 ```js
 // Markup: <textarea data-rz-model="state.body"></textarea>
@@ -873,7 +904,7 @@ app.scope('note', ({ host }) => {
 });
 ```
 
-For cleanup, reach for `signal: term` first, since teardown aborts it even when setup failed partway. Keep `disconnect()` for undo work `term` can't reach, such as a widget's own `destroy()`.
+For cleanup, reach for `signal: term` first, since teardown aborts it even when setup failed partway or the scope never connected. Keep `disconnect()` for undo work `term` can't reach, such as a widget's own `destroy()`.
 
 Moving the host within the app keeps the instance, so setup and hooks don't run again. Moving the host into another app—or reinserting it after an `await` or in a later event—tears it down and runs setup again.
 
@@ -1591,7 +1622,7 @@ app.on({ sse: 'cart-updated' }, (e) => refreshCart(e.detail.data));
 
 ### Opening and closing
 
-Any trigger opens the stream: `ready`, `wake`, `click`, …. An element carries one stream, and a trigger on a live one does nothing. To close it, give `rz-close` one or more triggers separated by spaces, any of which closes it. A comma there rejects the whole value with a warning, and no trigger closes the stream. `app.sse(url, options?)` opens one from JavaScript and returns a close function. Without `triggerEl`, it places and deposits nothing.
+Any trigger opens the stream: `ready`, `click`, …. An element carries one stream, and a trigger on a live one does nothing. To close it, give `rz-close` one or more triggers separated by spaces, any of which closes it. A comma there rejects the whole value with a warning, and no trigger closes the stream. `app.sse(url, options?)` opens one from JavaScript and returns a close function. Without `triggerEl`, it places and deposits nothing.
 
 Elements and `app.sse` calls on the same URL, with the same `withCredentials` setting, share one connection. Each holds it separately, and the connection ends with the last hold. An element releases its own when `rz-close` fires or the element is removed. An `app.sse` call releases when you call its close function or its `signal` aborts, but not when its `triggerEl` is removed. `app.destroy()` releases them all. A named message arrives once per holder. A `|root` listener runs twice when two elements share a stream.
 
@@ -1658,7 +1689,7 @@ Methods and properties on the app that `rouse()` returns.
 | --- | --- | --- |
 | `app.scope(name, setup)` | The app | Registers a scope, so calls chain. Register before the markup that names it is scanned. Reusing a name replaces the setup, with a dev warning (see [scopes](#scopes)) |
 | `app.store(name, data, config?)` | The store | Creates an app-wide store. Throws if the name is taken, `data` isn't a plain object, or `config` is invalid (see [stores](#stores)) |
-| `app.start()` | | Scans and binds the root. Calling it again, or after `destroy()`, warns and does nothing |
+| `app.start()` | | Scans the root, sets up its scopes, and binds its directives before returning. Calling it again, or after `destroy()`, warns and does nothing |
 | `app.destroy()` | | Unbinds everything, fires `rz:app:destroy`, and ends every listener, stream, and request. It's final, and does nothing before `start()` |
 | `app.fetch(url, options?)` | A promise of `{ data, error, status, headers, response, config }` | Sends a request through the app's config and interceptors, and never rejects (see [options for app.fetch](#options-for-app-fetch)) |
 | `app.on([target,] event, callback, options?)` | A teardown function | Listens until the app is destroyed or `options.signal` aborts (see [listening from JavaScript](#listening-from-javascript)) |
@@ -1668,7 +1699,7 @@ Methods and properties on the app that `rouse()` returns.
 | `app.stores` | The store manager | Reads, syncs, and manages stores by name (see [store manager methods](#store-manager-methods)) |
 | `app.root` | The root element | Resolved from `config.root` at creation. Every event bubbles to it, and `app.on` listens on it by default |
 | `app.config` | The resolved config | Read-only. Per-request options go in `rz-request`, `app.fetch` options, or a `request` interceptor |
-| `app.isReady` | A boolean | `true` once `rz:app:ready` has fired, on the frame after the first scan. From then on, a `ready` trigger fires immediately |
+| `app.isReady` | A boolean | `true` once `rz:app:ready` has fired, on the frame after the first scan. From then on, a new `ready` trigger fires on the next microtask |
 
 ### Options for `app.fetch`
 
@@ -1698,7 +1729,7 @@ app.on({ media: '(min-width: 640px)' }, expand, { once: true });
 app.on({ edit: 'cart.items' }, save);
 ```
 
-The callback receives the event, and can also be an object with a `handleEvent` method, as with `addEventListener`. A trigger source that fires without an event, such as `interval` or `edit`, passes a `CustomEvent` whose `target` is `null`.
+The callback receives the event, and can also be an object with a `handleEvent` method, as with `addEventListener`. A trigger source that fires without an event, such as `interval` or `edit`, passes a `CustomEvent` whose `target` is `null`. The callback never runs before `app.on` returns, even if the app is already ready or the media query already matches.
 
 ### Package exports
 
@@ -1746,7 +1777,7 @@ Every `rz:*` event, when it fires, and its `detail`. The `rz:push:*` and `rz:pul
 | `rz:app:start` | `start()` begins, before the scan | `{ app }` |
 | `rz:app:ready` | The frame after the first scan | `{ app }` |
 | `rz:app:destroy` | `destroy()` | `{ app }` |
-| `rz:scope:connect` | Bindings attached, after `rz-wake`. Not fired when setup throws | `{ instance, host }` |
+| `rz:scope:connect` | After `connect()`, once everything in the scan is attached. Not fired when setup throws | `{ instance, host }` |
 | `rz:scope:disconnect` | Bindings detached; fires once for each `connect`. `instance` is for recognizing the scope, not calling it | `{ instance, host }` |
 | `rz:fetch:config`<br>`rz:push:config`<br>`rz:pull:config` | Before sending. **Cancelable**: prevented, nothing else fires. Edit `config` in place (absolute `url`, `method`, `headers`); it's the object sent | `{ config }`; push/pull add `storeName` |
 | `rz:fetch:start`<br>`rz:push:start`<br>`rz:pull:start` | Indicators applied. Request interceptors run and the request is sent next | as `:config` |
@@ -1911,10 +1942,8 @@ The development build catches most authoring mistakes. The ones below are easy t
 - **Scope listeners and requests are app-wide.** `app.on` in a scope listens on the whole app unless you pass `host` first, and lasts as long as the app without `signal: term`. `app.fetch` likewise keeps running after teardown without `signal: term`.
 - **A removed element doesn't hear its own teardown.** Removing an element fires its remaining events (`rz:scope:disconnect`, the teardown `rz:sse:close`, an in-flight request's terminal events) from `app.root`. A listener on the element or a removed ancestor misses them. Use `app.on` and match `e.detail.host` or `e.detail.config.triggerEl`. Inside a scope, clean up with `term` instead.
 - **Plugin markup needs its plugin.** Without `sync` or `sse` installed in that app, `rz-push`, `rz-pull`, `@store::status`, a store endpoint, `rz-sse`, and `sse-[name]` do nothing. The production build doesn't warn.
-- **Register before scanning.** Register scopes and stores before the markup that names them is scanned. A store that a scope's `setup` creates is too late for bindings outside that scope. Registering a scope later doesn't attach it to elements already skipped, and a store registered later stays `undefined` in those bindings for good.
-- **Network directives don't wait for a lazy scope.** `rz-fetch`, `rz-pull`, `rz-push`, and `rz-sse` listen from page load, even inside a scope still waiting on `rz-wake`, so a `ready` trigger doesn't wait. Use the `wake` trigger: `data-rz-sse="wake: /events"`.
-- **Wake waits for every trigger.** `rz-wake` is AND: `interact timeout-[5s]` waits for both (see [delaying activation](#delaying-activation)).
-- **Wake and close need a host directive.** `rz-wake` does nothing without `rz-scope`, and `rz-close` nothing without `rz-sse`.
+- **Register before scanning.** Register scopes and stores before the markup that names them is scanned. A store that a scope's setup creates is too late for bindings that attach first: those outside any scope, and those in enclosing or earlier scopes. Registering a scope later doesn't attach it to elements already skipped, and a store registered later stays `undefined` in those bindings for good.
+- **Setup is too early for events and store writes.** An event dispatched during setup misses every directive that attaches after it, including the scope's own. A store write there can miss `edit` triggers that attach later too, depending on whether anything already watches the store. Do both in `connect()` (see [lifecycle hooks](#lifecycle-hooks)).
 
 ### Requests and responses
 
@@ -1938,4 +1967,5 @@ The development build catches most authoring mistakes. The ones below are easy t
 ### Streams
 
 - **Stream events stay local.** `sse-[name]` hears only its own element's stream and descendants. A listener beside the stream needs `sse-[name]|root`.
+- **Closing needs a stream on the same element.** `rz-close` does nothing without `rz-sse` beside it.
 - **Streams send no headers.** `rz-headers`, `rz-request`, and interceptors don't apply to `rz-sse` (see [server-sent events](#server-sent-events)).

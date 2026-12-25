@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** Start scopes as soon as Rouse finds them, instead of waiting for their `rz-wake` trigger (`ready` by default). This changes the startup order on page load and in inserted markup:
+  - Set up and connect scopes before `app.start()` returns, rather than a frame later. Register the stores, interceptors, and listeners they depend on before calling it.
+  - Run `connect()` after every scope and directive in the scan is attached so listeners don't miss events. Dispatch events and write to stores in `connect()` instead of in setup.
+  - Fire already-satisfied `ready` and `media` triggers after `connect()`. `app.on` no longer calls their callback before it returns.
+  - Bind inserted markup before setting up the scopes inside it. A store created in an inner scope's setup no longer resolves in the outer scope's bindings; register it with `app.store()` before `start()`.
+  - Send `ready` requests in document order instead of every `rz-fetch` first. To send one before another, put its element first.
 - **Breaking:** Report an error thrown when an `effect()` re-runs or cleans up through `reportError()` instead of throwing it from the write that triggered it, so other effects and bindings still update. Replace a `try`/`catch` around the write with one inside the effect.
 - Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
 - Fire a `timeout` trigger with a delay of `0` on the next task, matching `setTimeout`, instead of never firing.
@@ -20,10 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Breaking:** Remove `rz-wake`, the `wake` trigger, and the `wake` option. Replace the trigger with `ready`, and defer work with a later trigger, such as `rz-fetch="intersect|once: /comments"` or `app.on(host, 'intersect', …)` in setup.
+- **Breaking:** Remove the `interact` trigger. Use `pointerover focusin` instead.
 - **Breaking:** Remove `ctx.scan(node)` from the scope setup context. Rouse binds inserted markup on the next microtask, so replace `box.innerHTML = html; ctx.scan(box)` with `box.innerHTML = html; await Promise.resolve()`.
 
 ### Fixed
 
+- Ensure a request inside a scope sends the scope's current state on page load and from scoped `rz-render` rows, instead of omitting `rz-send` paths or sending the value from before an `rz-model` edit.
 - Log an error thrown by a binding, such as `rz-text` on a failing getter, instead of aborting `app.start()` or leaving other bindings unbound, stale, or never torn down.
 - Ensure a `computed()` or a `reactive()` object or store getter that throws does so on every read, and re-run the effects and bindings that read it once it recovers.
 - Bind the directives of a scope on any top-level element of an `rz-render` instance, and resolve `rz-send` paths against that scope's state.
