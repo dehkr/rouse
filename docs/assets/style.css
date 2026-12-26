@@ -202,6 +202,10 @@ li + li {
   margin-top: 0.2em;
 }
 
+ol ::marker {
+  font-weight: 500;
+}
+
 a {
   color: var(--link);
   text-decoration: none;
@@ -460,6 +464,16 @@ table td br + strong {
 }
 #reactivity + p + table th:nth-child(2) {
   width: 26%;
+  min-width: 120px;
+}
+
+/* Store manager methods table */
+#store-manager-methods + p + table th:nth-child(1) {
+  width: 28%;
+  min-width: 150px;
+}
+#store-manager-methods + p + table th:nth-child(2) {
+  width: 24%;
   min-width: 120px;
 }
 
