@@ -321,8 +321,8 @@ Every directive, its job, and a typical value. Those marked *sync* or *sse* need
 | `rz-request` | Sets request options: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache`. For push and pull, put it on the store's script (see [request options](#request-options)).<br>**Example:**<br>`data-rz-request="timeout: 5s, keepalive"` |
 | `rz-indicator` | Names the elements that get the `rouse-request` class while a request is in flight, for styling spinners. Takes a CSS selector, or `null` for none. Default: the triggering element.<br>**Example:**<br>`data-rz-indicator="#spinner"` |
 | `rz-disable` | Disables elements while in flight, then re-enables them. An empty value means this element. Works on buttons, fields, and fieldsets, not forms or links. Elements that were already disabled stay that way.<br>**Example:**<br>`data-rz-disable` |
-| `rz-place` | Places an HTML response. Write `position: selector`, or a position alone for the element itself. Positions are `innerHTML`, `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, and `delete`. Without it, HTML goes nowhere unless the server sends `Rouse-Place`. An empty value places nothing, with a dev warning. A comma and a space start another placement. Quote a selector list to keep it together: `beforeend: '#log, #status'`. Applies to stream messages too. Error responses are skipped unless the server sends `Rouse-Place` (see [response routing](#response-routing)).<br>**Example:**<br>`data-rz-place="beforeend: #log"` |
-| `rz-deposit` | Merges a JSON object into the named stores as a JSON Merge Patch, so `null` deletes a key. It overwrites unsaved edits in the keys it carries. Without it, JSON goes nowhere unless the server sends `Rouse-Deposit` (see [response routing](#response-routing)).<br>**Example:**<br>`data-rz-deposit="@results"` |
+| `rz-place` | Places an HTML response. Write `position: selector`, or a position alone for the element itself. Without it, HTML isn't placed unless the server sends `Rouse-Place` (see [placing HTML](#placing-html)).<br>**Example:**<br>`data-rz-place="beforeend: #log"` |
+| `rz-deposit` | Merges a JSON object into a store as a JSON Merge Patch, so `null` deletes a key. It overwrites unsaved edits in the keys it carries. Without it, JSON goes nowhere unless the server sends `Rouse-Deposit` (see [updating from the server](#updating-from-the-server)).<br>**Example:**<br>`data-rz-deposit="@results"` |
 | `rz-store` | Declares a store on `<script type="application/json">`, with the body as its initial state. Add an endpoint, as in `name: /url`, to sync it, which needs the sync plugin. Swapping in a new script re-seeds the store (see [declarative stores](#declarative-stores)).<br>**Example:**<br>`data-rz-store="cart: /api/cart"` |
 | `rz-push` *sync* | Sends the whole store as a `PATCH`. With an `edit` trigger it autosaves, and sends only when something changed. A push made during a request waits (see [syncing with a server](#syncing-with-a-server)).<br>**Example:**<br>`data-rz-push="click: @cart"` |
 | `rz-pull` *sync* | Fetches the store with `GET` and merges it in, keeping unsaved edits. Dropped while a request is in flight (see [syncing with a server](#syncing-with-a-server)).<br>**Example:**<br>`data-rz-pull="ready interval-[30s]: @cart"` |
@@ -1071,12 +1071,12 @@ Data from the server merges into a store as a JSON Merge Patch (RFC 7396): omitt
 | Source | How it reaches the store |
 | --- | --- |
 | Fetch response | `rz-deposit` on the element that sends the request |
-| `Rouse-Deposit` [response header](#response-headers) | The server names the stores for one response |
+| `Rouse-Deposit` [response header](#response-headers) | The server names the store for one response |
 | Stream message | `rz-deposit` on an `rz-sse` element (needs the [sse plugin](#the-sse-plugin)) |
 | Push or pull response | Automatic for a JSON body (needs the [sync plugin](#the-sync-plugin)) |
 | Your own code | `app.stores.deposit(name, data)` |
 
-Each of these names a whole store, so a nested path such as `@user.profile` is rejected. With the sync plugin, they differ in how they treat [unsaved edits](#unsaved-edits).
+Each of these names one whole store, so a nested path such as `@user.profile` is rejected. With the sync plugin, they differ in how they treat [unsaved edits](#unsaved-edits).
 
 To replace a store's data instead of merging it, use `app.stores.update()`, or swap in a new store script (see [declarative stores](#declarative-stores)).
 
@@ -1531,13 +1531,13 @@ Rouse moves the prototype out of the `<defs>` on mount; no query matches it, and
 >
 ```
 
-Returned HTML goes where `rz-place` says: first the position, then a selector for the target. Here, it replaces the content of another element on the page. When an element should show its own response, as a feed or a lazy-loaded section does, leave off the selector:
+Returned HTML goes where `rz-place` says: first the position, then a selector for the target (see [placing HTML](#placing-html)). Here, it replaces the content of another element on the page. When an element should show its own response, as a feed or a lazy-loaded section does, leave off the selector:
 
 ```html
 <section data-rz-fetch="ready: /feed" data-rz-place="innerHTML"></section>
 ```
 
-Without `rz-place`, returned HTML isn't placed at all, so an unexpected response can't overwrite a button's label or a form's fields. JSON works the same way: it merges into the stores that `rz-deposit` names, and goes nowhere without it. The server can name a destination itself, or override yours, with a response header (see [server responses](#server-responses)). A failed request is reported rather than thrown (see [request errors](#request-errors)).
+Without `rz-place`, returned HTML isn't placed at all, so an unexpected response can't overwrite a button's label or a form's fields. JSON works the same way: it merges into the store that `rz-deposit` names, and goes nowhere without it (see [updating from the server](#updating-from-the-server)). The server can name a destination itself, or override yours, with a response header (see [server responses](#server-responses)). A failed request is reported rather than thrown (see [request errors](#request-errors)).
 
 ### URL and method
 
@@ -1840,7 +1840,7 @@ A response's `Content-Type` decides how Rouse parses the body (`data`), and that
 | `Content-Type` | `data` | Goes to |
 | --- | --- | --- |
 | `text/*` or XML, including `text/plain` | A string, handled as HTML | The `rz-place` targets. Nowhere without `rz-place` |
-| JSON | An object | The `rz-deposit` stores, merged as JSON Merge Patch. Nowhere without `rz-deposit` |
+| JSON | An object | The `rz-deposit` store, merged as JSON Merge Patch. Nowhere without `rz-deposit` |
 | JSON | An array | Nowhere. Warns if `rz-deposit` names a store |
 | JSON | A string, number, or boolean | Nowhere. Warns if the element or the server names a destination |
 | Anything else, or none | A `Blob` | Nowhere, without a warning |
@@ -1849,7 +1849,49 @@ Because `text/plain` is placed as markup, escape any user input that a plain-tex
 
 - **Routing isn't an event.** Stopping an event's propagation can't block placement or deposit, which run right after `:success` or `:error`. To block one, cancel `rz:dom:place:before` or `rz:store:patch:before`.
 - **Not routed:** error responses, and an `app.fetch` without `triggerEl`, unless the server sends `Rouse-Place` or `Rouse-Deposit` (see [request errors](#request-errors) for routing error responses).
-- **Empty bodies.** An empty HTML response is still HTML, so placing it as `innerHTML` clears the target. A search with no results can empty its list that way. To leave the page alone, answer with a `204`, which has nothing to route. `Rouse-Place` still applies to a `204`, so sending one with `Rouse-Place: delete` removes the trigger.
+- **Empty bodies.** An empty HTML response is still HTML, so it's placed like any other: `innerHTML` clears the target, and `outerHTML` removes it. A search with no results can empty its list that way. To leave the page alone, answer with a `204` or `205`, which have nothing to route. `Rouse-Place` still applies to them, so a `204` with `Rouse-Place: delete` removes the trigger. Outside text and HTML, an empty body reads as `null`.
+
+### Placing HTML
+
+`rz-place` says where returned HTML goes. Write a position, then a selector for the target. Leave off the selector to place the HTML relative to the element itself:
+
+```html
+<!-- Replaces the content of #results -->
+<input
+  name="q"
+  data-rz-fetch="input|debounce-[400ms]: /search"
+  data-rz-place="innerHTML: #results"
+>
+
+<!-- Replaces the button itself -->
+<button data-rz-fetch="click: POST /follow" data-rz-place="outerHTML">Follow</button>
+```
+
+| Position | Effect |
+| --- | --- |
+| `innerHTML` | Replaces the target's content |
+| `outerHTML` | Replaces the target itself |
+| `beforebegin` | Inserts before the target |
+| `afterbegin` | Inserts inside the target, before its first child |
+| `beforeend` | Inserts inside the target, after its last child |
+| `afterend` | Inserts after the target |
+| `delete` | Removes the target and ignores the HTML |
+
+Positions aren't case-sensitive. A selector applies to every match within `app.root`, so one response can update all copies of a badge. A comma and a space start another placement, and each one receives the same HTML. To share a position across a selector list, quote the list:
+
+```html
+<!-- Appends to #log and replaces the content of #latest -->
+<button data-rz-fetch="click: /entry" data-rz-place="beforeend: #log, innerHTML: #latest">Add</button>
+
+<!-- Appends to both -->
+<button data-rz-fetch="click: /notice" data-rz-place="beforeend: '#log, #history'">Notify</button>
+```
+
+Without `rz-place`, returned HTML isn't placed, and nothing warns. Error responses skip it too. An empty value, an entry that doesn't start with a position, or a selector that matches nothing warns in the development build, and any other placements still run.
+
+`rz-place` needs a text or HTML body, so a `204` leaves the page alone, even with `delete`. To remove an element with a `204`, have the server send `Rouse-Place: delete`.
+
+The `Rouse-Place` response header uses the same grammar and replaces `rz-place` for one response (see [response headers](#response-headers)). Unnamed stream messages follow `rz-place` too, and `app.place()` takes the target and position as arguments (see [app members](#app-members)). Directives in placed HTML bind like any others. To rewrite the HTML or stop a placement, listen for `rz:dom:place:before` (see [lifecycle events](#all-lifecycle-events)).
 
 ### Response headers
 
@@ -2092,7 +2134,7 @@ A blank line ends each message, and `event:` names it. Each line of a multi-line
 
 ### Messages
 
-An unnamed message is a payload, routed like a fetch response. A JSON object goes to the element's `rz-deposit` stores, and a JSON array goes nowhere. Anything else is HTML, which goes where `rz-place` says and nowhere without it. That includes text that starts with `{` but doesn't parse, so on an element with `rz-place`, a truncated JSON message lands in the page as text.
+An unnamed message is a payload, routed like a fetch response. A JSON object goes to the element's `rz-deposit` store, and a JSON array goes nowhere. Anything else is HTML, which goes where `rz-place` says and nowhere without it. That includes text that starts with `{` but doesn't parse, so on an element with `rz-place`, a truncated JSON message lands in the page as text.
 
 A named message is never placed or deposited. It fires `sse-[name]` triggers, which work on any directive that takes a trigger, such as `rz-on`, `rz-fetch`, `rz-pull`, or `rz-close`. A trigger hears the stream on its own element or a descendant; add `|root` to hear every stream in the app. An `rz-on` method reads the message from `e.detail.data`, as in `update({ e })`. It's parsed if it's a JSON object or array, and the raw string otherwise.
 
@@ -2423,7 +2465,7 @@ The development build catches most authoring mistakes. The ones below are easy t
 
 ### Requests and responses
 
-- **HTML needs a destination.** Without `rz-place`, an HTML response or unnamed stream message isn't placed, and nothing warns (see [response routing](#response-routing)).
+- **HTML needs a destination.** Without `rz-place`, an HTML response or unnamed stream message isn't placed, and nothing warns (see [placing HTML](#placing-html)).
 - **A removed trigger's response still lands.** Removing a trigger doesn't cancel its request. A slow response can overwrite newer content in a shared target. Give competing triggers a shared `rz-request="abort-key: …"`.
 - **A `response` interceptor must return a value.** Its return replaces `data`, so returning nothing sets `data` to `undefined`.
 - **CORS must allow the request.** A cross-origin server must list every header the app adds in `Access-Control-Allow-Headers`, or the request fails as `NETWORK_ERROR`. A push also needs `Content-Type` there and `PATCH` in `Access-Control-Allow-Methods`.

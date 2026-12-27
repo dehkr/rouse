@@ -11,7 +11,6 @@ import { isPlainObject } from '../core/serializable';
 import type { RouseResponse, RoutablePayload } from '../types';
 import { placeInto, readPlace } from './placer';
 import { getDirectiveValue } from '../core/elements';
-import { parseDirectiveValue } from '../core/parser';
 import { parseStoreName } from '../core/resolve';
 import { isFileType, isJsonType } from '../net/response';
 
@@ -20,7 +19,7 @@ type PayloadSource = 'fetch' | 'sse';
 
 /**
  * Routes a fetch response or stream message. HTML goes where `rz-place` or `Rouse-Place`
- * says. JSON is merge-patched into the stores in `rz-deposit` or `Rouse-Deposit`. Files,
+ * says. JSON is merge-patched into the store in `rz-deposit` or `Rouse-Deposit`. Files,
  * and strings from a JSON response, go nowhere.
  *
  * In two cases, only the server can name a destination:
@@ -141,8 +140,9 @@ function depositJson(
 ) {
   const { data } = payload;
 
-  const stores = readDeposit(deposit, host, !!payload.depositOverride);
-  if (stores.length === 0) {
+  const label = __DEV__ && payload.depositOverride ? 'Rouse-Deposit' : undefined;
+  const storeName = parseStoreName(deposit.trim(), 'deposit', host, label);
+  if (!storeName) {
     return;
   }
 
@@ -156,17 +156,5 @@ function depositJson(
   // Only the fetch path passes a `RouseResponse`
   const response = operation === 'fetch' ? (payload as RouseResponse) : undefined;
 
-  stores.forEach((storeName) =>
-    app.stores.deposit(storeName, data, { response, operation }),
-  );
-}
-
-/** Returns the stores named by `rz-deposit`, or by `Rouse-Deposit` with `fromOverride`. */
-function readDeposit(value: string, el: Element, fromOverride: boolean): string[] {
-  const label = __DEV__ && fromOverride ? 'Rouse-Deposit' : undefined;
-
-  return parseDirectiveValue(value).flatMap(([key]) => {
-    const storeName = parseStoreName(key, 'deposit', el, label);
-    return storeName ? [storeName] : [];
-  });
+  app.stores.deposit(storeName, data, { response, operation });
 }

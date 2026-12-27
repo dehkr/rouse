@@ -27,6 +27,24 @@ describe('stores without the sync plugin', () => {
     expect(events).toEqual(['before', 'patch']);
   });
 
+  it('reject a list of stores in rz-deposit, with a warning', async () => {
+    worker.use(http.get('/api/x', () => HttpResponse.json({ count: 2 })));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { app, $ } = await mount(`
+      <script type="application/json" data-rz-store="cart">{ "count": 0 }</script>
+      <script type="application/json" data-rz-store="totals">{ "count": 0 }</script>
+      <button data-rz-fetch="click: /api/x" data-rz-deposit="@cart, @totals">Go</button>
+    `);
+
+    await app.fetch('/api/x', { triggerEl: $('button') });
+
+    expect(app.stores.get('cart')).toEqual({ count: 0 });
+    expect(app.stores.get('totals')).toEqual({ count: 0 });
+    expect(warn).toHaveBeenCalledOnce();
+    expect(String(warn.mock.calls[0]![0])).toContain("'cart, @totals' not found");
+    warn.mockRestore();
+  });
+
   it('fire edit on user writes, not on deposits', async () => {
     const edits = vi.fn();
     const { app } = await mount('', {
