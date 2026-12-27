@@ -119,20 +119,22 @@ export function placeInto(
 
 /**
  * Resolves the value of `rz-place`, or of `Rouse-Place` with `fromOverride`, into
- * placement operations.
+ * placement operations. A position alone targets `triggerEl`. Without one, it warns and
+ * is skipped, since falling back to the app root would replace or remove the whole app.
  *
  * Commas separate placements, not selectors. To share one position across a selector
  * list, quote it, as in `beforeend: '#log, #status'`.
  */
 export function readPlace(
   value: string,
-  hostEl: Element,
+  triggerEl: Element | undefined,
   appRoot: Element,
   fromOverride: boolean,
 ): PlaceOperation[] {
+  const hostEl = triggerEl ?? appRoot;
   const placements: PlaceOperation[] = [];
 
-  // Three forms: `position: selector`, a position alone, which targets the host element,
+  // Three forms: `position: selector`, a position alone, which targets the trigger element,
   // or a selector alone, which takes the default position
   for (const [key, val] of parseDirectiveValue(value)) {
     const store = key.startsWith(STORE_PREFIX) ? key : val;
@@ -164,7 +166,13 @@ export function readPlace(
         targets: queryPlaceTargets(appRoot, val, hostEl, fromOverride),
       });
     } else if (position) {
-      placements.push({ targets: [hostEl], position });
+      if (triggerEl) {
+        placements.push({ targets: [triggerEl], position });
+      } else if (__DEV__) {
+        warn(
+          `${placeLabel(fromOverride)}: '${key}' needs a selector, because no element made this request. Skipping. Write '${key}: <selector>', or pass 'triggerEl' to app.fetch().`,
+        );
+      }
     } else {
       placements.push({
         targets: queryPlaceTargets(appRoot, key, hostEl, fromOverride),

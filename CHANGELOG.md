@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Prevent a `Rouse-Place` position with no selector, such as `delete`, from replacing or removing the whole app when `app.fetch` has no `triggerEl`. Send a selector instead, as in `delete: #row`.
 - Ensure a request inside a scope sends the scope's current state on page load and from scoped `rz-render` rows, instead of omitting `rz-send` paths or sending the value from before an `rz-model` edit.
 - Log an error thrown by a binding, such as `rz-text` on a failing getter, instead of aborting `app.start()` or leaving other bindings unbound, stale, or never torn down.
 - Ensure a `computed()` or a `reactive()` object or store getter that throws does so on every read, and re-run the effects and bindings that read it once it recovers.

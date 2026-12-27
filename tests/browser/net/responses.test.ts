@@ -139,6 +139,41 @@ describe('response headers', () => {
     expect($('input').classList.contains('invalid')).toBe(true);
   });
 
+  it.each(['delete', 'innerHTML', 'outerHTML', 'beforeend'])(
+    'skips Rouse-Place: %s for app.fetch without a triggerEl, with a warning',
+    async (position) => {
+      worker.use(http.get('/api/x', () => html('new', { 'Rouse-Place': position })));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { app, root } = await mount(`<p>kept</p>`);
+      const { data } = await app.fetch('/api/x');
+      expect(data).toBe('new');
+      expect(root.isConnected).toBe(true);
+      expect(root.innerHTML).toBe('<p>kept</p>');
+      expect(warn).toHaveBeenCalledOnce();
+      expect(String(warn.mock.calls[0]![0])).toContain('needs a selector');
+      warn.mockRestore();
+    },
+  );
+
+  it('places by selector from Rouse-Place for app.fetch without a triggerEl', async () => {
+    worker.use(
+      http.get('/api/x', () => html('new', { 'Rouse-Place': 'delete, beforeend: #log' })),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { app, $ } = await mount(`<p id="log">old </p>`);
+    await app.fetch('/api/x');
+    expect($('#log').textContent).toBe('old new');
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('applies a Rouse-Place position alone to the app root when it made the request', async () => {
+    worker.use(http.get('/api/x', () => html('new', { 'Rouse-Place': 'innerHTML' })));
+    const { app, root } = await mount(`<p>old</p>`);
+    await app.fetch('/api/x', { triggerEl: root });
+    expect(root.innerHTML).toBe('new');
+  });
+
   it('removes the trigger on an empty 204 with Rouse-Place: delete', async () => {
     worker.use(
       http.delete(

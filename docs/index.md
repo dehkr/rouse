@@ -1814,7 +1814,7 @@ await app.fetch('/search', {
 | `indicator` | An element or selector for the [loading state](#loading-states) |
 | `skipInterceptors` | Skips every interceptor |
 
-Without a `triggerEl`, Rouse reads nothing from the DOM, fires events from `app.root`, and routes nothing unless the server sends `Rouse-Place` or `Rouse-Deposit`.
+Without a `triggerEl`, Rouse reads nothing from the DOM, fires events from `app.root`, and routes nothing unless the server sends `Rouse-Place` or `Rouse-Deposit`. Because no element made the request, `Rouse-Place` needs a selector here: a position on its own, such as `delete`, is skipped with a dev warning.
 
 ## Server responses
 

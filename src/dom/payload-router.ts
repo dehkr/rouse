@@ -59,7 +59,7 @@ export function routePayload(
   }
 
   if (kind === 'html' && place) {
-    placeHtml(app, payload, source, host, place);
+    placeHtml(app, payload, source, place);
   } else if (kind === 'json' && deposit) {
     depositJson(app, payload, source, host, deposit);
   }
@@ -113,15 +113,19 @@ function placeHtml(
   app: RouseApp,
   payload: RoutablePayload,
   source: PayloadSource,
-  host: Element,
   place: string,
 ) {
-  const { data, placeOverride } = payload;
+  const { data, config, placeOverride } = payload;
 
   // `null` here is an empty response that carried `Rouse-Place`
   const content = data == null ? '' : (data as string);
 
-  for (const { targets, position } of readPlace(place, host, app.root, !!placeOverride)) {
+  for (const { targets, position } of readPlace(
+    place,
+    config?.triggerEl,
+    app.root,
+    !!placeOverride,
+  )) {
     targets.forEach((targetEl) =>
       placeInto(targetEl, app.root, content, position, source),
     );
