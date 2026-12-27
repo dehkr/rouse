@@ -1,9 +1,7 @@
 import type { RouseApp } from '../app';
 import {
-  PLACE_POSITIONS,
   type PlacePosition,
   type PlaceOperation,
-  STORE_PREFIX,
   toPlacePosition,
 } from '../core/constants';
 import { warn } from '../core/diagnostics';
@@ -29,9 +27,7 @@ export function placeContent(
   // Skipped rather than guessed: `innerHTML` would replace the target's content
   if (!position) {
     if (__DEV__) {
-      warn(
-        `Unknown position '${requested}' in app.place(). Skipping. Positions: ${PLACE_POSITIONS.join(', ')}.`,
-      );
+      warn(`Invalid position '${requested}' in app.place(). Skipping.`);
     }
     return false;
   }
@@ -138,11 +134,9 @@ export function readPlace(
     // Skipped rather than guessed: `innerHTML` would replace the target's content
     if (!position) {
       if (__DEV__) {
-        const hint = key.startsWith(STORE_PREFIX)
-          ? `Use ${fromOverride ? 'Rouse-Deposit' : 'data-rz-deposit'} for a store.`
-          : `Start with a position, as in 'innerHTML: ${selector || key}'. Positions: ${PLACE_POSITIONS.join(', ')}.`;
+        const entry = selector === null ? key : `${key}: ${selector}`;
         warn(
-          `${placeLabel(fromOverride)}: unknown position '${key}'. Skipping. ${hint}`,
+          `${placeLabel(fromOverride)}: invalid value '${entry}'. Skipping. Use position[: selector].`,
           hostEl,
         );
       }

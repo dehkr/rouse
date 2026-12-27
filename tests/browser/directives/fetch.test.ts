@@ -100,14 +100,14 @@ describe('rz-fetch', () => {
     expect($('#log').innerHTML).toBe('<li>first</li>');
     expect(
       warn.mock.calls.some(([msg]) =>
-        String(msg).includes("unknown position 'afterbgin'"),
+        String(msg).includes("invalid value 'afterbgin: #log'"),
       ),
     ).toBe(true);
   });
 
   it.each([
-    ['a selector alone', '#other', "'innerHTML: #other'"],
-    ['a store', '@cart', 'data-rz-deposit'],
+    ['a selector alone', '#other', "invalid value '#other'"],
+    ['a store', '@cart', "invalid value '@cart'"],
     ['an empty selector', "innerHTML: ''", 'no targets found'],
   ])('places nothing for %s, with a warning', async (_, value, message) => {
     worker.use(http.get('/api/x', () => html('new')));
@@ -158,7 +158,9 @@ describe('rz-fetch', () => {
     await app.fetch('/api/x');
     expect($('#other').innerHTML).toBe('kept');
     expect(warn).toHaveBeenCalledOnce();
-    expect(String(warn.mock.calls[0]![0])).toContain('Rouse-Place: unknown position');
+    expect(String(warn.mock.calls[0]![0])).toContain(
+      "Rouse-Place: invalid value '#other'",
+    );
     warn.mockRestore();
   });
 
