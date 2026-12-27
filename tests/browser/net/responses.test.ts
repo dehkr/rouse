@@ -177,7 +177,9 @@ describe('response headers', () => {
         ),
       );
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const { $ } = await mount(`<button data-rz-fetch="click: /api/tab">Go</button>`);
+      const { $ } = await mount(
+        `<button data-rz-fetch="click: /api/tab" data-rz-place="innerHTML">Go</button>`,
+      );
       $('button').click();
       await expect.poll(() => $('button').textContent).toBe('tab');
       expect(location.href).toBe(start);
@@ -248,12 +250,15 @@ describe('placement events', () => {
   it('cancels a placement from rz:dom:place:before', async () => {
     worker.use(http.get('/api/x', () => html('<b>new</b>')));
     const placed = vi.fn();
-    const { $ } = await mount(`<button data-rz-fetch="click: /api/x">old</button>`, {
-      setup: (a) => {
-        a.on('rz:dom:place:before', (e) => e.preventDefault());
-        a.on('rz:dom:place', placed);
+    const { $ } = await mount(
+      `<button data-rz-fetch="click: /api/x" data-rz-place="innerHTML">old</button>`,
+      {
+        setup: (a) => {
+          a.on('rz:dom:place:before', (e) => e.preventDefault());
+          a.on('rz:dom:place', placed);
+        },
       },
-    });
+    );
     const success = new Promise((resolve) =>
       $('button').addEventListener('rz:fetch:end', resolve, { once: true }),
     );
@@ -265,12 +270,15 @@ describe('placement events', () => {
 
   it('places a rewritten payload', async () => {
     worker.use(http.get('/api/x', () => html('<b>new</b>')));
-    const { $ } = await mount(`<button data-rz-fetch="click: /api/x">old</button>`, {
-      setup: (a) =>
-        a.on('rz:dom:place:before', (e) => {
-          e.detail.payload = '<i>rewritten</i>';
-        }),
-    });
+    const { $ } = await mount(
+      `<button data-rz-fetch="click: /api/x" data-rz-place="innerHTML">old</button>`,
+      {
+        setup: (a) =>
+          a.on('rz:dom:place:before', (e) => {
+            e.detail.payload = '<i>rewritten</i>';
+          }),
+      },
+    );
     $('button').click();
     await expect.poll(() => $('button').innerHTML).toBe('<i>rewritten</i>');
   });

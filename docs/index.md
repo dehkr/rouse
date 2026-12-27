@@ -251,6 +251,7 @@ Quotes work on a value as well as a key. A header value with a comma needs them:
 ```html
 <button
   data-rz-fetch="click: /api/items"
+  data-rz-place="#items"
   data-rz-headers="Accept: 'text/html, application/json', X-Tenant: 42"
 >Load</button>
 ```
@@ -261,6 +262,7 @@ Separators inside parentheses, brackets, or braces are already safe, as in the i
 <button
   data-rz-fetch="click: POST /search"
   data-rz-send='query, {"page": 2, "sort": "date"}'
+  data-rz-place="#results"
 >Search</button>
 ```
 
@@ -313,13 +315,13 @@ Every directive, its job, and a typical value. Those marked *sync* or *sse* need
 | `rz-on` | Calls a method on the scope, a store, or `~item` when a trigger fires. The method gets `{ el, e, render }` and no other arguments, so pass values in `data-*` attributes. The path must name a function when the element binds.<br>**Examples:**<br>`data-rz-on="submit\|prevent: @cart.checkout"`<br>`data-rz-on="keydown\|key-[enter]: save, keydown\|key-[escape]: cancel"` |
 | `rz-render` | On a `<template>`, or a `<defs>` inside `<svg>`: renders an array (per item), number (n copies), object (once), or boolean (if). `~item` is the current value. Instances are inserted after the `<template>`, and each can have several top-level elements (see [render](#render)).<br>**Examples:**<br>`<template data-rz-render="@todos.items">`<br>`<defs data-rz-render="routes">` |
 | `rz-key` | Names the field that identifies each item, as a dot path without `~item`. Without it, instances are matched by position, so focus and input values don't follow reordered items. Duplicate keys aren't rendered. Add it when a list reorders or refetches (see [keys](#keys)).<br>**Example:**<br>`data-rz-key="id"` |
-| `rz-fetch` | Sends a request on a trigger. The value is `[METHOD] [URL]`, and a link or form can supply the URL itself (see [URL and method](#url-and-method)). An HTML response replaces the element's content unless `rz-place` says otherwise.<br>**Example:**<br>`data-rz-fetch="click: POST /todos"` |
+| `rz-fetch` | Sends a request on a trigger. The value is `[METHOD] [URL]`, and a link or form can supply the URL itself (see [URL and method](#url-and-method)). Returned HTML goes where `rz-place` says, and returned JSON where `rz-deposit` does.<br>**Example:**<br>`data-rz-fetch="click: POST /todos"` |
 | `rz-send` | Adds to a fetch's payload, beside the element's own values. A path is sent under its last segment, and `@store` or `~item` sends its data fields. Also takes inline JSON and `selector: <css>`. Later sources win on a shared key (see [payload](#payload)).<br>**Example:**<br>`data-rz-send='query, @filters, {"page": 2}'` |
 | `rz-headers` | Sets headers as `key: value` pairs or inline JSON, overriding the app's one key at a time. `null` removes one. For push and pull, put it on the store's script.<br>**Example:**<br>`data-rz-headers="X-Tenant: 42"` |
 | `rz-request` | Sets request options: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache`. For push and pull, put it on the store's script (see [request options](#request-options)).<br>**Example:**<br>`data-rz-request="timeout: 5s, keepalive"` |
 | `rz-indicator` | Names the elements that get the `rouse-request` class while a request is in flight, for styling spinners. Takes a CSS selector, or `null` for none. Default: the triggering element.<br>**Example:**<br>`data-rz-indicator="#spinner"` |
 | `rz-disable` | Disables elements while in flight, then re-enables them. An empty value means this element. Works on buttons, fields, and fieldsets, not forms or links. Elements that were already disabled stay that way.<br>**Example:**<br>`data-rz-disable` |
-| `rz-place` | Places an HTML response: `position: selector`, a selector, a position, or `null` for nowhere. Positions are `innerHTML` (default), `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, and `delete`. A comma and a space start another placement. Quote a selector list to keep it together: `beforeend: '#log, #status'`. Applies to stream messages too. Error responses are skipped unless the server sends `Rouse-Place` (see [response routing](#response-routing)).<br>**Example:**<br>`data-rz-place="beforeend: #log"` |
+| `rz-place` | Places an HTML response: `position: selector`, a selector, or a position. A position alone applies to the element itself, and a selector alone uses `innerHTML`. The other positions are `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, and `delete`. Without it, HTML goes nowhere unless the server sends `Rouse-Place`. An empty value places nothing, with a dev warning. A comma and a space start another placement. Quote a selector list to keep it together: `beforeend: '#log, #status'`. Applies to stream messages too. Error responses are skipped unless the server sends `Rouse-Place` (see [response routing](#response-routing)).<br>**Example:**<br>`data-rz-place="beforeend: #log"` |
 | `rz-deposit` | Merges a JSON object into the named stores as a JSON Merge Patch, so `null` deletes a key. It overwrites unsaved edits in the keys it carries. Without it, JSON goes nowhere unless the server sends `Rouse-Deposit` (see [response routing](#response-routing)).<br>**Example:**<br>`data-rz-deposit="@results"` |
 | `rz-store` | Declares a store on `<script type="application/json">`, with the body as its initial state. Add an endpoint, as in `name: /url`, to sync it, which needs the sync plugin. Swapping in a new script re-seeds the store (see [declarative stores](#declarative-stores)).<br>**Example:**<br>`data-rz-store="cart: /api/cart"` |
 | `rz-push` *sync* | Sends the whole store as a `PATCH`. With an `edit` trigger it autosaves, and sends only when something changed. A push made during a request waits (see [syncing with a server](#syncing-with-a-server)).<br>**Example:**<br>`data-rz-push="click: @cart"` |
@@ -455,10 +457,11 @@ A comma and a space separate one pair from the next. Within a pair, triggers sep
 A trigger starts with a name: a built-in [source](#trigger-sources) such as `ready` or `edit-[@cart]`, or any DOM or custom event. Events include Rouse's [lifecycle events](#lifecycle-events) (`data-rz-on="rz:fetch:success: stamp"`) and those a server sends with the `Rouse-Trigger` [response header](#response-headers). Colons inside event names are safe, because only a colon followed by whitespace ends the trigger. Any trigger works on any directive that takes the grammar. For example:
 
 ```html
-<!-- Debounced edits to the `filters` store send its data to `/search`. -->
+<!-- Debounced edits to the `filters` store send its data to `/search`, and the list shows the results. -->
 <ul
   data-rz-fetch="edit-[@filters]|debounce-[400ms]: /search"
   data-rz-send="@filters"
+  data-rz-place="innerHTML"
 ></ul>
 ```
 
@@ -549,10 +552,10 @@ Trigger sources cover the moments that DOM events don't: app startup, timers, ch
 
 ```html
 <!-- Brackets hold the source's argument, and once still applies -->
-<div data-rz-fetch="intersect-[0.5]|once: /more"></div>
+<div data-rz-fetch="intersect-[0.5]|once: /more" data-rz-place="innerHTML"></div>
 
 <!-- Two sources share a request: at startup, then on each return to the tab -->
-<div data-rz-fetch="ready page-visible: /feed"></div>
+<div data-rz-fetch="ready page-visible: /feed" data-rz-place="innerHTML"></div>
 ```
 
 | Source | What it does |
@@ -954,7 +957,7 @@ Scopes are set up as Rouse scans the page, so keep setup light. When part of a r
 Content from the server can wait behind a [trigger](#trigger-sources). This placeholder requests the comments when it scrolls into view. Any scopes in the response are set up as it's inserted, so their work is deferred along with the markup:
 
 ```html
-<div data-rz-fetch="intersect|once: /comments"></div>
+<div data-rz-fetch="intersect|once: /comments" data-rz-place="innerHTML"></div>
 ```
 
 Markup that's already on the page can wait in a `<template>`. [Render](#render) it when it's needed, such as after a click. Until then, its content isn't rendered, its scope isn't set up, and its requests aren't sent:
@@ -1528,7 +1531,13 @@ Rouse moves the prototype out of the `<defs>` on mount; no query matches it, and
 >
 ```
 
-By default, returned HTML replaces the content of the element that made the request. Use `rz-place` to put it somewhere else, or `rz-deposit` to merge returned JSON into a store. The server can override either one with a response header (see [server responses](#server-responses)). A failed request is reported rather than thrown (see [request errors](#request-errors)).
+Returned HTML goes where `rz-place` says. Here, that's another element on the page. When an element should show its own response, as a feed or a lazy-loaded section does, give a position without a selector:
+
+```html
+<section data-rz-fetch="ready: /feed" data-rz-place="innerHTML"></section>
+```
+
+Without `rz-place`, returned HTML isn't placed at all, so an unexpected response can't overwrite a button's label or a form's fields. JSON works the same way: it merges into the stores that `rz-deposit` names, and goes nowhere without it. The server can name a destination itself, or override yours, with a response header (see [server responses](#server-responses)). A failed request is reported rather than thrown (see [request errors](#request-errors)).
 
 ### URL and method
 
@@ -1830,10 +1839,10 @@ A response's `Content-Type` decides how Rouse parses the body (`data`), and that
 
 | `Content-Type` | `data` | Goes to |
 | --- | --- | --- |
-| `text/*` or XML, including `text/plain` | A string, handled as HTML | The `rz-place` targets (default: the trigger's `innerHTML`; `data-rz-place="null"` for none) |
+| `text/*` or XML, including `text/plain` | A string, handled as HTML | The `rz-place` targets. Nowhere without `rz-place` |
 | JSON | An object | The `rz-deposit` stores, merged as JSON Merge Patch. Nowhere without `rz-deposit` |
 | JSON | An array | Nowhere. Warns if `rz-deposit` names a store |
-| JSON | A string, number, or boolean | Nowhere, with a dev warning |
+| JSON | A string, number, or boolean | Nowhere. Warns if the element or the server names a destination |
 | Anything else, or none | A `Blob` | Nowhere, without a warning |
 
 Because `text/plain` is placed as markup, escape any user input that a plain-text response echoes. Code can also take a response itself, from the `app.fetch` result or `rz:fetch:success`, and merge JSON into a store with `app.stores.deposit(name, data)`.
@@ -1848,13 +1857,13 @@ Rouse acts on `Rouse-*` response headers only from a same-origin response, judge
 
 | Header | Effect | Applies to |
 | --- | --- | --- |
-| `Rouse-Place` | Replaces `rz-place` for this HTML response, same grammar (`beforeend: #log`, `delete`). Beats `rz-place="null"` | fetch |
+| `Rouse-Place` | Replaces `rz-place` for this HTML response, same grammar (`beforeend: #log`, `delete`). Works without `rz-place` too | fetch |
 | `Rouse-Deposit` | Replaces `rz-deposit` for this JSON response (`@results`) | fetch |
 | `Rouse-Trigger` | Dispatches one event after `:success`, once the response is placed or deposited. It fires from the trigger, or its nearest remaining ancestor if the response removed it. A comma list isn't split. `detail` is the response | fetch, push *sync*, pull *sync* |
 | `Rouse-Redirect` | Navigates the page to the URL after `:end` fires, on a success or error response alike, so every lifecycle listener runs first. The response doesn't route. `http(s)` URLs only, any origin | fetch |
 | `Rouse-Replace-Url` | `history.replaceState` to the URL; same origin only. For a history entry, send `Rouse-Redirect` | fetch |
 
-A redirect the browser follows (`3xx`) routes its final response like any other, whatever its origin. Rouse never sees the `3xx` itself, so a server using Post/Redirect/Get has to set `Rouse-*` headers on the response the redirect lands on. To refuse redirects, set `data-rz-request="redirect: error"`, which fails the request with `NETWORK_ERROR`.
+A redirect the browser follows (`3xx`) routes its final response like any other, whatever its origin. If that's a full page, it lands in the `rz-place` target, or nowhere without one. Rouse never sees the `3xx` itself, so a server using Post/Redirect/Get has to set `Rouse-*` headers on the response the redirect lands on. To refuse redirects, set `data-rz-request="redirect: error"`, which fails the request with `NETWORK_ERROR`. For a redirect to a login page, see [expired sessions](#expired-sessions).
 
 ## Request errors
 
@@ -1942,7 +1951,7 @@ Error interceptors run for cancellations as well. Check for `CANCELED` before sh
 
 ### Expired sessions
 
-Answer Rouse requests (`Rouse-Request: true`) with a `401` and `Rouse-Redirect: /login`. A `302` to the login page is followed by the browser and routes the login page into the fetch's target.
+Answer Rouse requests (`Rouse-Request: true`) with a `401` and `Rouse-Redirect: /login`. The browser follows a `302` to the login page on its own, so the user never gets there: the login page lands in the fetch's `rz-place` target, or without one, nothing on the page changes.
 
 A push or pull ignores `Rouse-Redirect`, so send the user to the login page from code. One error interceptor covers fetches and sync alike:
 
@@ -2083,7 +2092,7 @@ A blank line ends each message, and `event:` names it. Each line of a multi-line
 
 ### Messages
 
-An unnamed message is a payload, routed like a fetch response. A JSON object goes to the element's `rz-deposit` stores, and a JSON array goes nowhere. Anything else is HTML for `rz-place`, which defaults to the element's `innerHTML`; `data-rz-place="null"` opts out. That includes text that starts with `{` but doesn't parse—a truncated JSON message lands in the page as text. A store `<script>` is the exception: it places nothing unless it has `rz-place`, since HTML inside a script would be inert.
+An unnamed message is a payload, routed like a fetch response. A JSON object goes to the element's `rz-deposit` stores, and a JSON array goes nowhere. Anything else is HTML, which goes where `rz-place` says and nowhere without it. That includes text that starts with `{` but doesn't parse, so on an element with `rz-place`, a truncated JSON message lands in the page as text.
 
 A named message is never placed or deposited. It fires `sse-[name]` triggers, which work on any directive that takes a trigger, such as `rz-on`, `rz-fetch`, `rz-pull`, or `rz-close`. A trigger hears the stream on its own element or a descendant; add `|root` to hear every stream in the app. An `rz-on` method reads the message from `e.detail.data`, as in `update({ e })`. It's parsed if it's a JSON object or array, and the raw string otherwise.
 
@@ -2414,9 +2423,9 @@ The development build catches most authoring mistakes. The ones below are easy t
 
 ### Requests and responses
 
+- **HTML needs a destination.** Without `rz-place`, an HTML response or unnamed stream message isn't placed, and nothing warns (see [response routing](#response-routing)).
 - **A removed trigger's response still lands.** Removing a trigger doesn't cancel its request. A slow response can overwrite newer content in a shared target. Give competing triggers a shared `rz-request="abort-key: …"`.
 - **A `response` interceptor must return a value.** Its return replaces `data`, so returning nothing sets `data` to `undefined`.
-- **Placement defaults to the host.** Without `rz-place`, an `rz-fetch` or stream element writes HTML responses and unnamed stream messages into its own `innerHTML`, so a button loses its label. A store `<script>` is the exception. Use `data-rz-place="null"` to opt out.
 - **Commas separate placements.** `data-rz-place="beforeend: #log, #status"` appends to `#log` but replaces the content of `#status`, which gets the default position. Quote the list to share one position: `beforeend: '#log, #status'` (see [separating values](#separating-values)).
 - **CORS must allow the request.** A cross-origin server must list every header the app adds in `Access-Control-Allow-Headers`, or the request fails as `NETWORK_ERROR`. A push also needs `Content-Type` there and `PATCH` in `Access-Control-Allow-Methods`.
 - **Cross-origin responses can't direct Rouse.** `Rouse-*` headers from another origin are ignored, whatever CORS exposes (see [response headers](#response-headers)).

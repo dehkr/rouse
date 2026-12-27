@@ -71,8 +71,8 @@ describe('mount order', () => {
     await mountBy(
       path,
       `<section ${where === 'scope' ? 'data-rz-scope="s"' : ''}>
-        <i data-rz-fetch="ready: /api/ready" data-rz-place="null"></i>
-        <i data-rz-fetch="media-[all]: /api/media" data-rz-place="null"></i>
+        <i data-rz-fetch="ready: /api/ready"></i>
+        <i data-rz-fetch="media-[all]: /api/media"></i>
         <b data-rz-text="${at}text" data-rz-on="ready: ${at}onReady, media-[all]: ${at}onMedia"></b>
       </section>`,
       {
@@ -156,7 +156,7 @@ describe('network directives', () => {
       `<div>
         <i data-rz-pull="ready: @a"></i>
         <section data-rz-scope="">
-          <i data-rz-fetch="ready: /api/b" data-rz-place="null"></i>
+          <i data-rz-fetch="ready: /api/b"></i>
         </section>
         <i data-rz-pull="ready: @c"></i>
       </div>`,
@@ -183,7 +183,7 @@ describe('connect()', () => {
       const heard: string[] = [];
       const listen = (name: string, inner = '') =>
         `<i data-rz-on="go|window: hear" data-name="${name}"></i>
-       <i data-rz-fetch="go|window: /api/${name}" data-rz-send="tag" data-rz-place="null"></i>${inner}`;
+       <i data-rz-fetch="go|window: /api/${name}" data-rz-send="tag"></i>${inner}`;
       const state = () => ({
         tag: 't',
         hear: ({ el }: { el: HTMLElement }) => heard.push(el.dataset.name!),
@@ -195,7 +195,7 @@ describe('connect()', () => {
          ${listen('own', `<div data-rz-scope="other">${listen('nested')}</div>`)}
        </section>
        <section data-rz-scope="other">${listen('later')}</section>
-       <i data-rz-fetch="go|window: /api/outside" data-rz-place="null"></i>`,
+       <i data-rz-fetch="go|window: /api/outside"></i>`,
         {
           scopes: {
             other: state,
@@ -218,20 +218,16 @@ describe('connect()', () => {
   );
 
   it.each(PATHS)('sends the scope data of a triggerEl, %s', async (path) => {
-    await mountBy(
-      path,
-      `<section data-rz-scope="s"><i data-rz-send="q" data-rz-place="null"></i></section>`,
-      {
-        scopes: {
-          s: ({ app, host }) => ({
-            q: 'v',
-            connect() {
-              void app.fetch('/api/search', { triggerEl: host.querySelector('i')! });
-            },
-          }),
-        },
+    await mountBy(path, `<section data-rz-scope="s"><i data-rz-send="q"></i></section>`, {
+      scopes: {
+        s: ({ app, host }) => ({
+          q: 'v',
+          connect() {
+            void app.fetch('/api/search', { triggerEl: host.querySelector('i')! });
+          },
+        }),
       },
-    );
+    });
 
     await expect.poll(() => requests).toEqual(['search?q=v']);
   });
@@ -318,7 +314,7 @@ describe('request data from a scope', () => {
     await mountBy(
       path,
       `<section data-rz-scope="s">
-        <i data-rz-fetch="media-[all]: /api/search" data-rz-send="q" data-rz-place="null"></i>
+        <i data-rz-fetch="media-[all]: /api/search" data-rz-send="q"></i>
       </section>`,
       { scopes: { s: () => ({ q: 'v' }) } },
     );
@@ -332,7 +328,7 @@ describe('request data from a scope', () => {
       const { $ } = await mountBy(
         path,
         `<section data-rz-scope="s">
-        <input data-rz-model="form.q" data-rz-fetch="input: /api/search" data-rz-send="form.q" data-rz-place="null">
+        <input data-rz-model="form.q" data-rz-fetch="input: /api/search" data-rz-send="form.q">
       </section>`,
         { scopes: { s: () => ({ form: reactive({ q: 'old' }) }) } },
       );
@@ -348,7 +344,7 @@ describe('a scope in a rendered row', () => {
   const LIST = `
     <template data-rz-render="rows">
       <div data-rz-scope="row">
-        <input data-rz-model="form.q" data-rz-fetch="input: /api/search" data-rz-send="form.q" data-rz-place="null">
+        <input data-rz-model="form.q" data-rz-fetch="input: /api/search" data-rz-send="form.q">
         <i data-rz-on="go|window: hear"></i>
       </div>
     </template>`;
@@ -399,7 +395,7 @@ describe('a scope that fails to set up', () => {
     const { $, app } = await mount(
       `<section data-rz-scope="async"></section>
        <section data-rz-scope="ok"><b data-rz-text="v"></b></section>
-       <i data-rz-fetch="ready: /api/after" data-rz-place="null"></i>`,
+       <i data-rz-fetch="ready: /api/after"></i>`,
       { scopes: { async: async as any, ok: () => ({ v: 'bound' }) } },
     );
 
@@ -443,7 +439,7 @@ describe('a scope that fails to set up', () => {
   it.each(['throws', 'unknown'])('keeps its requests working: %s', async (name) => {
     const { $ } = await mount(
       `<section data-rz-scope="${name}">
-        <button data-rz-fetch="click: /api/click" data-rz-place="null"></button>
+        <button data-rz-fetch="click: /api/click"></button>
       </section>`,
       {
         scopes: {

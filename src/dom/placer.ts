@@ -10,7 +10,7 @@ import {
 import { warn } from '../core/diagnostics';
 import { dispatchFrom } from '../core/dispatch';
 import type { PlaceOptions } from '../types';
-import { getDirectiveValue, queryTargets } from '../core/elements';
+import { queryTargets } from '../core/elements';
 import { parseDirectiveValue } from '../core/parser';
 
 /**
@@ -118,48 +118,23 @@ export function placeInto(
 }
 
 /**
- * Resolves `rz-place` into placement operations. `overrideValue`, from a `Rouse-Place`
- * header, wins over the attribute.
+ * Resolves the value of `rz-place`, or of `Rouse-Place` with `fromOverride`, into
+ * placement operations.
  *
- * - An empty value places into the host element.
- * - `null` places nothing, but the payload's events still fire.
- * - Commas separate placements, not selectors. To share one position across a selector
- *   list, quote it, as in `beforeend: '#log, #status'`.
+ * Commas separate placements, not selectors. To share one position across a selector
+ * list, quote it, as in `beforeend: '#log, #status'`.
  */
-export function readPlace(el: Element, appRoot: Element, overrideValue?: string | null) {
-  const value = overrideValue || getDirectiveValue(el, 'place');
-
-  // Checked before parsing, which strips quotes, so `'null'` is still a selector
-  if (value?.trim() === 'null') {
-    return [];
-  }
-
-  return resolvePlacements(value, el, appRoot, !!overrideValue);
-}
-
-function resolvePlacements(
-  value: string | null | undefined,
+export function readPlace(
+  value: string,
   hostEl: Element,
   appRoot: Element,
   fromOverride: boolean,
 ): PlaceOperation[] {
-  const parsed = parseDirectiveValue(value);
-
-  if (parsed.length === 0) {
-    // By default a store script that hosts an rz-sse stream places nothing: HTML in a
-    // script would be inert and wrong. An explicit `rz-place` is unaffected.
-    if (hostEl instanceof HTMLScriptElement) {
-      return [];
-    }
-
-    return [{ targets: [hostEl], position: DEFAULT_PLACE_POSITION }];
-  }
-
   const placements: PlaceOperation[] = [];
 
   // Three forms: `position: selector`, a position alone, which targets the host element,
   // or a selector alone, which takes the default position
-  for (const [key, val] of parsed) {
+  for (const [key, val] of parseDirectiveValue(value)) {
     const store = key.startsWith(STORE_PREFIX) ? key : val;
     if (store?.startsWith(STORE_PREFIX)) {
       if (__DEV__) {

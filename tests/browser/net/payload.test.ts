@@ -185,7 +185,7 @@ describe('request payloads', () => {
   it('adds rz-headers and drops a Rouse header set to null', async () => {
     const seen = capture('/api/h');
     const { $ } = await mount(
-      `<button data-rz-fetch="click: /api/h" data-rz-headers="X-Tenant: 42, Rouse-Request: null" data-rz-place="null">Go</button>`,
+      `<button data-rz-fetch="click: /api/h" data-rz-headers="X-Tenant: 42, Rouse-Request: null">Go</button>`,
     );
     $('button').click();
     await expect.poll(() => seen.request).toBeDefined();

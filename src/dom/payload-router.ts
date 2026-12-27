@@ -23,8 +23,8 @@ type PayloadSource = 'fetch' | 'sse';
  * says. JSON is merge-patched into the stores in `rz-deposit` or `Rouse-Deposit`. Files,
  * and strings from a JSON response, go nowhere.
  *
- * In two cases, a payload routes only when the server names a destination:
- * - no `triggerEl`: `rz-place`'s default would replace the whole app
+ * In two cases, only the server can name a destination:
+ * - no `triggerEl`: directives on the app root describe the root's own requests
  * - error response: `rz-place` and `rz-deposit` describe success output only
  */
 export function routePayload(
@@ -35,40 +35,33 @@ export function routePayload(
   const { data, error, placeOverride, depositOverride } = payload;
   const triggerEl = payload.config?.triggerEl;
   const host = triggerEl ?? app.root;
-  // Without a destination the server names, only a successful payload from a trigger routes
-  const routesByDefault = !error && !!triggerEl;
+  const markupEl = error ? undefined : triggerEl;
+  const place = placeOverride || (markupEl && getDirectiveValue(markupEl, 'place'));
+  const deposit = depositOverride || (markupEl && getDirectiveValue(markupEl, 'deposit'));
 
   // A response that removes an element usually has no body to classify. `Rouse-Place` is
   // enough on its own, so route it as HTML.
   const kind = data == null && placeOverride ? 'html' : payloadKind(payload);
 
-  if (kind === null) {
-    // An empty body has nothing to route. Any other payload warns only where it would
-    // have routed, since code reading an `app.fetch` result routes nothing.
-    const hasDestination = routesByDefault || !!placeOverride || !!depositOverride;
-    if (__DEV__ && data != null && hasDestination) {
+  if (__DEV__) {
+    if (kind) {
+      warnMismatchedPayload(payload, kind, host);
+    } else if (data != null && (place || deposit)) {
+      // Without a destination, code may be reading the result, so there's no mistake
       warn(`Unsupported payload: '${data?.constructor?.name || typeof data}'.`);
     }
-    return;
+    if (kind === 'html' && place?.trim() === '') {
+      warn(
+        `rz-place: the value is empty, so nothing is placed. Name a position or a selector.`,
+        host,
+      );
+    }
   }
 
-  if (__DEV__) {
-    warnMismatchedPayload(payload, kind, host);
-  }
-
-  if (kind === 'file') {
-    return;
-  }
-
-  const override = kind === 'html' ? placeOverride : depositOverride;
-  if (!override && !routesByDefault) {
-    return;
-  }
-
-  if (kind === 'html') {
-    placeHtml(app, payload, source, host);
-  } else {
-    depositJson(app, payload, source, host);
+  if (kind === 'html' && place) {
+    placeHtml(app, payload, source, host, place);
+  } else if (kind === 'json' && deposit) {
+    depositJson(app, payload, source, host, deposit);
   }
 }
 
@@ -121,13 +114,14 @@ function placeHtml(
   payload: RoutablePayload,
   source: PayloadSource,
   host: Element,
+  place: string,
 ) {
   const { data, placeOverride } = payload;
 
   // `null` here is an empty response that carried `Rouse-Place`
   const content = data == null ? '' : (data as string);
 
-  for (const { targets, position } of readPlace(host, app.root, placeOverride)) {
+  for (const { targets, position } of readPlace(place, host, app.root, !!placeOverride)) {
     targets.forEach((targetEl) =>
       placeInto(targetEl, app.root, content, position, source),
     );
@@ -139,10 +133,11 @@ function depositJson(
   payload: RoutablePayload,
   operation: PayloadSource,
   host: Element,
+  deposit: string,
 ) {
   const { data } = payload;
 
-  const stores = readDeposit(host, payload.depositOverride);
+  const stores = readDeposit(deposit, host, !!payload.depositOverride);
   if (stores.length === 0) {
     return;
   }
@@ -162,13 +157,9 @@ function depositJson(
   );
 }
 
-/**
- * Returns the stores to deposit into. `overrideValue`, from a `Rouse-Deposit` header, wins
- * over `rz-deposit`. Without either, nothing is deposited, even when `el` is a store script.
- */
-function readDeposit(el: Element, overrideValue?: string | null): string[] {
-  const value = overrideValue || getDirectiveValue(el, 'deposit');
-  const label = __DEV__ && overrideValue ? 'Rouse-Deposit' : undefined;
+/** Returns the stores named by `rz-deposit`, or by `Rouse-Deposit` with `fromOverride`. */
+function readDeposit(value: string, el: Element, fromOverride: boolean): string[] {
+  const label = __DEV__ && fromOverride ? 'Rouse-Deposit' : undefined;
 
   return parseDirectiveValue(value).flatMap(([key]) => {
     const storeName = parseStoreName(key, 'deposit', el, label);

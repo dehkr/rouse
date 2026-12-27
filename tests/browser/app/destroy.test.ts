@@ -54,7 +54,7 @@ describe('destroy() and in-flight requests', () => {
   it('cancels an rz-fetch GET', async () => {
     const received = serveSlowly('/api/slow');
     const { app, $, root } = await mount(
-      `<button data-rz-fetch="click: /api/slow" data-rz-place="null">Go</button>`,
+      `<button data-rz-fetch="click: /api/slow">Go</button>`,
     );
     const heard = outcomes(root, 'fetch');
     $('button').click();
@@ -67,7 +67,7 @@ describe('destroy() and in-flight requests', () => {
   it('cancels an rz-fetch POST', async () => {
     const received = serveSlowly('/api/slow');
     const { app, $, root } = await mount(
-      `<button data-rz-fetch="click: POST /api/slow" data-rz-place="null">Go</button>`,
+      `<button data-rz-fetch="click: POST /api/slow">Go</button>`,
     );
     const heard = outcomes(root, 'fetch');
     $('button').click();

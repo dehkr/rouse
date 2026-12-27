@@ -66,10 +66,7 @@ async function moveFetchTrigger(first: Started) {
   });
   const { source, destination } = await mountPair(
     first,
-    [
-      `<button data-rz-fetch="click: /api/ping" data-rz-place="null"></button>`,
-      recordAs('source'),
-    ],
+    [`<button data-rz-fetch="click: /api/ping"></button>`, recordAs('source')],
     [`<div></div>`, recordAs('destination')],
   );
   const button = source.$('button');
@@ -154,10 +151,7 @@ describe('an element moved to another app', () => {
     });
     const { source, destination } = await mountPair(
       'source',
-      [
-        `<button data-rz-fetch="click: /api/slow" data-rz-place="null"></button>`,
-        listenAs('source'),
-      ],
+      [`<button data-rz-fetch="click: /api/slow"></button>`, listenAs('source')],
       [`<div></div>`, listenAs('destination')],
     );
     const button = source.$('button');
@@ -273,7 +267,7 @@ describe('an element moved within its app', () => {
     worker.use(http.get('/api/ping', () => new HttpResponse('pong')));
     let sent = 0;
     const { $ } = await mount(
-      `${from}<button data-rz-fetch="ready: /api/ping" data-rz-place="null"></button></div>${to}`,
+      `${from}<button data-rz-fetch="ready: /api/ping"></button></div>${to}`,
       {
         scopes: { a: () => ({}), b: () => ({}) },
         setup: (a) =>

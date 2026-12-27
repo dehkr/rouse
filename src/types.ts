@@ -541,7 +541,7 @@ export interface BaseRequestConfig {
   indicator?: string | Element | null;
   /**
    * Element that initiated the request. Set automatically for declarative requests; passing
-   * one to `app.fetch()` adopts that element's directive config and default HTML placement.
+   * one to `app.fetch()` adopts that element's directive config, including `rz-place`.
    */
   triggerEl?: Element;
   /** Request headers. A `null` value removes the header. Empty strings are sent as-is. */
@@ -610,7 +610,7 @@ export type RouseFetch = (
 export interface SseOptions {
   /**
    * Element the stream binds to and dispatches from (defaults to `app.root`). Passing
-   * one adopts its directive config and default HTML placement.
+   * one adopts its directive config, including `rz-place`.
    */
   triggerEl?: Element;
   /** Sends credentials on cross-origin connections. */

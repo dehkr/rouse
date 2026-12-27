@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Bind inserted markup before setting up the scopes inside it. A store created in an inner scope's setup no longer resolves in the outer scope's bindings; register it with `app.store()` before `start()`.
   - Send `ready` requests in document order instead of every `rz-fetch` first. To send one before another, put its element first.
 - **Breaking:** Report every error thrown in an `effect()` or its cleanup through `reportError()`, instead of throwing it from the `effect()` call or the write that triggered it, so other effects and bindings still update. Move a surrounding `try`/`catch` into the effect.
+- **Breaking:** Stop placing HTML from a fetch or stream into the requesting element by default. Name a destination with `rz-place` or `Rouse-Place`, such as `data-rz-place="innerHTML"` to keep the old behavior.
 - Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
 - Fire a `timeout` trigger with a delay of `0` on the next task, matching `setTimeout`, instead of never firing.
 - Ignore the `outside` modifier on `sse-[name]` triggers.
@@ -29,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Remove `rz-wake`, the `wake` trigger, and the `wake` option. Replace the trigger with `ready`, and defer work with a later trigger, such as `rz-fetch="intersect|once: /comments"` or `app.on(host, 'intersect', …)` in setup.
 - **Breaking:** Remove the `interact` trigger. Use `pointerover focusin` instead.
 - **Breaking:** Remove `ctx.scan(node)` from the scope setup context. Rouse binds inserted markup on the next microtask, so replace `box.innerHTML = html; ctx.scan(box)` with `box.innerHTML = html; await Promise.resolve()`.
+- **Breaking:** Remove `null` as a value of `rz-place` and `Rouse-Place`. Delete the attribute, or send a `204` to skip placement for one response.
 
 ### Fixed
 

@@ -8,13 +8,60 @@ const html = (body: string, headers: Record<string, string> = {}) =>
   new HttpResponse(body, { headers: { 'Content-Type': 'text/html', ...headers } });
 
 describe('rz-fetch', () => {
-  it('places an HTML response into the trigger by default', async () => {
+  it('leaves the trigger alone without rz-place', async () => {
     worker.use(http.get('/api/greeting', () => html('<b>hi</b>')));
+    const placed = vi.fn();
+    const succeeded = vi.fn();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { $ } = await mount(
       `<button data-rz-fetch="click: /api/greeting">Load</button>`,
+      {
+        setup: (a) => {
+          a.on('rz:dom:place:before', placed);
+          a.on('rz:fetch:success', (e) => succeeded(e.detail.data));
+        },
+      },
+    );
+    const ended = new Promise((resolve) =>
+      $('button').addEventListener('rz:fetch:end', resolve, { once: true }),
+    );
+    $('button').click();
+    await ended;
+    expect($('button').innerHTML).toBe('Load');
+    expect(succeeded).toHaveBeenCalledExactlyOnceWith('<b>hi</b>');
+    expect(placed).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('places into the trigger with a position alone', async () => {
+    worker.use(http.get('/api/greeting', () => html('<b>hi</b>')));
+    const { $ } = await mount(
+      `<button data-rz-fetch="click: /api/greeting" data-rz-place="innerHTML">Load</button>`,
     );
     $('button').click();
     await expect.poll(() => $('button').innerHTML).toBe('<b>hi</b>');
+  });
+
+  it.each([
+    ['an empty value', '', 'empty'],
+    ['a blank value', ' ', 'empty'],
+    ['a position with no selector after its colon', 'beforeend:', 'trailing colon'],
+  ])('places nothing for %s, with a warning', async (_, value, message) => {
+    worker.use(http.get('/api/greeting', () => html('<b>hi</b>')));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { $ } = await mount(
+      `<button data-rz-fetch="click: /api/greeting" data-rz-place="${value}">Load</button>`,
+    );
+    const ended = new Promise((resolve) =>
+      $('button').addEventListener('rz:fetch:end', resolve, { once: true }),
+    );
+    $('button').click();
+    await ended;
+    expect($('button').innerHTML).toBe('Load');
+    expect(warn).toHaveBeenCalledOnce();
+    expect(String(warn.mock.calls[0]![0])).toContain(message);
+    warn.mockRestore();
   });
 
   it('places into the rz-place target at the given position', async () => {
@@ -71,6 +118,29 @@ describe('rz-fetch', () => {
     expect($('#target').innerHTML).toBe('');
   });
 
+  it('places where Rouse-Place says without rz-place', async () => {
+    worker.use(
+      http.get('/api/x', () => html('<i>from header</i>', { 'Rouse-Place': '#other' })),
+    );
+    const { $ } = await mount(`
+      <button data-rz-fetch="click: /api/x">Go</button>
+      <div id="other"></div>
+    `);
+    $('button').click();
+    await expect.poll(() => $('#other').innerHTML).toBe('<i>from header</i>');
+    expect($('button').innerHTML).toBe('Go');
+  });
+
+  it("ignores the app root's rz-place for app.fetch without a triggerEl", async () => {
+    worker.use(http.get('/api/x', () => html('<b>new</b>')));
+    const { app, $ } = await mount(`<p>kept</p>`, {
+      setup: (a) => a.root.setAttribute('data-rz-place', 'innerHTML'),
+    });
+    const { data } = await app.fetch('/api/x');
+    expect(data).toBe('<b>new</b>');
+    expect($('p').textContent).toBe('kept');
+  });
+
   it('merges a JSON response into the rz-deposit store', async () => {
     worker.use(http.get('/api/user', () => HttpResponse.json({ name: 'Grace' })));
     const { app, $ } = await mount(
@@ -86,7 +156,7 @@ describe('rz-fetch', () => {
     worker.use(http.post('/api/like', () => HttpResponse.json('ok')));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { $ } = await mount(
-      `<button data-rz-fetch="click: POST /api/like">Like</button>`,
+      `<button data-rz-fetch="click: POST /api/like" data-rz-place="innerHTML">Like</button>`,
     );
     const ended = new Promise((resolve) =>
       $('button').addEventListener('rz:fetch:end', resolve, { once: true }),
@@ -95,6 +165,22 @@ describe('rz-fetch', () => {
     await ended;
     expect($('button').textContent).toBe('Like');
     expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('ignores a JSON string response with no destination, without a warning', async () => {
+    worker.use(http.post('/api/like', () => HttpResponse.json('ok')));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { $ } = await mount(
+      `<button data-rz-fetch="click: POST /api/like">Like</button>`,
+    );
+    const ended = new Promise((resolve) =>
+      $('button').addEventListener('rz:fetch:end', resolve, { once: true }),
+    );
+    $('button').click();
+    await ended;
+    expect($('button').textContent).toBe('Like');
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 
@@ -117,7 +203,7 @@ describe('rz-fetch', () => {
       }),
     );
     const { $ } = await mount(
-      `<input name="q" value="rouse" data-rz-fetch="change: /api/search" data-rz-place="null">`,
+      `<input name="q" value="rouse" data-rz-fetch="change: /api/search">`,
     );
     $('input').dispatchEvent(new Event('change', { bubbles: true }));
     await expect.poll(() => request).toBeDefined();
@@ -185,7 +271,7 @@ describe('rz-fetch', () => {
     worker.use(http.get('/api/fail', () => new HttpResponse('nope', { status: 500 })));
     const onError = vi.fn();
     const { $ } = await mount(
-      `<button data-rz-fetch="click: /api/fail">Original</button>`,
+      `<button data-rz-fetch="click: /api/fail" data-rz-place="innerHTML">Original</button>`,
       {
         setup: (a) => a.on('rz:fetch:error', (e) => onError(e.detail.error?.code)),
       },
@@ -254,7 +340,7 @@ describe('rz-fetch', () => {
     );
     const ends = vi.fn();
     const { $ } = await mount(
-      `<button data-rz-fetch="click: POST /api/save" data-rz-place="null">Save</button>`,
+      `<button data-rz-fetch="click: POST /api/save">Save</button>`,
       { setup: (a) => a.on('rz:fetch:end', ends) },
     );
     $('button').click();
@@ -274,7 +360,7 @@ describe('rz-fetch', () => {
     );
     const ends = vi.fn();
     const { app, $, root } = await mount(
-      `<button data-rz-fetch="click: POST /api/save" data-rz-place="null">Save</button>`,
+      `<button data-rz-fetch="click: POST /api/save">Save</button>`,
       { setup: (a) => a.on('rz:fetch:end', ends) },
     );
     const button = $('button');
@@ -411,7 +497,7 @@ describe('a fetch trigger inside a disabled fieldset', () => {
     );
     const { $ } = await mount(`
       <fieldset disabled>
-        <button data-rz-fetch="ping: /api/thing" data-rz-place="null">Go</button>
+        <button data-rz-fetch="ping: /api/thing">Go</button>
       </fieldset>
     `);
 
@@ -432,9 +518,7 @@ describe('a native URL that changes after mount', () => {
         return html('');
       }),
     );
-    const { $ } = await mount(
-      `<a href="/api/page/1" data-rz-fetch="click" data-rz-place="null">Next</a>`,
-    );
+    const { $ } = await mount(`<a href="/api/page/1" data-rz-fetch="click">Next</a>`);
     $('a').setAttribute('href', '/api/page/2');
     $('a').click();
     await expect.poll(() => served.mock.calls.length).toBe(1);
@@ -446,7 +530,7 @@ describe('a native URL that changes after mount', () => {
     worker.use(http.get('/api/x', served));
     const { $ } = await mount(
       `<div data-rz-scope="s">
-        <a data-rz-attr="href: url" data-rz-fetch="click" data-rz-place="null">Go</a>
+        <a data-rz-attr="href: url" data-rz-fetch="click">Go</a>
       </div>`,
       { scopes: { s: () => ({ url: '/api/x' }) } },
     );
@@ -466,7 +550,7 @@ describe('a native URL that changes after mount', () => {
       }),
     );
     const { $ } = await mount(
-      `<form action="/api/save/1" method="post" data-rz-fetch="submit" data-rz-place="null">
+      `<form action="/api/save/1" method="post" data-rz-fetch="submit">
         <button>Save</button>
       </form>`,
     );

@@ -124,7 +124,7 @@ describe('rz-render', () => {
     const items = reactive([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
     await mount(
       `<ul data-rz-scope="s"><template data-rz-render="items" data-rz-key="id">
-        <li><section data-rz-scope="row" data-rz-fetch="ready: /api/row" data-rz-place="null"></section></li>
+        <li><section data-rz-scope="row" data-rz-fetch="ready: /api/row"></section></li>
       </template></ul>`,
       { scopes: { s: () => ({ items }), row: setup } },
     );
@@ -241,7 +241,7 @@ describe('rz-render', () => {
         <div data-rz-scope="row" data-rz-on="hello|root: hear">
           <b data-rz-text="q"></b><i data-rz-text="~item.name"></i>
           <button data-rz-on="click: ~item.pick"></button>
-          <input name="v" data-rz-model="q" data-rz-fetch="change: /api/search" data-rz-send="q, ~item.id" data-rz-place="null">
+          <input name="v" data-rz-model="q" data-rz-fetch="change: /api/search" data-rz-send="q, ~item.id">
         </div>${close}
       </template>`,
       {
@@ -323,7 +323,7 @@ describe('rz-render', () => {
     );
     await mount(
       `<template data-rz-render="@list.items">
-        <p data-rz-scope="row" data-rz-send="~item.id" data-rz-place="null"></p>
+        <p data-rz-scope="row" data-rz-send="~item.id"></p>
       </template>`,
       {
         stores: { list: { items: [{ id: 7 }] } },

@@ -395,7 +395,7 @@ describe('rz-on outside a scope', () => {
     app.place(
       '#out',
       `<div data-rz-on="rz:fetch:start: @ui.started, rz:fetch:end: @ui.ended">
-        <button data-rz-fetch="ready: /api/thing" data-rz-place="null">Go</button>
+        <button data-rz-fetch="ready: /api/thing">Go</button>
       </div>`,
     );
 
@@ -443,7 +443,7 @@ describe('rz-on outside a scope', () => {
 
     app.place(
       '#out',
-      `<input name="q" data-rz-model="@form.q" data-rz-fetch="ready: /api/thing" data-rz-place="null">`,
+      `<input name="q" data-rz-model="@form.q" data-rz-fetch="ready: /api/thing">`,
     );
 
     await expect.poll(() => sent.mock.calls).toEqual([['rouse']]);

@@ -36,17 +36,31 @@ function stream(path: string) {
 }
 
 describe('rz-sse', () => {
-  it('places unnamed HTML messages into the host by default', async () => {
+  it('places unnamed HTML messages where rz-place says', async () => {
     const s = stream('/api/events');
-    const { $ } = await mountSse(`<div data-rz-sse="ready: /api/events"></div>`);
+    const { $ } = await mountSse(
+      `<div data-rz-sse="ready: /api/events" data-rz-place="innerHTML"></div>`,
+    );
     (await s.open()).send({ data: '<b>one</b>' });
     await expect.poll(() => $('div').innerHTML).toBe('<b>one</b>');
+  });
+
+  it('leaves the host alone without rz-place', async () => {
+    const s = stream('/api/events');
+    const messages: unknown[] = [];
+    const { $ } = await mountSse(`<div data-rz-sse="ready: /api/events">kept</div>`, {
+      setup: (a) => a.on('rz:sse:message', (e) => messages.push(e.detail.data)),
+    });
+    (await s.open()).send({ data: '<b>one</b>' });
+    // Messages route before the event fires
+    await expect.poll(() => messages).toEqual(['<b>one</b>']);
+    expect($('div').innerHTML).toBe('kept');
   });
 
   it('places a message when an ancestor stops rz:sse:message', async () => {
     const s = stream('/api/events');
     const { $ } = await mountSse(
-      `<section><div data-rz-sse="ready: /api/events"></div></section>`,
+      `<section><div data-rz-sse="ready: /api/events" data-rz-place="innerHTML"></div></section>`,
     );
     $('section').addEventListener('rz:sse:message', (e) => e.stopPropagation());
     (await s.open()).send({ data: '<b>one</b>' });
@@ -72,7 +86,7 @@ describe('rz-sse', () => {
     await mountSse(
       `<div data-rz-scope="s">
         <article data-rz-on="sse-[tick]: ancestor">
-          <section data-rz-sse="ready: /api/ticks" data-rz-place="null"></section>
+          <section data-rz-sse="ready: /api/ticks"></section>
         </article>
         <b data-rz-on="sse-[tick]: beside"></b>
         <u data-rz-on="sse-[tick]|root: besideRoot"></u>
@@ -93,7 +107,7 @@ describe('rz-sse', () => {
     await mountSse(
       `<div data-rz-scope="s">
         <article data-rz-on="sse-[tick]|outside: ancestor">
-          <section data-rz-sse="ready: /api/ticks" data-rz-place="null"></section>
+          <section data-rz-sse="ready: /api/ticks"></section>
         </article>
         <b data-rz-on="sse-[tick]|outside: beside"></b>
       </div>`,
@@ -111,7 +125,7 @@ describe('rz-sse', () => {
     const connection = vi.fn();
     const { $ } = await mountSse(
       `<div data-rz-scope="s" data-rz-on="sse-[open] sse-[error]: named">
-        <section data-rz-sse="ready: /api/named"></section>
+        <section data-rz-sse="ready: /api/named" data-rz-place="innerHTML"></section>
       </div>`,
       {
         scopes: {
@@ -143,7 +157,7 @@ describe('rz-sse', () => {
     const s = stream('/api/job');
     const reasons: unknown[] = [];
     const { $ } = await mountSse(
-      `<div data-rz-sse="ready: /api/job" data-rz-close="sse-[done]"></div>`,
+      `<div data-rz-sse="ready: /api/job" data-rz-place="innerHTML" data-rz-close="sse-[done]"></div>`,
       { setup: (a) => a.on('rz:sse:close', (e) => reasons.push(e.detail.reason)) },
     );
     const client = await s.open();
@@ -163,7 +177,7 @@ describe('rz-sse', () => {
     const s = stream('/api/once');
     const reasons: unknown[] = [];
     const { $, root } = await mountSse(
-      `<div class="a" data-rz-sse="ready: /api/once"></div>`,
+      `<div class="a" data-rz-sse="ready: /api/once" data-rz-place="innerHTML"></div>`,
       {
         setup: (a) => {
           a.on('rz:sse:error', (e) => e.preventDefault());
@@ -176,7 +190,7 @@ describe('rz-sse', () => {
 
     root.insertAdjacentHTML(
       'beforeend',
-      `<div class="b" data-rz-sse="ready: /api/once"></div>`,
+      `<div class="b" data-rz-sse="ready: /api/once" data-rz-place="innerHTML"></div>`,
     );
     await expect.poll(() => s.clients.length).toBe(2);
     await delay(10);
@@ -189,9 +203,12 @@ describe('rz-sse', () => {
 
   it("reopens on the element's next open trigger after the stream closes for good", async () => {
     const s = stream('/api/retry');
-    const { $ } = await mountSse(`<button data-rz-sse="click: /api/retry"></button>`, {
-      setup: (a) => a.on('rz:sse:error', (e) => e.preventDefault()),
-    });
+    const { $ } = await mountSse(
+      `<button data-rz-sse="click: /api/retry" data-rz-place="innerHTML"></button>`,
+      {
+        setup: (a) => a.on('rz:sse:error', (e) => e.preventDefault()),
+      },
+    );
     $('button').click();
     (await s.open()).close();
     await delay(20);
@@ -206,8 +223,8 @@ describe('rz-sse', () => {
   it('shares one connection between elements on the same URL', async () => {
     const s = stream('/api/shared');
     const { root } = await mountSse(`
-      <div class="a" data-rz-sse="ready: /api/shared"></div>
-      <div class="b" data-rz-sse="ready: /api/shared"></div>
+      <div class="a" data-rz-sse="ready: /api/shared" data-rz-place="innerHTML"></div>
+      <div class="b" data-rz-sse="ready: /api/shared" data-rz-place="innerHTML"></div>
     `);
     (await s.open()).send({ data: 'hi' });
     await expect
@@ -260,7 +277,7 @@ describe('rz-sse', () => {
     );
     const reasons: string[] = [];
     const { $ } = await mountSse(
-      `<b data-rz-fetch="ready: /api/item" data-rz-sse="ready: /api/live" data-rz-place="null"></b>`,
+      `<b data-rz-fetch="ready: /api/item" data-rz-sse="ready: /api/live"></b>`,
       { setup: (a) => a.on('rz:sse:close', (e) => reasons.push(e.detail.reason)) },
     );
     await s.open();
@@ -320,7 +337,7 @@ describe('without the sse plugin', () => {
   it('streams only in the app that installed it', async () => {
     const s = stream('/api/shared');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const markup = `<div data-rz-sse="ready: /api/shared"></div>`;
+    const markup = `<div data-rz-sse="ready: /api/shared" data-rz-place="innerHTML"></div>`;
     const withPlugin = await mountSse(markup);
     const without = await mount(markup);
 

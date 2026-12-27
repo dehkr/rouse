@@ -79,9 +79,7 @@ describe('link navigation', () => {
 
   it('leaves a click with a system modifier held to the browser', async () => {
     const hit = page();
-    const { $ } = await mount(
-      `<a href="/api/page" data-rz-fetch="click|once" data-rz-place="null">Page</a>`,
-    );
+    const { $ } = await mount(`<a href="/api/page" data-rz-fetch="click|once">Page</a>`);
 
     for (const init of [
       { ctrlKey: true },
@@ -120,7 +118,7 @@ describe('link navigation', () => {
     const submitted = vi.fn((e: Event) => e.preventDefault());
     const { $ } = await mount(
       `<form action="/elsewhere">
-        <button data-rz-fetch="click: POST /api/save" data-rz-place="null">Save</button>
+        <button data-rz-fetch="click: POST /api/save">Save</button>
       </form>`,
     );
     $('form').addEventListener('submit', submitted);
@@ -159,9 +157,7 @@ describe('link navigation', () => {
 
   it('fetches on a modified click the trigger names', async () => {
     const hit = page();
-    const { $ } = await mount(
-      `<a href="/api/page" data-rz-fetch="click|ctrl" data-rz-place="null">Page</a>`,
-    );
+    const { $ } = await mount(`<a href="/api/page" data-rz-fetch="click|ctrl">Page</a>`);
 
     expect(clickLink($('a'), { ctrlKey: true })).toBe(true);
     await expect.poll(() => hit).toHaveBeenCalledOnce();
