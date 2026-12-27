@@ -58,7 +58,7 @@ describe('response headers', () => {
     const triggered = vi.fn();
     const { $ } = await mount(
       `<div id="target">kept</div>
-      <button data-rz-fetch="click: /api/item" data-rz-place="#target">Load</button>`,
+      <button data-rz-fetch="click: /api/item" data-rz-place="innerHTML: #target">Load</button>`,
       {
         setup: (a) => {
           a.on('rz:dom:place:before', (e) => e.preventDefault());
@@ -86,7 +86,7 @@ describe('response headers', () => {
     const { $ } = await mount(
       `<div data-rz-scope="list">
         <div id="log"></div>
-        <button data-rz-fetch="click: /api/item" data-rz-place="#log">Load</button>
+        <button data-rz-fetch="click: /api/item" data-rz-place="innerHTML: #log">Load</button>
       </div>`,
       { scopes: { list: () => ({ inOuter }), row: () => ({ inOwn }) } },
     );
@@ -273,7 +273,7 @@ describe('response header origin', () => {
     worker.use(
       http.get('https://other.test/api', () =>
         html('<b>third party</b>', {
-          'Rouse-Place': '#target',
+          'Rouse-Place': 'innerHTML: #target',
           'Rouse-Trigger': 'entry-added',
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Expose-Headers': 'Rouse-Place, Rouse-Trigger',
@@ -319,7 +319,7 @@ describe('placement events', () => {
   it('places a response when an ancestor stops rz:fetch:success', async () => {
     worker.use(http.get('/api/x', () => html('<b>new</b>')));
     const { $ } = await mount(
-      `<section><button data-rz-fetch="click: /api/x" data-rz-place="#out">Go</button></section>
+      `<section><button data-rz-fetch="click: /api/x" data-rz-place="innerHTML: #out">Go</button></section>
        <div id="out"></div>`,
     );
     $('section').addEventListener('rz:fetch:success', (e) => e.stopPropagation());
@@ -368,7 +368,7 @@ describe('placement events', () => {
       http.get('/api/frag', () => html('<span data-rz-text="@user.name"></span>')),
     );
     const { app, $ } = await mount(
-      `<button data-rz-fetch="click: /api/frag" data-rz-place="#out">Go</button><div id="out"></div>`,
+      `<button data-rz-fetch="click: /api/frag" data-rz-place="innerHTML: #out">Go</button><div id="out"></div>`,
       { stores: { user: { name: 'Ada' } } },
     );
     $('button').click();

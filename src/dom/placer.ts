@@ -1,6 +1,5 @@
 import type { RouseApp } from '../app';
 import {
-  DEFAULT_PLACE_POSITION,
   PLACE_POSITIONS,
   type PlacePosition,
   type PlaceOperation,
@@ -26,7 +25,7 @@ export function placeContent(
   content: string,
   options: PlaceOptions = {},
 ): boolean {
-  const requested = options.position ?? DEFAULT_PLACE_POSITION;
+  const requested = options.position ?? 'innerHTML';
   const position = toPlacePosition(requested);
 
   // Skipped rather than guessed: `innerHTML` would replace the target's content
@@ -119,8 +118,9 @@ export function placeInto(
 
 /**
  * Resolves the value of `rz-place`, or of `Rouse-Place` with `fromOverride`, into
- * placement operations. A position alone targets `triggerEl`. Without one, it warns and
- * is skipped, since falling back to the app root would replace or remove the whole app.
+ * placement operations. Each is `position: selector`, or a position alone, which targets
+ * `triggerEl`. Without a `triggerEl`, a position alone warns and is skipped, since falling
+ * back to the app root would replace or remove the whole app.
  *
  * Commas separate placements, not selectors. To share one position across a selector
  * list, quote it, as in `beforeend: '#log, #status'`.
@@ -134,50 +134,36 @@ export function readPlace(
   const hostEl = triggerEl ?? appRoot;
   const placements: PlaceOperation[] = [];
 
-  // Three forms: `position: selector`, a position alone, which targets the trigger element,
-  // or a selector alone, which takes the default position
-  for (const [key, val] of parseDirectiveValue(value)) {
-    const store = key.startsWith(STORE_PREFIX) ? key : val;
-    if (store?.startsWith(STORE_PREFIX)) {
+  for (const [key, selector] of parseDirectiveValue(value)) {
+    const position = toPlacePosition(key);
+
+    // Skipped rather than guessed: `innerHTML` would replace the target's content
+    if (!position) {
       if (__DEV__) {
+        const hint = key.startsWith(STORE_PREFIX)
+          ? `Use ${fromOverride ? 'Rouse-Deposit' : 'data-rz-deposit'} for a store.`
+          : `Start with a position, as in 'innerHTML: ${selector || key}'. Positions: ${PLACE_POSITIONS.join(', ')}.`;
         warn(
-          `${placeLabel(fromOverride)}: '${store}' names a store. Use ${fromOverride ? 'Rouse-Deposit' : 'data-rz-deposit'} for store targets.`,
+          `${placeLabel(fromOverride)}: unknown position '${key}'. Skipping. ${hint}`,
           hostEl,
         );
       }
       continue;
     }
 
-    const position = toPlacePosition(key);
-
-    if (val) {
-      // Skipped rather than guessed: `innerHTML` would replace the target's content
-      if (!position) {
-        if (__DEV__) {
-          warn(
-            `${placeLabel(fromOverride)}: unknown position '${key}'. Skipping. Positions: ${PLACE_POSITIONS.join(', ')}.`,
-            hostEl,
-          );
-        }
-        continue;
-      }
+    // Only `null` means no selector. An empty one, as from a template with an empty
+    // variable, matches nothing instead of targeting the trigger element.
+    if (selector !== null) {
       placements.push({
         position,
-        targets: queryPlaceTargets(appRoot, val, hostEl, fromOverride),
+        targets: queryPlaceTargets(appRoot, selector, hostEl, fromOverride),
       });
-    } else if (position) {
-      if (triggerEl) {
-        placements.push({ targets: [triggerEl], position });
-      } else if (__DEV__) {
-        warn(
-          `${placeLabel(fromOverride)}: '${key}' needs a selector, because no element made this request. Skipping. Write '${key}: <selector>', or pass 'triggerEl' to app.fetch().`,
-        );
-      }
-    } else {
-      placements.push({
-        targets: queryPlaceTargets(appRoot, key, hostEl, fromOverride),
-        position: DEFAULT_PLACE_POSITION,
-      });
+    } else if (triggerEl) {
+      placements.push({ position, targets: [triggerEl] });
+    } else if (__DEV__) {
+      warn(
+        `${placeLabel(fromOverride)}: '${key}' needs a selector, because no element made this request. Skipping. Write '${key}: <selector>', or pass 'triggerEl' to app.fetch().`,
+      );
     }
   }
 

@@ -99,7 +99,7 @@ Rouse doesn't watch attributes. Adding, changing, or removing a directive attrib
     href="/results?page=2"
     data-rz-attr="href: nextUrl"
     data-rz-fetch="click"
-    data-rz-place="#results"
+    data-rz-place="innerHTML: #results"
   >Next</a>
 </section>
 ```
@@ -251,7 +251,7 @@ Quotes work on a value as well as a key. A header value with a comma needs them:
 ```html
 <button
   data-rz-fetch="click: /api/items"
-  data-rz-place="#items"
+  data-rz-place="innerHTML: #items"
   data-rz-headers="Accept: 'text/html, application/json', X-Tenant: 42"
 >Load</button>
 ```
@@ -262,7 +262,7 @@ Separators inside parentheses, brackets, or braces are already safe, as in the i
 <button
   data-rz-fetch="click: POST /search"
   data-rz-send='query, {"page": 2, "sort": "date"}'
-  data-rz-place="#results"
+  data-rz-place="innerHTML: #results"
 >Search</button>
 ```
 
@@ -321,7 +321,7 @@ Every directive, its job, and a typical value. Those marked *sync* or *sse* need
 | `rz-request` | Sets request options: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache`. For push and pull, put it on the store's script (see [request options](#request-options)).<br>**Example:**<br>`data-rz-request="timeout: 5s, keepalive"` |
 | `rz-indicator` | Names the elements that get the `rouse-request` class while a request is in flight, for styling spinners. Takes a CSS selector, or `null` for none. Default: the triggering element.<br>**Example:**<br>`data-rz-indicator="#spinner"` |
 | `rz-disable` | Disables elements while in flight, then re-enables them. An empty value means this element. Works on buttons, fields, and fieldsets, not forms or links. Elements that were already disabled stay that way.<br>**Example:**<br>`data-rz-disable` |
-| `rz-place` | Places an HTML response: `position: selector`, a selector, or a position. A position alone applies to the element itself, and a selector alone uses `innerHTML`. The other positions are `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, and `delete`. Without it, HTML goes nowhere unless the server sends `Rouse-Place`. An empty value places nothing, with a dev warning. A comma and a space start another placement. Quote a selector list to keep it together: `beforeend: '#log, #status'`. Applies to stream messages too. Error responses are skipped unless the server sends `Rouse-Place` (see [response routing](#response-routing)).<br>**Example:**<br>`data-rz-place="beforeend: #log"` |
+| `rz-place` | Places an HTML response. Write `position: selector`, or a position alone for the element itself. Positions are `innerHTML`, `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, and `delete`. Without it, HTML goes nowhere unless the server sends `Rouse-Place`. An empty value places nothing, with a dev warning. A comma and a space start another placement. Quote a selector list to keep it together: `beforeend: '#log, #status'`. Applies to stream messages too. Error responses are skipped unless the server sends `Rouse-Place` (see [response routing](#response-routing)).<br>**Example:**<br>`data-rz-place="beforeend: #log"` |
 | `rz-deposit` | Merges a JSON object into the named stores as a JSON Merge Patch, so `null` deletes a key. It overwrites unsaved edits in the keys it carries. Without it, JSON goes nowhere unless the server sends `Rouse-Deposit` (see [response routing](#response-routing)).<br>**Example:**<br>`data-rz-deposit="@results"` |
 | `rz-store` | Declares a store on `<script type="application/json">`, with the body as its initial state. Add an endpoint, as in `name: /url`, to sync it, which needs the sync plugin. Swapping in a new script re-seeds the store (see [declarative stores](#declarative-stores)).<br>**Example:**<br>`data-rz-store="cart: /api/cart"` |
 | `rz-push` *sync* | Sends the whole store as a `PATCH`. With an `edit` trigger it autosaves, and sends only when something changed. A push made during a request waits (see [syncing with a server](#syncing-with-a-server)).<br>**Example:**<br>`data-rz-push="click: @cart"` |
@@ -1527,11 +1527,11 @@ Rouse moves the prototype out of the `<defs>` on mount; no query matches it, and
 <input
   name="q"
   data-rz-fetch="input|debounce-[400ms]: /search"
-  data-rz-place="#results"
+  data-rz-place="innerHTML: #results"
 >
 ```
 
-Returned HTML goes where `rz-place` says. Here, that's another element on the page. When an element should show its own response, as a feed or a lazy-loaded section does, give a position without a selector:
+Returned HTML goes where `rz-place` says: first the position, then a selector for the target. Here, it replaces the content of another element on the page. When an element should show its own response, as a feed or a lazy-loaded section does, leave off the selector:
 
 ```html
 <section data-rz-fetch="ready: /feed" data-rz-place="innerHTML"></section>
@@ -1558,11 +1558,11 @@ The method is case-insensitive and works the same way:
 
 ```html
 <!-- Trigger, method, and URL all written out -->
-<button data-rz-fetch="click: POST /posts/7/like" data-rz-place="#likes">Like</button>
+<button data-rz-fetch="click: POST /posts/7/like" data-rz-place="innerHTML: #likes">Like</button>
 <span id="likes">12</span>
 
 <!-- GET /help, from the link's href -->
-<a href="/help" data-rz-fetch="click" data-rz-place="#panel">Help</a>
+<a href="/help" data-rz-fetch="click" data-rz-place="innerHTML: #panel">Help</a>
 
 <!-- PUT /posts/7: the method changes, and the form keeps its action -->
 <form action="/posts/7" method="post" data-rz-fetch="submit: PUT">…</form>
@@ -1606,7 +1606,7 @@ GET /products?q=lamp&region=eu&category=books&inStock=true
   name="q"
   data-rz-fetch="input|debounce-[400ms]: /products"
   data-rz-send="@user.region, @filters"
-  data-rz-place="#results"
+  data-rz-place="innerHTML: #results"
 >
 ```
 
@@ -1760,12 +1760,12 @@ Give elements the same key when their responses compete for one target:
 <button
   data-rz-fetch="click: /tabs/overview"
   data-rz-request="abort-key: tab"
-  data-rz-place="#panel"
+  data-rz-place="innerHTML: #panel"
 >Overview</button>
 <button
   data-rz-fetch="click: /tabs/activity"
   data-rz-request="abort-key: tab"
-  data-rz-place="#panel"
+  data-rz-place="innerHTML: #panel"
 >Activity</button>
 ```
 
@@ -2426,7 +2426,6 @@ The development build catches most authoring mistakes. The ones below are easy t
 - **HTML needs a destination.** Without `rz-place`, an HTML response or unnamed stream message isn't placed, and nothing warns (see [response routing](#response-routing)).
 - **A removed trigger's response still lands.** Removing a trigger doesn't cancel its request. A slow response can overwrite newer content in a shared target. Give competing triggers a shared `rz-request="abort-key: …"`.
 - **A `response` interceptor must return a value.** Its return replaces `data`, so returning nothing sets `data` to `undefined`.
-- **Commas separate placements.** `data-rz-place="beforeend: #log, #status"` appends to `#log` but replaces the content of `#status`, which gets the default position. Quote the list to share one position: `beforeend: '#log, #status'` (see [separating values](#separating-values)).
 - **CORS must allow the request.** A cross-origin server must list every header the app adds in `Access-Control-Allow-Headers`, or the request fails as `NETWORK_ERROR`. A push also needs `Content-Type` there and `PATCH` in `Access-Control-Allow-Methods`.
 - **Cross-origin responses can't direct Rouse.** `Rouse-*` headers from another origin are ignored, whatever CORS exposes (see [response headers](#response-headers)).
 - **Scripts in placed HTML don't run.** `rz-place`, `Rouse-Place`, `rz-sse`, `rz-html`, and `app.place` insert HTML through `innerHTML`, which never runs `<script>`. Put behavior in a scope; the fragment's directives still bind.

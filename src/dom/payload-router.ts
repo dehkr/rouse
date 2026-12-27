@@ -52,7 +52,7 @@ export function routePayload(
     }
     if (kind === 'html' && place?.trim() === '') {
       warn(
-        `rz-place: the value is empty, so nothing is placed. Name a position or a selector.`,
+        `rz-place: the value is empty, so nothing is placed. Name a position, as in 'innerHTML' or 'beforeend: #log'.`,
         host,
       );
     }

@@ -86,9 +86,6 @@ export interface PlaceOperation {
   position: PlacePosition;
 }
 
-/** Default DOM placement position when none is specified. */
-export const DEFAULT_PLACE_POSITION: PlacePosition = 'innerHTML';
-
 /**
  * Returns the canonical `PlacePosition` (matched case-insensitively like
  * `insertAdjacentHTML`), or `null` if unknown.

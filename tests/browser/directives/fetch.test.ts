@@ -105,12 +105,71 @@ describe('rz-fetch', () => {
     ).toBe(true);
   });
 
+  it.each([
+    ['a selector alone', '#other', "'innerHTML: #other'"],
+    ['a store', '@cart', 'data-rz-deposit'],
+    ['an empty selector', "innerHTML: ''", 'no targets found'],
+  ])('places nothing for %s, with a warning', async (_, value, message) => {
+    worker.use(http.get('/api/x', () => html('new')));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { $ } = await mount(`
+      <button data-rz-fetch="click: /api/x" data-rz-place="${value}">Go</button>
+      <div id="other">kept</div>
+    `);
+    const ended = new Promise((resolve) =>
+      $('button').addEventListener('rz:fetch:end', resolve, { once: true }),
+    );
+    $('button').click();
+    await ended;
+    expect($('button').innerHTML).toBe('Go');
+    expect($('#other').innerHTML).toBe('kept');
+    expect(warn).toHaveBeenCalledOnce();
+    expect(String(warn.mock.calls[0]![0])).toContain(message);
+    warn.mockRestore();
+  });
+
+  it.each([
+    ['beforeend: #log, #status', 'log new', 'status', 'Go', 1],
+    ["beforeend: '#log, #status'", 'log new', 'status new', 'Go', 0],
+    ['beforeend: #log, innerHTML', 'log new', 'status', ' new', 0],
+  ])('resolves the placements in "%s"', async (value, log, status, button, warnings) => {
+    worker.use(http.get('/api/x', () => html(' new')));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { $ } = await mount(`
+      <button data-rz-fetch="click: /api/x" data-rz-place="${value}">Go</button>
+      <p id="log">log</p><p id="status">status</p>
+    `);
+    const ended = new Promise((resolve) =>
+      $('button').addEventListener('rz:fetch:end', resolve, { once: true }),
+    );
+    $('button').click();
+    await ended;
+    expect($('#log').innerHTML).toBe(log);
+    expect($('#status').innerHTML).toBe(status);
+    expect($('button').innerHTML).toBe(button);
+    expect(warn).toHaveBeenCalledTimes(warnings);
+    warn.mockRestore();
+  });
+
+  it('ignores a selector alone in Rouse-Place, with a warning', async () => {
+    worker.use(http.get('/api/x', () => html('new', { 'Rouse-Place': '#other' })));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { app, $ } = await mount(`<div id="other">kept</div>`);
+    await app.fetch('/api/x');
+    expect($('#other').innerHTML).toBe('kept');
+    expect(warn).toHaveBeenCalledOnce();
+    expect(String(warn.mock.calls[0]![0])).toContain('Rouse-Place: unknown position');
+    warn.mockRestore();
+  });
+
   it('lets a Rouse-Place response header override rz-place', async () => {
     worker.use(
-      http.get('/api/x', () => html('<i>from header</i>', { 'Rouse-Place': '#other' })),
+      http.get('/api/x', () =>
+        html('<i>from header</i>', { 'Rouse-Place': 'innerHTML: #other' }),
+      ),
     );
     const { $ } = await mount(`
-      <button data-rz-fetch="click: /api/x" data-rz-place="#target">Go</button>
+      <button data-rz-fetch="click: /api/x" data-rz-place="innerHTML: #target">Go</button>
       <div id="target"></div><div id="other"></div>
     `);
     $('button').click();
@@ -120,7 +179,9 @@ describe('rz-fetch', () => {
 
   it('places where Rouse-Place says without rz-place', async () => {
     worker.use(
-      http.get('/api/x', () => html('<i>from header</i>', { 'Rouse-Place': '#other' })),
+      http.get('/api/x', () =>
+        html('<i>from header</i>', { 'Rouse-Place': 'innerHTML: #other' }),
+      ),
     );
     const { $ } = await mount(`
       <button data-rz-fetch="click: /api/x">Go</button>
@@ -320,7 +381,7 @@ describe('rz-fetch', () => {
     );
     const aborted = vi.fn();
     const { $ } = await mount(
-      `<button data-rz-fetch="click: /api/slow" data-rz-place="#out">Go</button><div id="out"></div>`,
+      `<button data-rz-fetch="click: /api/slow" data-rz-place="innerHTML: #out">Go</button><div id="out"></div>`,
       { setup: (a) => a.on('rz:fetch:abort', aborted) },
     );
     $('button').click();

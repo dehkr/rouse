@@ -109,7 +109,7 @@ describe('event origins for detached elements', () => {
       }),
     );
     const { $ } = await mount(`
-      <button data-rz-fetch="click: /api/partial" data-rz-place="#out">Load</button>
+      <button data-rz-fetch="click: /api/partial" data-rz-place="innerHTML: #out">Load</button>
       <div id="out"></div>
     `);
     const trigger = $('button');

@@ -76,7 +76,7 @@ describe('interceptors', () => {
     const seen = vi.fn();
     const events: string[] = [];
     const { $ } = await mount(
-      `<button data-rz-fetch="click: /api/fail" data-rz-place="#out">Load</button>
+      `<button data-rz-fetch="click: /api/fail" data-rz-place="innerHTML: #out">Load</button>
       <div id="out">Before</div>`,
       {
         setup: (a) => {
