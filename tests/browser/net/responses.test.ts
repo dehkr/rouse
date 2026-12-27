@@ -174,6 +174,51 @@ describe('response headers', () => {
     expect(root.innerHTML).toBe('new');
   });
 
+  it.each([
+    ['with', { 'Content-Length': '0' }],
+    ['without', {}],
+  ])(
+    'clears the target on an empty HTML response, %s a Content-Length',
+    async (_, headers) => {
+      worker.use(http.get('/api/search', () => html('', headers)));
+      const { $ } = await mount(
+        `<button data-rz-fetch="click: /api/search" data-rz-place="innerHTML: #results">Go</button>
+         <ul id="results"><li>stale</li></ul>`,
+      );
+      $('button').click();
+      await expect.poll(() => $('#results').innerHTML).toBe('');
+    },
+  );
+
+  it('leaves the target alone on a 204', async () => {
+    worker.use(http.get('/api/search', () => new HttpResponse(null, { status: 204 })));
+    const { $ } = await mount(
+      `<button data-rz-fetch="click: /api/search" data-rz-place="innerHTML: #results">Go</button>
+       <p id="results">kept</p>`,
+    );
+    const ended = new Promise((resolve) =>
+      $('button').addEventListener('rz:fetch:end', resolve, { once: true }),
+    );
+    $('button').click();
+    await ended;
+    expect($('#results').textContent).toBe('kept');
+  });
+
+  it('removes the trigger on an empty 200 with no Content-Type and Rouse-Place: delete', async () => {
+    worker.use(
+      http.delete(
+        '/api/item/1',
+        () =>
+          new HttpResponse(new Uint8Array(), { headers: { 'Rouse-Place': 'delete' } }),
+      ),
+    );
+    const { root, $ } = await mount(
+      `<ul><li data-rz-fetch="click: DELETE /api/item/1">one</li><li>two</li></ul>`,
+    );
+    $('li').click();
+    await expect.poll(() => root.querySelectorAll('li').length).toBe(1);
+  });
+
   it('removes the trigger on an empty 204 with Rouse-Place: delete', async () => {
     worker.use(
       http.delete(

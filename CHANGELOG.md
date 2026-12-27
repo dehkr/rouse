@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Send `ready` requests in document order instead of every `rz-fetch` first. To send one before another, put its element first.
 - **Breaking:** Report every error thrown in an `effect()` or its cleanup through `reportError()`, instead of throwing it from the `effect()` call or the write that triggered it, so other effects and bindings still update. Move a surrounding `try`/`catch` into the effect.
 - **Breaking:** Stop placing HTML from a fetch or stream into the requesting element by default. Name a destination with `rz-place` or `Rouse-Place`, such as `data-rz-place="innerHTML"` to keep the old behavior.
+- **Breaking:** Place an empty HTML response even when it has `Content-Length: 0`, so it always clears an `innerHTML` target. Send a `204` to leave the page alone.
 - Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
 - Fire a `timeout` trigger with a delay of `0` on the next task, matching `setTimeout`, instead of never firing.
 - Ignore the `outside` modifier on `sse-[name]` triggers.

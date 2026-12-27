@@ -1849,7 +1849,7 @@ Because `text/plain` is placed as markup, escape any user input that a plain-tex
 
 - **Routing isn't an event.** Stopping an event's propagation can't block placement or deposit, which run right after `:success` or `:error`. To block one, cancel `rz:dom:place:before` or `rz:store:patch:before`.
 - **Not routed:** error responses, and an `app.fetch` without `triggerEl`, unless the server sends `Rouse-Place` or `Rouse-Deposit` (see [request errors](#request-errors) for routing error responses).
-- **Empty bodies.** A `204`, `205`, or `Content-Length: 0` response has nothing to route. `Rouse-Place` still applies and places `''`, so a `204` with `Rouse-Place: delete` removes the trigger. An empty HTML response without any of those is an empty string, which clears its target.
+- **Empty bodies.** An empty HTML response is still HTML, so placing it as `innerHTML` clears the target. A search with no results can empty its list that way. To leave the page alone, answer with a `204`, which has nothing to route. `Rouse-Place` still applies to a `204`, so sending one with `Rouse-Place: delete` removes the trigger.
 
 ### Response headers
 

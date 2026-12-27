@@ -12,11 +12,7 @@ type BodyKind = 'empty' | 'stream' | 'json' | 'text' | 'blob';
 function bodyKind(response: Response): BodyKind {
   const contentType = response.headers.get('Content-Type') || '';
 
-  if (
-    response.status === 204 ||
-    response.status === 205 ||
-    response.headers.get('Content-Length') === '0'
-  ) {
+  if (response.status === 204 || response.status === 205) {
     return 'empty';
   }
   if (contentType.includes('text/event-stream')) {
@@ -31,6 +27,9 @@ function bodyKind(response: Response): BodyKind {
 /**
  * Reads a response body without parsing it. Rejects if the download fails, which the
  * caller handles like a `fetch` rejection.
+ *
+ * An empty text body reads as `''`, so an empty HTML response clears its target. Judge
+ * emptiness by the body, not `Content-Length`, which a streamed response leaves out.
  */
 export async function readBody(response: Response): Promise<string | Blob | null> {
   const kind = bodyKind(response);
@@ -43,7 +42,11 @@ export async function readBody(response: Response): Promise<string | Blob | null
   if (kind === 'empty') {
     return null;
   }
-  return kind === 'blob' ? response.blob() : response.text();
+  if (kind === 'blob') {
+    const blob = await response.blob();
+    return blob.size ? blob : null;
+  }
+  return response.text();
 }
 
 /**

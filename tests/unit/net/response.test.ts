@@ -47,6 +47,22 @@ describe('normalizeResponse', () => {
     expect(svg.data).toBe('<svg/>');
   });
 
+  it.each([
+    ['with', { 'Content-Length': '0' }],
+    ['without', {}],
+  ])('reads an empty body by type, %s a Content-Length', async (_, headers) => {
+    const read = async (type?: string) =>
+      (
+        await respond(new Uint8Array(), {
+          headers: { ...headers, ...(type && { 'Content-Type': type }) },
+        })
+      ).data;
+    expect(await read('text/html')).toBe('');
+    expect(await read('application/json')).toBeNull();
+    expect(await read('application/octet-stream')).toBeNull();
+    expect(await read()).toBeNull();
+  });
+
   it('reads other types as a Blob', async () => {
     const res = await respond(new Uint8Array([1, 2]), {
       headers: { 'Content-Type': 'application/octet-stream' },

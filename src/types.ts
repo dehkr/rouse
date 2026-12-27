@@ -629,7 +629,8 @@ export type RouseSse = (resource: string, options?: SseOptions) => VoidFn;
 export interface RouseResponse<T = any> {
   /**
    * Parsed response body. On a 4xx or 5xx response it's the error body, also on
-   * `error.body`. `null` for an empty body, or when no response arrived.
+   * `error.body`. An empty text or HTML body is `''`. `null` for any other empty body, a
+   * `204` or `205`, or when no response arrived.
    */
   data: T | null;
   /** Populated on non-OK responses or network failures; `null` on success. */
