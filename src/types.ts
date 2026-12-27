@@ -183,12 +183,6 @@ export interface DomPlaceDetail {
   source: 'fetch' | 'sse' | 'programmatic';
 }
 
-/** Options for `app.place()`. */
-export interface PlaceOptions {
-  /** Where the content goes relative to the target. Defaults to `innerHTML`. */
-  position?: PlacePosition;
-}
-
 /** Maps every lifecycle event name to the shape of `event.detail`. */
 export interface LifecycleEventMap {
   /** Fires when the app starts, before the initial directive scan. */

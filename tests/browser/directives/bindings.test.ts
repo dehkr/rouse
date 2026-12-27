@@ -394,6 +394,7 @@ describe('rz-on outside a scope', () => {
 
     app.place(
       '#out',
+      'innerHTML',
       `<div data-rz-on="rz:fetch:start: @ui.started, rz:fetch:end: @ui.ended">
         <button data-rz-fetch="ready: /api/thing">Go</button>
       </div>`,
@@ -417,6 +418,7 @@ describe('rz-on outside a scope', () => {
 
     app.place(
       '#out',
+      'innerHTML',
       `<div data-rz-on="rz:scope:connect: @ui.connected, hello: @ui.hello, rz:fetch:start: @ui.started, rz:fetch:end: @ui.ended">
         <div data-rz-scope="child"></div>
       </div>`,
@@ -443,6 +445,7 @@ describe('rz-on outside a scope', () => {
 
     app.place(
       '#out',
+      'innerHTML',
       `<input name="q" data-rz-model="@form.q" data-rz-fetch="ready: /api/thing">`,
     );
 

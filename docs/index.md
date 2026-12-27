@@ -2159,7 +2159,7 @@ const { data, error } = await app.fetch('/api/user', { timeout: 5000 });
 app.on('keyup', bump, { ctrl: true, key: 'ArrowUp' });
 
 // Insert HTML the way rz-place would
-app.place('#log', '<li>Done</li>', { position: 'beforeend' });
+app.place('#log', 'beforeend', '<li>Done</li>');
 
 // With the sse plugin: open a stream that places messages by feed's rz-place
 const close = app.sse('/events', { triggerEl: feed });
@@ -2177,7 +2177,7 @@ Methods and properties on the app that `rouse()` returns.
 | `app.destroy()` | | Unbinds everything, fires `rz:app:destroy`, and ends every listener, stream, and request. It's final, and does nothing before `start()` |
 | `app.fetch(url, options?)` | A promise of `{ data, error, status, headers, response, config }` | Sends a request through the app's config and interceptors, and never rejects (see [options for app.fetch](#options-for-app-fetch)) |
 | `app.on([target,] event, callback, options?)` | A teardown function | Listens until the app is destroyed or `options.signal` aborts (see [listening from JavaScript](#listening-from-javascript)) |
-| `app.place(target, html, options?)` | `true` if anything was placed | Inserts HTML the way `rz-place` does, without sanitizing it. `target` is an element, or a selector that matches every element within the app root. `options.position` is `innerHTML` (default), `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, or `delete`. Case doesn't matter, here or in `rz-place` and `Rouse-Place`. An unknown position warns and places nothing |
+| `app.place(target, position, html)` | `true` if anything was placed | Inserts HTML the way `rz-place` does, without sanitizing it. `target` is an element, or a selector that matches every element within the app root. `position` is `innerHTML`, `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, or `delete`. Case doesn't matter, here or in `rz-place` and `Rouse-Place`. An unknown position warns and places nothing |
 | `app.sse(url, options?)` *sse* | A close function | Opens a stream, or joins one already open at that URL. Options: `triggerEl`, `withCredentials`, `signal`. Without `triggerEl`, nothing is placed or deposited; listen for `rz:sse:message`. Call the close function, abort `signal`, or destroy the app to end it, since removing `triggerEl` doesn't |
 | `app.interceptor(phase, fn, options?)` | A teardown function | Adds an interceptor for the `'request'`, `'response'`, or `'error'` phase (see [interceptors](#interceptors)) |
 | `app.stores` | The store manager | Reads, syncs, and manages stores by name (see [store manager methods](#store-manager-methods)) |

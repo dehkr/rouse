@@ -8,7 +8,6 @@ import {
 } from '../core/constants';
 import { warn } from '../core/diagnostics';
 import { dispatchFrom } from '../core/dispatch';
-import type { PlaceOptions } from '../types';
 import { queryTargets } from '../core/elements';
 import { parseDirectiveValue } from '../core/parser';
 
@@ -22,10 +21,9 @@ import { parseDirectiveValue } from '../core/parser';
 export function placeContent(
   app: RouseApp,
   target: Element | string,
+  requested: PlacePosition,
   content: string,
-  options: PlaceOptions = {},
 ): boolean {
-  const requested = options.position ?? 'innerHTML';
   const position = toPlacePosition(requested);
 
   // Skipped rather than guessed: `innerHTML` would replace the target's content

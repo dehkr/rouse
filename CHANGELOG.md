@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Stop placing HTML from a fetch or stream into the requesting element by default. Name a destination with `rz-place` or `Rouse-Place`, such as `data-rz-place="innerHTML"` to keep the old behavior.
 - **Breaking:** Place an empty HTML response even when it has `Content-Length: 0`, so it always clears an `innerHTML` target. Send a `204` to leave the page alone.
 - **Breaking:** Require a position in `rz-place` and `Rouse-Place`, so a selector alone no longer replaces the target's content. Write `innerHTML: #results` instead of `#results`.
+- **Breaking:** Require a position in `app.place()`, as the second argument. Replace `app.place(target, html)` with `app.place(target, 'innerHTML', html)`, and `app.place(target, html, { position })` with `app.place(target, position, html)`.
 - Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
 - Fire a `timeout` trigger with a delay of `0` on the next task, matching `setTimeout`, instead of never firing.
 - Ignore the `outside` modifier on `sse-[name]` triggers.

@@ -40,7 +40,6 @@ import type {
   InterceptorOptions,
   InterceptorPhase,
   ListenerOptions,
-  PlaceOptions,
   RequestInterceptor,
   ResponseInterceptor,
   RouseFetch,
@@ -49,7 +48,7 @@ import type {
   VoidFn,
 } from './types';
 import { bindToSignal } from './core/abort';
-import { APP_ROOT_SELECTOR } from './core/constants';
+import { APP_ROOT_SELECTOR, type PlacePosition } from './core/constants';
 import { fail, info, warn } from './core/diagnostics';
 import { dispatchFrom } from './core/dispatch';
 import { ScopeRegistry } from './core/scope-registry';
@@ -313,16 +312,19 @@ export class RouseApp {
   /**
    * Places an HTML string into the page, as `rz-place` does.
    *
-   * A selector updates every match within `app.root`, including the root. `position`
-   * defaults to `innerHTML`. The HTML isn't sanitized.
+   * A selector updates every match within `app.root`, including the root. The HTML isn't
+   * sanitized.
+   *
+   * @param position - Where the HTML goes relative to the target. `innerHTML` replaces the
+   * target's content.
    *
    * @returns `true` if anything was placed.
    *
    * @example
-   * app.place('#feed', html, { position: 'beforeend' });
+   * app.place('#feed', 'beforeend', html);
    */
-  place(target: Element | string, content: string, options?: PlaceOptions): boolean {
-    return placeContent(this, target, content, options);
+  place(target: Element | string, position: PlacePosition, content: string): boolean {
+    return placeContent(this, target, position, content);
   }
 
   /**
