@@ -313,7 +313,7 @@ Every directive, its job, and a typical value. Those marked *sync* or *sse* need
 | `rz-on` | Calls a method on the scope, a store, or `~item` when a trigger fires. The method gets `{ el, e, render }` and no other arguments, so pass values in `data-*` attributes. The path must name a function when the element binds.<br>**Examples:**<br>`data-rz-on="submit\|prevent: @cart.checkout"`<br>`data-rz-on="keydown\|key-[enter]: save, keydown\|key-[escape]: cancel"` |
 | `rz-render` | On a `<template>`, or a `<defs>` inside `<svg>`: renders an array (per item), number (n copies), object (once), or boolean (if). `~item` is the current value. Instances are inserted after the `<template>`, and each can have several top-level elements (see [render](#render)).<br>**Examples:**<br>`<template data-rz-render="@todos.items">`<br>`<defs data-rz-render="routes">` |
 | `rz-key` | Names the field that identifies each item, as a dot path without `~item`. Without it, instances are matched by position, so focus and input values don't follow reordered items. Duplicate keys aren't rendered. Add it when a list reorders or refetches (see [keys](#keys)).<br>**Example:**<br>`data-rz-key="id"` |
-| `rz-fetch` | Sends a request on a trigger. The value is `[METHOD] URL`, and a link or form can supply the URL itself (see [URL and method](#url-and-method)). An HTML response replaces the element's content unless `rz-place` says otherwise.<br>**Example:**<br>`data-rz-fetch="click: POST /todos"` |
+| `rz-fetch` | Sends a request on a trigger. The value is `[METHOD] [URL]`, and a link or form can supply the URL itself (see [URL and method](#url-and-method)). An HTML response replaces the element's content unless `rz-place` says otherwise.<br>**Example:**<br>`data-rz-fetch="click: POST /todos"` |
 | `rz-send` | Adds to a fetch's payload, beside the element's own values. A path is sent under its last segment, and `@store` or `~item` sends its data fields. Also takes inline JSON and `selector: <css>`. Later sources win on a shared key (see [payload](#payload)).<br>**Example:**<br>`data-rz-send='query, @filters, {"page": 2}'` |
 | `rz-headers` | Sets headers as `key: value` pairs or inline JSON, overriding the app's one key at a time. `null` removes one. For push and pull, put it on the store's script.<br>**Example:**<br>`data-rz-headers="X-Tenant: 42"` |
 | `rz-request` | Sets request options: `timeout`, `abort-key`, `credentials`, `keepalive`, `redirect`, `cache`. For push and pull, put it on the store's script (see [request options](#request-options)).<br>**Example:**<br>`data-rz-request="timeout: 5s, keepalive"` |
@@ -1138,6 +1138,15 @@ app.store('cart', { items: [] }, {
 >{ "items": [] }</script>
 ```
 
+Each option, and each header, comes from the first of these that sets it:
+
+1. the `push()` or `pull()` options
+2. `app.stores.config()`
+3. the store's own config, from `app.store()` or its script
+4. the app config
+
+An `abort-key` applies to pulls only.
+
 A push or pull from an `rz-push` or `rz-pull` element reads `rz-indicator` and `rz-disable` from that element, as a fetch does. One started from code, such as `app.stores.push()`, reads them from the store's `<script>` instead. For a store created in JavaScript, which has no script, pass `indicator` in the push or pull options to show one.
 
 #### Unsaved edits
@@ -1244,31 +1253,118 @@ The pull keeps edits made since the page loaded, as any pull does, and its resul
 | `status(name)` *sync* | The store's status, or `undefined` | Returns the same reactive object as `@name::status` (see [store status](#store-status)). |
 | `isDirty(name, root?)` *sync* | `boolean` | Returns `true` if the store—or a specific top-level `root` key like `'items'` (not a nested path)—has unsynced edits. Updates on the microtask after an edit. |
 | `baseline(name)` *sync* | Plain deep copy of last synced data | The reference state that `revert()` restores and dirty checks compare against. Follows the same serialization rules as `snapshot()`. |
-| `push(name, options?)`<br>`pull(name, options?)` *sync* | `Promise<void>` (never rejects) | Syncs the store; inspect `status(name).error` to check for failures. `push()` waits for any request in flight (see [concurrent and failed requests](#concurrent-and-failed-requests)). `pull()` does nothing during a push. `options` override the store's config for one request. |
+| `push(name, options?)`,<br>`pull(name, options?)` *sync* | `Promise<void>` (never rejects) | Syncs the store; inspect `status(name).error` to check for failures. `push()` waits for any request in flight (see [concurrent and failed requests](#concurrent-and-failed-requests)). `pull()` does nothing during a push. `options` override the store's config for one request. |
 | `revert(name, path?)` *sync* | `boolean` (`true` if anything changed) | Rolls back to the last synced baseline, or restores a single field/branch when `path` is provided. |
 | `commit(name)` *sync* | `void` | Marks the current local state as synced without making a network request. Useful when data reached the server out-of-band. |
 | `config(name, partial)` *sync* | `void` | Merges `partial` into the store's sync options (`url`, `headers`, `timeout`, etc.). Headers merge per key, so setting one keeps the others, including the store script's `rz-headers`, and `null` removes one. Throws if `url` is set on a persisted store. |
 
 ## Render
 
-While most markup comes from the server, dynamic UI often needs to react to client state—like rendering a filtered list, toggling an empty-state message, or repeating SVG paths. `rz-render` handles this by stamping out instances of a `<template>`, or a `<defs>` inside SVG, based on a reactive value. Inside each rendered instance, `~item` points to that instance's value, while bare paths and `@store` paths resolve just as they do outside the template. A [scope](#scopes) inside an instance, including on any of its top-level elements, reads bare paths from its own state and still sees the instance's `~item`.
+Most markup in a Rouse app comes from the server. `rz-render` is for the parts that come from client state instead: a list the user edits, a filtered view, or a message that appears when there's nothing to show. Add it to a `<template>`, or a `<defs>` inside SVG (see [SVG](#svg)), and Rouse stamps out instances of the template to match a value, updating them as the value changes.
+
+```js
+// A store rather than a scope: the form, list, and message all reach it
+// through `@todos`, with no element needed to wrap them.
+app.store('todos', {
+  items: [{ id: 'a1', title: 'Water the plants', done: false }],
+  draft: '',
+  get isEmpty() {
+    return this.items.length === 0;
+  },
+  add() {
+    if (!this.draft) {
+      return;
+    }
+    this.items.push({ id: crypto.randomUUID(), title: this.draft, done: false });
+    this.draft = '';
+  },
+  remove({ render }) {
+    this.items.splice(render.index, 1);
+  },
+});
+```
 
 ```html
-<!-- A keyed list from a store; each row reads its item through `~item` -->
+<form data-rz-on="submit|prevent: @todos.add">
+  <input data-rz-model="@todos.draft">
+  <button>Add</button>
+</form>
+
+<ul>
+  <!-- One <li> per todo; `data-rz-key` keeps each row with its item -->
+  <template data-rz-render="@todos.items" data-rz-key="id">
+    <li>
+      <span data-rz-text="~item.title"></span>
+      <button data-rz-on="click: @todos.remove">Delete</button>
+    </li>
+  </template>
+</ul>
+
+<!-- Both elements render only while the list is empty -->
+<template data-rz-render="@todos.isEmpty">
+  <p>Nothing to do.</p>
+  <a href="/templates">Start from a template</a>
+</template>
+```
+
+As shown in the example above, a `<template>` or `<defs>` doesn't require a single root element. It can hold one or more top-level elements, and rendering works the same either way.
+
+### Inside an instance
+
+Inside each instance, `~item` points to that instance's value, while bare paths and `@store` paths resolve just as they do outside the template. `~item::index` and `~item::position` give its zero-based and one-based place, and work in every [render mode](#render-modes).
+
+A method called from inside an instance receives the item and its position as `render.item` and `render.index`, which is how `remove` above knows which row was clicked (see [handler context](#handler-context)). `rz-model` can also write to a field of the item, and `rz-send` adds the item to a request:
+
+```html
 <template data-rz-render="@todos.items" data-rz-key="id">
   <li>
     <span data-rz-text="~item::position"></span>.
+    <input type="checkbox" data-rz-model="~item.done">
     <span data-rz-text="~item.title"></span>
-    <!-- Store paths resolve as they do outside the template -->
-    <span data-rz-text="@todos.owner"></span>
+    <button
+      data-rz-fetch="click: POST /todos/archive"
+      data-rz-send="~item"
+    >Archive</button>
   </li>
 </template>
-
-<!-- Boolean mode: renders the instance while the value is true -->
-<template data-rz-render="@todos.isEmpty"><p>Nothing to do.</p></template>
 ```
 
-A method called from inside an instance receives that instance's item and position as `render.item` and `render.index` (see [handler context](#handler-context)).
+Because a request URL is literal text, send the item as above to tell the server which row triggered the request.
+
+`rz-model` can't replace the item itself, so `data-rz-model="~item"` warns and writes nothing. Make the items of an editable list objects rather than strings. The index and position are read-only too: `rz-model` can't write them and `rz-send` doesn't send them.
+
+#### Nesting and layout
+
+A template can hold another `rz-render`, such as `data-rz-render="~item.tags"`. Inside the inner one, `~item` is the tag, and the outer item is out of reach. That applies to a conditional too: inside `<template data-rz-render="open">`, `~item` is `true`.
+
+Any element in an instance can also have a [scope](#scopes), including a top-level one. Bare paths then read that scope's state, while `~item` is still the instance's item:
+
+```js
+import { reactive } from 'rousejs';
+
+app.scope('todo-row', () =>
+  reactive({
+    collapsed: true,
+    toggle() {
+      this.collapsed = !this.collapsed;
+    },
+  }),
+);
+```
+
+```html
+<template data-rz-render="@todos.items" data-rz-key="id">
+  <li data-rz-scope="todo-row">
+    <!-- `toggle` and `collapsed` belong to the scope; `~item` is the todo -->
+    <button data-rz-on="click: toggle" data-rz-text="~item.title"></button>
+    <p data-rz-attr="hidden: collapsed" data-rz-text="~item.notes"></p>
+  </li>
+</template>
+```
+
+Each row gets its own `collapsed`. When an item leaves the list, its instance is removed along with its bindings and scopes.
+
+Rouse inserts instances right after the `<template>`, in order. It only adds and removes the elements it creates. If the server already rendered the same list there, those rows stay, and every item shows twice. Have the server send the items as data instead, such as in a [store script](#declarative-stores).
 
 ### Render modes
 
@@ -1279,21 +1375,127 @@ A method called from inside an instance receives that instance's item and positi
 | Array | One instance per item | The item (of any type) |
 | Plain object | One instance | The object itself |
 | Number | `n` instances, floored; negative or non-finite renders none | The number, in every instance |
-| Anything else (boolean mode) | One instance while truthy, none while falsy | The evaluated value |
+| Boolean, or any other value | One instance while truthy, none while falsy | The evaluated value |
 
-Reading a field (`~item.field`, or nested like `~item.user.name`) is meant for object items. `~item::index` and `~item::position` work in every mode and are readable anywhere in the instance, but they're read-only metadata rather than item data, so `rz-model` can't write them and `rz-send` doesn't send them. `~item` always means the nearest item, with no way to reach an outer one.
+Because the value's type picks the mode, a common shortcut backfires: `@todos.items.length` is a number, so a message bound to it shows once per todo. Bind a getter that returns a boolean. Each branch needs its own, because there's no `else` or `!` (`!@todos.isEmpty` renders nothing, without a warning).
+
+```js
+app.store('todos', {
+  items: [],
+  get isEmpty() {
+    return this.items.length === 0;
+  },
+  get hasItems() {
+    return this.items.length > 0;
+  },
+});
+```
+
+```html
+<template data-rz-render="@todos.isEmpty"><p>Nothing to do.</p></template>
+<template data-rz-render="@todos.hasItems"><p>Check off what you finish.</p></template>
+```
+
+An object renders once, with the object as `~item`. Use that for something that may not exist yet, since `null` renders nothing:
+
+```html
+<!-- `selected` is `null` until a user is picked -->
+<template data-rz-render="@users.selected">
+  <h2 data-rz-text="~item.name"></h2>
+</template>
+```
+
+A `Set` or `Map` is neither an array nor a plain object. It renders once even when empty, and adding to it doesn't re-render. Keep lists in arrays.
 
 ### Keys
 
 `rz-key` on the `<template>` names a field on each item, as a dot path without `~item` (`id`, `user.id`). Instances are matched to items by that value across re-renders. Without it, they're matched by position. DOM state such as focus, input values, or a running transition stays at its index when items reorder. Key any list that reorders, filters, or is refetched.
 
-A keyed instance that moves keeps its DOM nodes and input values. It keeps focus and running CSS transitions only in browsers with `moveBefore()` (see [caniuse.com](https://caniuse.com/wf-move-before)). Move an item in one write (reassigning the array, `sort()`, `reverse()`) or inside `batch()`, because a two-step move such as `items.push(items.shift())` removes the item first and rebuilds its instance.
+```html
+<!-- Text typed in a box stays with its member when the list reorders -->
+<template data-rz-render="@team.members" data-rz-key="user.id">
+  <li>
+    <span data-rz-text="~item.user.name"></span>
+    <input placeholder="Note">
+  </li>
+</template>
+```
 
-An item whose key is missing or `null` is keyed by position, and one whose key repeats an earlier item's isn't rendered at all. Either way, the only sign is a dev warning. Give client-created items a key once, at creation, and never generate one in a getter:
+A keyed instance that moves keeps its DOM nodes and input values. It keeps focus and running CSS transitions only in browsers with `moveBefore()`. Move an item in one write (reassigning the array, `sort()`, `reverse()`) or inside `batch()`, because a two-step move such as `items.push(items.shift())` removes the item first and rebuilds its instance.
+
+An item whose key is missing or `null` is keyed by position, and one whose key duplicates an earlier item's isn't rendered at all. Either way, the only sign is a dev warning. Give client-created items a key once, at creation, and never generate one in a getter:
 
 ```js
 items.push({ id: crypto.randomUUID(), text });
 ```
+
+Only objects have fields, which means a list of strings or numbers can't be keyed. Naming `rz-key` for one warns, and Rouse matches it by position. That's fine for plain text. If the instances hold inputs or their own scope state, make each item an object with an `id`.
+
+### Selected items
+
+`selection()` tracks which items in a list are selected, expanded, or active, without writing that state into your data. Return one from a scope's setup function. Its item methods take the [handler context](#handler-context), which lets a binding or a handler name them directly. That matters because a binding can't compare `~item::index` with a value.
+
+`selection()` suits store data and multi-select UI. For a list built by a scope getter, a flag on each derived item (such as `~item.open`) can be enough, though the flag resets whenever the getter builds new item objects.
+
+```js
+import { selection } from 'rousejs';
+
+app.scope('todo-list', ({ app }) => {
+  const todos = app.stores.get('todos');
+  const selected = selection({ key: 'id', multiple: true });
+
+  return {
+    selected,
+    removeSelected() {
+      todos.items = todos.items.filter((todo) => !selected.keys.includes(todo.id));
+      selected.clear();
+    },
+  };
+});
+```
+
+```html
+<section data-rz-scope="todo-list">
+  <button data-rz-on="click: removeSelected">Delete selected</button>
+  <span data-rz-text="selected.keys.length"></span> selected
+
+  <ul>
+    <template data-rz-render="@todos.items" data-rz-key="id">
+      <li data-rz-class="active: selected.isSelected">
+        <button data-rz-on="click: selected.toggle" data-rz-text="~item.title"></button>
+      </li>
+    </template>
+  </ul>
+</section>
+```
+
+A selection has the members below. When a binding or `rz-on` names an item method, as above, Rouse passes it `ctx`, the handler context:
+
+| Member | What it does |
+| --- | --- |
+| `isSelected(ctx)` | Returns whether the item is selected. A change re-runs only the bindings whose result flips |
+| `toggle(ctx)` | Selects or deselects the item, and returns whether it's now selected |
+| `select(ctx)`, `deselect(ctx)` | Selects or deselects the item |
+| `clear()` | Deselects every item |
+| `set(keys)` | Replaces the selection from code |
+| `keys` | The selected keys, in selection order. Reactive |
+
+`selection()` takes an optional object with these options:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `multiple` | `false` | Selects items independently. Without it, selecting an item deselects the rest, and `set()` keeps the last key |
+| `key` | Position | A field path that identifies an item (`'id'`). Without it, the selection stays on a position when the list reorders. Set it for a list that reorders or comes from a store, naming the same field as `rz-key` |
+| `clearOn` | None | Clears the selection when the value it returns changes. Created during a scope's setup, it stops with the scope |
+
+`clearOn` fires when its value changes (`!==`). A sync response or deposit that includes an array replaces it, so `clearOn: () => todos.items` clears after every round trip. Follow the value that picks the list instead, such as a filter or page.
+
+```js
+// Clears when the user picks another filter
+selection({ key: 'id', clearOn: () => todos.filter });
+```
+
+An item without a key can't be selected and logs a dev warning. This includes items missing the `key` field, as well as any item-method call made outside `rz-render` (use `set()` instead). The methods don't use `this`, so you can pass them around on their own, and a selection can be a property of a `reactive()` object.
 
 ### SVG
 
@@ -1313,69 +1515,9 @@ Because browsers parse `<template>` inside an `<svg>` as an unknown SVG element 
 
 Rouse moves the prototype out of the `<defs>` on mount; no query matches it, and a clone or `outerHTML` of a mounted `<svg>` carries an empty `<defs>` that renders nothing. An `id` in the prototype repeats in every instance, with a dev warning, so keep real definitions (gradients, markers, `<use>` targets) in a separate `<defs>`.
 
-### Selected items
-
-A binding can't compare `~item::index` with a value. To mark selected, expanded, or active items, return a `selection()` from setup. Its item methods take the [handler context](#handler-context), so a binding or a handler names them directly.
-
-```js
-import { selection } from 'rousejs';
-
-app.scope('todos', ({ app }) => {
-  const todos = app.stores.get('todos');
-  // Clears when the user picks another filter
-  return {
-    selected: selection({
-      key: 'id',
-      clearOn: () => todos.filter,
-    }),
-  };
-});
-```
-
-```html
-<ul data-rz-scope="todos">
-  <!-- `shown` is a store getter that applies `filter` to `items` -->
-  <template data-rz-render="@todos.shown" data-rz-key="id">
-    <li
-      data-rz-class="active: selected.isSelected"
-      data-rz-on="click: selected.toggle"
-    ></li>
-  </template>
-</ul>
-```
-
-| Member | Does |
-| --- | --- |
-| `isSelected(ctx)` | Returns whether the item is selected. A change re-runs only the bindings whose result flips |
-| `toggle(ctx)` | Selects or deselects the item, and returns whether it's now selected |
-| `select(ctx)`, `deselect(ctx)` | Selects or deselects the item |
-| `clear()` | Deselects every item |
-| `set(keys)` | Replaces the selection from code |
-| `keys` | The selected keys, in selection order. Reactive |
-
-| Option | Default | Effect |
-| --- | --- | --- |
-| `multiple` | `false` | Selects items independently. Without it, selecting an item deselects the rest, and `set()` keeps the last key |
-| `key` | Position | A field path that identifies an item (`'id'`). Without it, the selection stays on a position when the list reorders. Set it for a list that reorders or comes from a store, naming the same field as `rz-key` |
-| `clearOn` | None | Clears the selection when the value it returns changes. Created during setup, it stops with the scope |
-
-`clearOn` fires when its value changes (`!==`). A sync response or deposit that includes an array replaces it, so `clearOn: () => todos.items` clears after every round trip. Follow the value that picks the list instead, such as a filter or page.
-
-An item without a key can't be selected, with a dev warning. That covers an item missing the `key` field, and any call to an item method from outside `rz-render`. Use `set()` there. The methods work detached, and a selection stored inside a `reactive()` object stays unwrapped.
-
-#### Choosing the right pattern
-
-`selection()` isn't always the right tool:
-
-| Case | Approach |
-| --- | --- |
-| A derived list built by a scope getter | Add a UI flag to each derived item (e.g., `~item.open`). It resets whenever the getter builds new item objects |
-| Store data, or multi-select UI | Use `selection()` so transient UI state stays out of your store data |
-| Single-open accordion sections | Use native `<details name="group">`—no JavaScript required |
-
 ## Fetch requests
 
-`rz-fetch` extends what links and forms already do: send the element's data and put the response where it belongs, without a full page reload. A form's `action`, `method`, and `enctype` work as written.
+`rz-fetch` lets any element do what links and forms do: send data to the server and use the response, without a full page reload. On a link or form, it works with the `href`, `action`, `method`, and `enctype` you already wrote.
 
 ```html
 <!-- GET /search?q=…: a field sends its own name and value -->
@@ -1384,7 +1526,93 @@ An item without a key can't be selected, with a dev warning. That covers an item
   data-rz-fetch="input|debounce-[400ms]: /search"
   data-rz-place="#results"
 >
+```
 
+By default, returned HTML replaces the content of the element that made the request. Use `rz-place` to put it somewhere else, or `rz-deposit` to merge returned JSON into a store. The server can override either one with a response header (see [server responses](#server-responses)). A failed request is reported rather than thrown (see [request errors](#request-errors)).
+
+### URL and method
+
+Each `rz-fetch` entry is `trigger: [METHOD] [URL]`. The method and URL are both optional, and with neither, you write the trigger alone, without a colon. Rouse takes the URL from the first of these that provides one:
+
+1. the pressed button's `formaction`
+2. the `rz-fetch` value
+3. the link's `href` or the form's `action`
+
+So `submit: PUT` keeps the form's `action`. If none of them gives a URL, nothing is sent and Rouse warns. That includes a form with a missing or empty `action`, which the browser would submit to the page's own URL.
+
+The method is case-insensitive and works the same way:
+
+1. the pressed button's `formmethod`
+2. the `rz-fetch` value
+3. the form's `method`
+4. `GET`
+
+```html
+<!-- Trigger, method, and URL all written out -->
+<button data-rz-fetch="click: POST /posts/7/like" data-rz-place="#likes">Like</button>
+<span id="likes">12</span>
+
+<!-- GET /help, from the link's href -->
+<a href="/help" data-rz-fetch="click" data-rz-place="#panel">Help</a>
+
+<!-- PUT /posts/7: the method changes, and the form keeps its action -->
+<form action="/posts/7" method="post" data-rz-fetch="submit: PUT">…</form>
+
+<!-- "Publish" posts to /posts, "Save draft" to /drafts -->
+<form action="/posts" method="post" data-rz-fetch="submit">
+  <button>Publish</button>
+  <button formaction="/drafts">Save draft</button>
+</form>
+```
+
+A relative URL, including a native `href` or `action`, resolves against the app's `baseUrl` (see [config options](#config-options)). With `baseUrl: '/api'`, `href="help"` requests `/api/help`, not the page the browser would open. A leading slash skips the base path. In an `rz-fetch` value, a URL that spells a method, such as `query`, needs a leading `./`, or it's read as the method (e.g., `data-rz-fetch="click: ./query"`).
+
+Put `rz-fetch` on the form rather than its button, so the browser validates the fields and Rouse sends them. A button with its own `rz-fetch` ignores `formaction` and `formmethod` (see [sending a form's fields](#sending-a-forms-fields)).
+
+### Payload
+
+The payload is the element's own values plus its `rz-send` sources. GET and HEAD send it as query parameters, replacing any value the URL already has for the same key. Other methods send it as a body, urlencoded unless you [declare another encoding](#body-encoding).
+
+The element's own values depend on what it is:
+
+- **A field** sends `{ name: value }`, and a nameless one sends nothing.
+- **A form** sends what native submission would (`FormData`): its enabled fields, form-associated custom elements, `dirname` values, entries a `formdata` listener adds, and the submitter's name and value.
+- **A fieldset** sends its enabled native fields only, without form-associated custom elements, `dirname` values, or `formdata` entries.
+- **Any other element** has no values of its own, so it sends only its `rz-send` sources.
+
+Each `rz-send` source brings its own keys:
+
+- **A path** sends its value under its last segment: `user.name` arrives as `name`. If the value is an object, such as a `filters` property on the scope, it arrives nested under `filters`, which only JSON can carry.
+- **A whole store or item** (`@prefs`, `~item`) sends its data fields at the top level. It leaves out getters and methods, so name a getter directly to send it.
+- **A `selector:` source** sends the enabled native fields it matches, including those inside a matched form or fieldset. A form matched this way is read like a fieldset, not through `FormData`.
+
+An unset (`undefined`) source sends nothing. If two values share a name, only one is sent: an `rz-send` source replaces the element's own value, and a later source replaces an earlier one. In the example below, a `q` field in the `filters` store would replace what's typed in the input.
+
+```html
+<!--
+With `user` and `filters` stores, this sends:
+GET /products?q=lamp&region=eu&category=books&inStock=true
+-->
+<input
+  name="q"
+  data-rz-fetch="input|debounce-[400ms]: /products"
+  data-rz-send="@user.region, @filters"
+  data-rz-place="#results"
+>
+```
+
+### Body encoding
+
+A method with a body sends it in the encoding you declare. The encoding is provided by the first of these available sources:
+
+1. `Content-Type` header (from any [header layer](#headers))
+2. button `formenctype`
+3. form `enctype`
+4. `application/x-www-form-urlencoded`
+
+Rouse never infers it from the payload. A form with a file input needs `enctype="multipart/form-data"`. A `Content-Type` that isn't JSON, urlencoded, or multipart sends a urlencoded body under that type, with a dev warning.
+
+```html
 <!--
 POST a JSON body built from scope and store state;
 the Content-Type picks the encoding
@@ -1406,30 +1634,7 @@ the Content-Type picks the encoding
 </form>
 ```
 
-### URL and method
-
-The `rz-fetch` value is `[METHOD] URL`, and either part is optional. URL precedence: button `formaction` -> `rz-fetch` value -> the element's `href` or `action`, so `submit: PUT` keeps the form's `action`. If none of them gives a URL, nothing is sent and Rouse warns. That includes a form with a missing or empty `action`, which the browser would submit to the page's own URL. Method precedence: button `formmethod` -> `rz-fetch` value -> form `method` -> `GET`. No other directive can set the method.
-
-### Payload
-
-The payload is the element's own values plus its `rz-send` sources. GET and HEAD send it as query parameters, replacing any value the URL already has for the same key. Other methods send it as a body, urlencoded unless you [declare another encoding](#body-encoding).
-
-The element's own values depend on what it is:
-
-- **A field** sends `{ name: value }`, and a nameless one sends nothing.
-- **A form** sends what native submission would (`FormData`): its enabled fields, form-associated custom elements, `dirname` values, entries a `formdata` listener adds, and the submitter's name and value.
-- **A fieldset** sends its enabled native fields only, without form-associated custom elements, `dirname` values, or `formdata` entries. A `selector:` source collects fields the same way.
-- **Any other element** has no values of its own, so it sends only its `rz-send` sources.
-
-Each `rz-send` source brings its own keys. A path sends its value under its last segment: `user.name` arrives as `name`. A whole store or item (`@prefs`, `~item`) sends its data fields at the top level, leaving out getters and methods; name a getter directly to send it. A scope object is different: `filters` sends one nested object, which only JSON can carry.
-
-An unset (`undefined`) source sends nothing. Precedence on a shared key: a later `rz-send` source -> an earlier one -> the element's own values.
-
-### Body encoding
-
-A method with a body sends it in the encoding you declare. Precedence: `Content-Type` header (app `headers` or `rz-headers`) -> button `formenctype` -> form `enctype` -> `application/x-www-form-urlencoded`. Rouse never infers it from the payload. A form with a file input needs `enctype="multipart/form-data"`. A `Content-Type` that isn't JSON, urlencoded, or multipart sends a urlencoded body under that type, with a dev warning.
-
-The table shows how each value in the element's payload is sent. GET and HEAD query parameters follow the urlencoded column. An `app.fetch` `body` is [handled separately](#sending-from-javascript).
+The table shows how each value in the element's payload is sent. GET and HEAD query parameters follow the urlencoded column. An `app.fetch` `body` is [handled separately](#options-for-app-fetch).
 
 | Value | JSON | urlencoded | multipart |
 | --- | --- | --- | --- |
@@ -1440,25 +1645,50 @@ The table shows how each value in the element's payload is sent. GET and HEAD qu
 | `null`, `undefined` | `null` kept; an `undefined` key is omitted | Dropped | Dropped |
 | File | Dropped, with a dev warning. A file input with nothing selected drops silently | Its name, with a dev warning | Sent |
 
-### Sending from JavaScript
+### Headers
 
-`app.fetch` makes the same request from code. Give it a `body` for a method that takes one, or `params` for a query string.
+Set headers for a single element with `rz-headers`, as `name: value` pairs or inline JSON. For headers that every request needs, use the app's `headers` option.
 
 ```js
-const { data, error } = await app.fetch('/notes', {
-  method: 'POST',
-  body: { title: 'Groceries' }, // sent as JSON
-});
-
-// GET /search?q=rouse&tag=a&tag=b
-await app.fetch('/search', {
-  params: { q: 'rouse', tag: ['a', 'b'] },
+const app = rouse({
+  headers: { 'X-Client-Version': '2.1' },
 });
 ```
 
-The body's type decides how it's serialized: an object is sent as JSON, `URLSearchParams` as urlencoded, and strings and native bodies (`FormData`, `Blob`, …) as is. A declared `Content-Type` changes only the header: an object is still sent as JSON. A body on GET or HEAD fails as `INVALID_REQUEST`.
+```html
+<button
+  data-rz-fetch="click: POST /reports"
+  data-rz-headers="X-Tenant: 42"
+>Run report</button>
+```
 
-Pass `triggerEl` and the element's data goes along as it would from markup. A `body` replaces that data, and `rz-send` is then ignored with a warning. Every option is listed under [options for app.fetch](#options-for-app-fetch).
+Headers merge one at a time. Each comes from the first of these that sets it:
+
+1. `app.fetch` `headers`
+2. `rz-headers`
+3. app `headers`
+
+A `null` value removes a header, including one that Rouse adds.
+
+App `headers` go with every request, cross-origin ones included, so keep secrets out of them if your app calls third-party APIs. `rz-headers` applies only to its own element, not to the elements inside it, and its value is literal text. For a token you read at request time, use a [request interceptor](#interceptors):
+
+```js
+app.interceptor('request', (config) => {
+  if (new URL(config.url).origin === location.origin) {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    config.headers['X-CSRF-Token'] = meta.content;
+  }
+});
+```
+
+Rouse adds these headers to fetches, pushes, and pulls:
+
+| Header | Value | Sent by |
+| --- | --- | --- |
+| `Rouse-Request` | `true` | Requests to the page's origin |
+| `Accept` | `application/json, text/html, image/svg+xml, */*;q=0.8` | Every request |
+
+`Rouse-Request` stays off cross-origin requests, where a custom header forces a CORS preflight that a third-party API may reject. If your own cross-origin server expects it, add it explicitly with `rouse({ headers: { 'Rouse-Request': 'true' } })` or `data-rz-headers="Rouse-Request: true"`.
 
 ### Request options
 
@@ -1473,33 +1703,109 @@ Per-request options, written as `rz-request` pairs in markup or `app.fetch` opti
 | `redirect` | `redirect` | `fetch` `redirect`: `follow`, `error`, `manual` |
 | `cache` | `cache` | `fetch` `cache` mode: `no-store`, `reload`, … |
 
-- Any other `rz-request` key warns and is ignored. Headers go in `rz-headers` and the indicator in `rz-indicator`.
-- On a store script, the keys apply to every push and pull of the store (`abort-key` to pulls only). Precedence, later wins: app config -> store script -> `app.stores.config()` -> `push()` / `pull()` options.
+Any other `rz-request` key warns and is ignored. Headers go in `rz-headers` and the indicator in `rz-indicator`.
 
-### Request headers
+### Loading states
 
-Headers Rouse adds to fetches, pushes, and pulls.
+While a request is in flight, Rouse adds the `rouse-request` class to the element that sent it, which is enough to style a spinner or dim a button. Two directives change what reacts:
 
-| Header | Value | Sent by |
-| --- | --- | --- |
-| `Rouse-Request` | `true` | Requests to the page's origin |
-| `Accept` | `application/json, text/html, image/svg+xml, */*;q=0.8` | Every request |
+- **`rz-indicator`** puts the class on the elements matching a CSS selector instead. `null` turns it off.
+- **`rz-disable`** disables elements until the request finishes. It takes a selector, and an empty value means the element itself. Only buttons, fields, and fieldsets can be disabled.
 
-- A `null` value in `rz-headers`, app `headers`, or `app.fetch` `headers` drops any of them.
-- `Rouse-Request` stays off cross-origin requests, where a custom header forces a CORS preflight that a third-party API may reject. A cross-origin server that reads it declares it: `rouse({ headers: { 'Rouse-Request': 'true' } })` or `data-rz-headers="Rouse-Request: true"`.
+```css
+.spinner { visibility: hidden; }
+.spinner.rouse-request { visibility: visible; }
+```
+
+```html
+<form
+  action="/comments"
+  method="post"
+  data-rz-fetch="submit"
+  data-rz-indicator="#saving"
+  data-rz-disable="#comment-fields"
+>
+  <fieldset id="comment-fields">
+    <textarea name="body"></textarea>
+    <button>Post</button>
+  </fieldset>
+  <span id="saving" class="spinner">Saving…</span>
+</form>
+```
+
+Rouse reads the form before disabling anything, so the disabled fields are still sent. When several requests share an indicator, it keeps the class until the last one finishes. An `app.fetch` without a `triggerEl` shows no indicator unless you pass `indicator`.
 
 ### Overlapping requests
 
 A fetch from an element has an abort key: the element's own by default, or a shared one from `rz-request="abort-key: search"` (`abortKey` in `app.fetch`). An `app.fetch` without `triggerEl` has none unless you set it. Keys are scoped to the app. Two apps on one page can use the same key without conflict.
 
-| In flight under the key | A new request under it |
+What a new request does depends on what is already in flight under its key:
+
+- **A read** (`GET`, `HEAD`, `OPTIONS`, `QUERY`) is aborted, and fires `:abort`.
+- **A write** (any other method) is left to finish. The new request is dropped, with no events.
+
+Give elements the same key when their responses compete for one target:
+
+```html
+<!-- Switching tabs quickly shows only the last one -->
+<button
+  data-rz-fetch="click: /tabs/overview"
+  data-rz-request="abort-key: tab"
+  data-rz-place="#panel"
+>Overview</button>
+<button
+  data-rz-fetch="click: /tabs/activity"
+  data-rz-request="abort-key: tab"
+  data-rz-place="#panel"
+>Activity</button>
+```
+
+A newer request never aborts a write, because the server may already have acted on it, and aborting would only discard its response. That covers double submits too: a second click on Save is dropped while the first is in flight. Add `rz-disable` if you also want the button disabled (see [loading states](#loading-states)).
+
+One case isn't silent. A request that switches to a write's abort key after starting still isn't sent; it ends as `CANCELED` and fires `:abort`. That covers a key changed by a `:config` listener or `request` interceptor, and a store pull.
+
+### Sending from JavaScript
+
+`app.fetch` makes the same request from code. Give it a `body` for a method that takes one, or `params` for a query string.
+
+```js
+const { data, error } = await app.fetch('/notes', {
+  method: 'POST',
+  body: { title: 'Groceries' },
+});
+
+if (error) {
+  console.warn(error.code, error.message);
+} else {
+  // Without a `triggerEl`, you decide where the data goes
+  app.stores.deposit('notes', data);
+}
+
+// GET /search?q=rouse&tag=a&tag=b
+await app.fetch('/search', {
+  params: { q: 'rouse', tag: ['a', 'b'] },
+});
+```
+
+`app.fetch` never rejects, so a `try`/`catch` won't see a failed request. Check `error` instead, which is `null` on success and set on any failure (see [request errors](#request-errors)). On an HTTP error, `data` still holds the response body.
+
+#### Options for `app.fetch`
+
+`app.fetch` takes every option under [request options](#request-options), any other `RequestInit` field, and these:
+
+| Option | What it does |
 | --- | --- |
-| A read (`GET`, `HEAD`, `OPTIONS`, `QUERY`) | Aborts it; the old request fires `:abort` |
-| A write (any other method) | Is dropped, with no events |
+| `method` | `GET` by default. With a form `triggerEl`, precedence is button `formmethod` -> `method` -> form `method` -> `GET` |
+| `body` | Sends a plain object or array as JSON, `URLSearchParams` as urlencoded, and strings, `FormData`, or `Blob` as is. A declared `Content-Type` changes only the header. Replaces the element's data, ignoring `rz-send` with a warning. Fails as `INVALID_REQUEST` on GET or HEAD |
+| `params` | Query parameters. An array repeats the key, and each key replaces the URL's own value. `null` and `undefined` are skipped |
+| `headers` | Merged over app and element [headers](#headers) |
+| `signal` | Cancels the request. Inside a scope, pass `term` to cancel on teardown |
+| `triggerEl` | Ties the request to an element, whose data and request directives apply as they would from markup. A disabled or removed element resolves as `CANCELED` |
+| `submitter` | With a form `triggerEl`, adds the pressed button's name and value and honors `formaction`, `formmethod`, and `formenctype` |
+| `indicator` | An element or selector for the [loading state](#loading-states) |
+| `skipInterceptors` | Skips every interceptor |
 
-A newer request never aborts a write, because the server may already have acted on it, and aborting would only discard its response. That covers double submits too: a second click on Save is dropped while the first is in flight. Add `rz-disable` if you also want the button disabled (see [all directives](#all-directives)).
-
-The silent drop happens before a request starts. One that reaches a write's key later isn't sent either, but it ends as `CANCELED` and fires `:abort`. That happens when a `:config` listener or `request` interceptor changes its key, or when it's a store pull.
+Without a `triggerEl`, Rouse reads nothing from the DOM, fires events from `app.root`, and routes nothing unless the server sends `Rouse-Place` or `Rouse-Deposit`.
 
 ## Server responses
 
@@ -1869,14 +2175,6 @@ Methods and properties on the app that `rouse()` returns.
 | `app.root` | The root element | Resolved from `config.root` at creation. Every event bubbles to it, and `app.on` listens on it by default |
 | `app.config` | The resolved config | Read-only. Per-request options go in `rz-request`, `app.fetch` options, or a `request` interceptor |
 | `app.isReady` | A boolean | `true` once `rz:app:ready` has fired, on the frame after the first scan. From then on, a new `ready` trigger fires on the next microtask |
-
-### Options for `app.fetch`
-
-`app.fetch` takes `method`, `body`, `headers`, `params`, `timeout`, `abortKey`, `signal`, `indicator`, `triggerEl`, `submitter`, `skipInterceptors`, and any other `RequestInit` field. [Sending from JavaScript](#sending-from-javascript) covers how a `body` is encoded.
-
-`triggerEl` ties the request to an element, whose data, headers, request options, `rz-place`, and `rz-deposit` apply as they would from markup. On a form, `submitter` adds the pressed button's name and value and honors its `form*` attributes. A disabled or removed `triggerEl` drops the request, which resolves as `CANCELED`. Without a `triggerEl`, Rouse reads nothing from the DOM, fires events from `app.root`, shows no indicator unless you pass `indicator`, and routes nothing unless the server sends `Rouse-Place` or `Rouse-Deposit`.
-
-The method comes from the `method` option and defaults to `GET`. With a form `triggerEl`, precedence is button `formmethod` -> `method` option -> form `method` -> `GET`.
 
 ### Listening from JavaScript
 

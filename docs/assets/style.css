@@ -154,10 +154,10 @@ h1 {
 }
 
 h2 {
-  font-size: 1.9em;
+  font-size: 2em;
   letter-spacing: -0.02em;
   margin-bottom: 0.8em;
-  margin-top: 2.2em;
+  margin-top: 2.4em;
 }
 
 h3 {
@@ -167,10 +167,6 @@ h3 {
 h4 {
   font-size: 1.06667em;
 }
-
-/* h4 {
-  font-size: 1.1em;
-} */
 
 p,
 ul,
@@ -325,6 +321,11 @@ pre.language-html::before {
   --badge-bg: light-dark(#fed7aa, #7c2d12);
 }
 
+pre.language-css::before {
+  content: 'CSS';
+  --badge-bg: light-dark(#fbcfe8, #831843);
+}
+
 pre.language-js::before {
   content: 'JavaScript';
   --badge-bg: light-dark(#fef08a, #713f12);
@@ -475,6 +476,41 @@ table td br + strong {
 #store-manager-methods + p + table th:nth-child(2) {
   width: 24%;
   min-width: 120px;
+}
+
+/* Render modes table */
+#render-modes + p + table th:nth-child(1) {
+  width: 18%;
+  min-width: 125px;
+}
+#render-modes + p + table th:nth-child(3) {
+  width: 28%;
+}
+
+/* Selection members table */
+#selected-items + p + p + pre + pre + p + table th:nth-child(1) {
+  width: 32%;
+}
+
+/* Selection options table */
+#selected-items + p + p + pre + pre + p + table + p + table th:nth-child(1) {
+  width: 16%;
+}
+#selected-items + p + p + pre + pre + p + table + p + table th:nth-child(2) {
+  width: 16%;
+}
+
+/* Body encoding table */
+#body-encoding + p + ol + p + pre + p + table th:nth-child(2) {
+  width: 30%;
+}
+
+/* Request options table */
+#request-options + p + table th:nth-child(1) {
+  width: 19%;
+}
+#request-options + p + table th:nth-child(2) {
+  width: 19%;
 }
 
 /* Prism tokens from @11ty/eleventy-plugin-syntaxhighlight */
