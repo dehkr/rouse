@@ -87,9 +87,10 @@ export async function request<T = any>(
 }
 
 /**
- * Runs one attempt, from the request interceptors onward. An error response reaches the
- * error chain once. A throw from the response or error chain rejects and settles as
- * `INTERNAL_ERROR`, without going back through the error chain.
+ * Runs one attempt, from the request interceptors onward. A failure reaches the error
+ * chain once, and a cancellation never does, matching `:abort` and `:error`. A throw from
+ * the response or error chain rejects and settles as `INTERNAL_ERROR`, without going back
+ * through the error chain.
  */
 async function attempt<T>(
   config: ResolvedRequest,
@@ -98,7 +99,7 @@ async function attempt<T>(
 ): Promise<RouseResponse<T>> {
   const result = await send<T>(config, app, flight);
 
-  if (config.skipInterceptors) {
+  if (config.skipInterceptors || result.error?.code === 'CANCELED') {
     return result;
   }
 

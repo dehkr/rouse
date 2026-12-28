@@ -683,9 +683,9 @@ export type ResponseInterceptor = (
 ) => any | Promise<any>;
 
 /**
- * Runs when a request fails. Edit the error in place and return nothing, return a
- * replacement error, or return the result of `resend()` to end the request with that
- * response.
+ * Runs when a request fails, but not when it's canceled. Edit the error in place and
+ * return nothing, return a replacement error, or return the result of `resend()` to end
+ * the request with that response.
  */
 export type ErrorInterceptor = (
   error: RequestError,

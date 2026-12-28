@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Require a position in `rz-place` and `Rouse-Place`, so a selector alone no longer replaces the target's content. Write `innerHTML: #results` instead of `#results`.
 - **Breaking:** Require a position in `app.place()`, as the second argument. Replace `app.place(target, html)` with `app.place(target, 'innerHTML', html)`, and `app.place(target, html, { position })` with `app.place(target, position, html)`.
 - **Breaking:** Limit `rz-deposit` and `Rouse-Deposit` to one store. To update several from one response, call `app.stores.deposit()` for each one.
+- **Breaking:** Stop running `error` interceptors for canceled requests, matching the `:error` events. To clean up after a cancellation, listen for `rz:fetch:end`, or `rz:push:end` and `rz:pull:end` for sync.
 - Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
 - Fire a `timeout` trigger with a delay of `0` on the next task, matching `setTimeout`, instead of never firing.
 - Ignore the `outside` modifier on `sse-[name]` triggers.

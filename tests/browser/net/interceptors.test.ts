@@ -203,6 +203,16 @@ describe('interceptors', () => {
     expect(error?.code).toBe('INTERNAL_ERROR');
   });
 
+  it("doesn't run the error chain for a canceled request", async () => {
+    const onError = vi.fn();
+    const { app } = await mount('', {
+      setup: (a) => a.interceptor('error', onError),
+    });
+    const { error } = await app.fetch('/api/ok', { signal: AbortSignal.abort() });
+    expect(error?.code).toBe('CANCELED');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("doesn't run the error chain when a response interceptor throws", async () => {
     worker.use(http.get('/api/ok', () => HttpResponse.json({ v: 1 })));
     vi.spyOn(console, 'error').mockImplementation(() => {});
