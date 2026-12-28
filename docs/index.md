@@ -434,7 +434,8 @@ Rouse doesn't guess when something should happen. Every event-driven directive s
 <input data-rz-on="input|debounce-[400ms]: search">
 
 <!-- Two pairs: Escape anywhere clears; Ctrl+Enter submits -->
-<input data-rz-on="keydown|window.key-[escape]: clear, keydown|ctrl.key-[enter]: submit">
+<input
+  data-rz-on="keydown|window.key-[escape]: clear, keydown|ctrl.key-[enter]: submit">
 
 <!-- Two triggers sharing one subject: either fires it -->
 <a href="/panel" data-rz-on="pointerover focusin: preload">Panel</a>
@@ -457,7 +458,10 @@ A comma and a space separate one pair from the next. Within a pair, triggers sep
 A trigger starts with a name: a built-in [source](#trigger-sources) such as `ready` or `edit-[@cart]`, or any DOM or custom event. Events include Rouse's [lifecycle events](#lifecycle-events) (`data-rz-on="rz:fetch:success: stamp"`) and those a server sends with the `Rouse-Trigger` [response header](#response-headers). Colons inside event names are safe, because only a colon followed by whitespace ends the trigger. Any trigger works on any directive that takes the grammar. For example:
 
 ```html
-<!-- Debounced edits to the `filters` store send its data to `/search`, and the list shows the results. -->
+<!--
+Debounced edits to the `filters` store send its data to `/search`,
+and the list shows the results.
+-->
 <ul
   data-rz-fetch="edit-[@filters]|debounce-[400ms]: /search"
   data-rz-send="@filters"
@@ -1192,7 +1196,7 @@ Stream messages report `'sse'`. A deposit from `app.stores.deposit()` reports `'
 
 A push made while a request is in flight waits. If that request succeeds and unsaved changes remain, Rouse sends a single follow-up push, and if it fails, the follow-up is dropped. Waiting `push()` calls resolve once nothing is in flight or left to send. Pulls don't queue: an `rz-pull` trigger is dropped while a request is in flight, and a second `app.stores.pull()` replaces the first.
 
-A failed push keeps your local state intact and dirty, and `status.error` records the failure. To roll back automatically, listen for the error:
+A push counts as saved on any `2xx` response that parses, whatever it contains, so report a failed save with an error status. A failed push keeps your local state intact and dirty, and `status.error` records the failure. To roll back automatically, listen for the error:
 
 ```js
 app.on('rz:push:error', (e) => app.stores.revert(e.detail.storeName));
@@ -1520,7 +1524,7 @@ Rouse moves the prototype out of the `<defs>` on mount; no query matches it, and
 
 ## Fetch requests
 
-`rz-fetch` lets any element do what links and forms do: send data to the server and use the response, without a full page reload. On a link or form, it works with the `href`, `action`, `method`, and `enctype` you already wrote.
+`rz-fetch` lets any element do what links and forms do: send data to the server and use the response, without a full page reload. On a link or form, it works with the `href`, `action`, `method`, and `enctype` you already wrote. Rouse takes the place of the native navigation or submission (see [links and forms](#links-and-forms)).
 
 ```html
 <!-- GET /search?q=…: a field sends its own name and value -->
@@ -1531,7 +1535,7 @@ Rouse moves the prototype out of the `<defs>` on mount; no query matches it, and
 >
 ```
 
-Returned HTML goes where `rz-place` says: first the position, then a selector for the target (see [placing HTML](#placing-html)). Here, it replaces the content of another element on the page. When an element should show its own response, as a feed or a lazy-loaded section does, leave off the selector:
+Returned HTML goes where `rz-place` says: first the position, then a selector for the target (see [placing HTML](#placing-html)). Above, it replaces the content of another element on the page. When an element should show its own response, as a feed or a lazy-loaded section does, leave off the selector:
 
 ```html
 <section data-rz-fetch="ready: /feed" data-rz-place="innerHTML"></section>
@@ -1549,7 +1553,7 @@ Each `rz-fetch` entry is `trigger: [METHOD] [URL]`. The method and URL are both 
 
 So `submit: PUT` keeps the form's `action`. If none of them gives a URL, nothing is sent and Rouse warns. That includes a form with a missing or empty `action`, which the browser would submit to the page's own URL.
 
-The method is case-insensitive and works the same way:
+The method works the same way, and isn't case-sensitive:
 
 1. the pressed button's `formmethod`
 2. the `rz-fetch` value
@@ -1558,7 +1562,10 @@ The method is case-insensitive and works the same way:
 
 ```html
 <!-- Trigger, method, and URL all written out -->
-<button data-rz-fetch="click: POST /posts/7/like" data-rz-place="innerHTML: #likes">Like</button>
+<button
+  data-rz-fetch="click: POST /posts/7/like"
+  data-rz-place="innerHTML: #likes"
+>Like</button>
 <span id="likes">12</span>
 
 <!-- GET /help, from the link's href -->
@@ -1574,7 +1581,9 @@ The method is case-insensitive and works the same way:
 </form>
 ```
 
-A relative URL, including a native `href` or `action`, resolves against the app's `baseUrl` (see [config options](#config-options)). With `baseUrl: '/api'`, `href="help"` requests `/api/help`, not the page the browser would open. A leading slash skips the base path. In an `rz-fetch` value, a URL that spells a method, such as `query`, needs a leading `./`, or it's read as the method (e.g., `data-rz-fetch="click: ./query"`).
+> Set `Vary: Rouse-Request` on both responses if one URL returns a full page to the browser and a fragment to Rouse (see [full pages and fragments](#full-pages-and-fragments)).
+
+A relative URL, including a native `href` or `action`, resolves against the app's `baseUrl` (see [config options](#config-options)). With `baseUrl: '/api'`, `href="help"` requests `/api/help`, not the page the browser would open. A leading slash skips the base path. In an `rz-fetch` value, a URL that matches a method name, such as `query`, needs a leading `./` (e.g., `data-rz-fetch="click: ./query"`); otherwise it would be read as the method.
 
 Put `rz-fetch` on the form rather than its button, so the browser validates the fields and Rouse sends them. A button with its own `rz-fetch` ignores `formaction` and `formmethod` (see [sending a form's fields](#sending-a-forms-fields)).
 
@@ -1584,16 +1593,24 @@ The payload is the element's own values plus its `rz-send` sources. GET and HEAD
 
 The element's own values depend on what it is:
 
-- **A field** sends `{ name: value }`, and a nameless one sends nothing.
+- **A field** sends `{ name: value }` as a form would, so an unchecked checkbox sends nothing. A nameless field sends nothing either.
 - **A form** sends what native submission would (`FormData`): its enabled fields, form-associated custom elements, `dirname` values, entries a `formdata` listener adds, and the submitter's name and value.
 - **A fieldset** sends its enabled native fields only, without form-associated custom elements, `dirname` values, or `formdata` entries.
-- **Any other element** has no values of its own, so it sends only its `rz-send` sources.
+- **Any other element**, including a `<button>` with a `name` and `value`, has no values of its own, so it sends only its `rz-send` sources.
 
 Each `rz-send` source brings its own keys:
 
 - **A path** sends its value under its last segment: `user.name` arrives as `name`. If the value is an object, such as a `filters` property on the scope, it arrives nested under `filters`, which only JSON can carry.
-- **A whole store or item** (`@prefs`, `~item`) sends its data fields at the top level. It leaves out getters and methods, so name a getter directly to send it.
-- **A `selector:` source** sends the enabled native fields it matches, including those inside a matched form or fieldset. A form matched this way is read like a fieldset, not through `FormData`.
+- **A whole store or item** (`@prefs`, `~item`) sends its data fields at the top level, just as a push would. Getters are derived values, so they're left out unless you name one, as in `@cart, @cart.total`.
+- **A `selector:` source** (`selector: #filters`) sends the enabled native fields it matches, including those inside a matched form or fieldset. Quote a selector list: `selector: '#a, #b'`. A form matched this way is read like a fieldset, not through `FormData`.
+- **Inline JSON** sends its keys at the top level.
+
+```html
+<button
+  data-rz-fetch="click: POST /export"
+  data-rz-send='selector: #filters, {"format": "csv"}'
+>Export</button>
+```
 
 An unset (`undefined`) source sends nothing. If two values share a name, only one is sent: an `rz-send` source replaces the element's own value, and a later source replaces an earlier one. In the example below, a `q` field in the `filters` store would replace what's typed in the input.
 
@@ -1804,9 +1821,9 @@ await app.fetch('/search', {
 
 | Option | What it does |
 | --- | --- |
-| `method` | `GET` by default. With a form `triggerEl`, precedence is button `formmethod` -> `method` -> form `method` -> `GET` |
+| `method` | `GET` by default. With a form `triggerEl`, the button's `formmethod` wins over this option, which wins over the form's `method` |
 | `body` | Sends a plain object or array as JSON, `URLSearchParams` as urlencoded, and strings, `FormData`, or `Blob` as is. A declared `Content-Type` changes only the header. Replaces the element's data, ignoring `rz-send` with a warning. Fails as `INVALID_REQUEST` on GET or HEAD |
-| `params` | Query parameters. An array repeats the key, and each key replaces the URL's own value. `null` and `undefined` are skipped |
+| `params` | Query parameters. An array repeats the key, and each key replaces the value from the URL or the element. `null` and `undefined` add nothing, but still drop the element's value for that key |
 | `headers` | Merged over app and element [headers](#headers) |
 | `signal` | Cancels the request. Inside a scope, pass `term` to cancel on teardown |
 | `triggerEl` | Ties the request to an element, whose data and request directives apply as they would from markup. A disabled or removed element resolves as `CANCELED` |
@@ -1818,7 +1835,7 @@ Without a `triggerEl`, Rouse reads nothing from the DOM, fires events from `app.
 
 ## Server responses
 
-Because the server knows the most about its own response, it gets the last word. It answers a Rouse request with HTML or JSON, and a `Rouse-*` response header overrides what the markup asked for.
+Because the server knows its own response best, it gets the last word. Your markup says where returned HTML or JSON should go, but `Rouse-*` response headers can change the destination, fire an event, or redirect the page.
 
 ```http
 HTTP/1.1 200 OK
@@ -1829,31 +1846,37 @@ Rouse-Trigger: entry-added
 <li>Saved at 10:42</li>
 ```
 
-`Rouse-Place` appends the HTML to `#log`, and `Rouse-Trigger` dispatches `entry-added` from the trigger once the HTML is in place. A `data-rz-on="entry-added: refresh"` on the trigger or an ancestor hears it. An element elsewhere on the page can listen with the `root` modifier, as in `data-rz-fetch="entry-added|root: /log"`.
+Here, `Rouse-Place` appends the HTML to `#log`, and `Rouse-Trigger` dispatches `entry-added` from the trigger once the HTML is in place (see [triggering events](#triggering-events)).
 
-The event fires after the response is placed or deposited, just before `:end`, so a listener already sees the new entry in `#log`. Elements in the placed HTML are bound by then and can hear it too, with the `root` modifier. It still fires if a `:before` listener cancels the placement or patch. If the response replaced or removed the trigger, the event fires from its nearest remaining ancestor. A listener on a list still hears a row that deleted itself.
+### Full pages and fragments
+
+Rouse sends the `Rouse-Request: true` header with every same-origin fetch, push, and pull so your server can tell them apart from normal page loads. When your server uses that header to return either a full HTML page or a fragment from one URL, set `Vary: Rouse-Request` on both responses. This is common when you enhance a link or a GET form:
+
+```html
+<a href="/posts?page=2" data-rz-fetch="click" data-rz-place="innerHTML: #posts">Older</a>
+```
+
+Browsers cache by URL: without `Vary`, pressing Back or revisiting the URL can display the cached fragment as the full page, with no way for Rouse to detect it. If you use `ETag` headers, give the full page and the fragment distinct values as well. Fragments served from their own URLs, like `/posts/list`, need neither precaution.
 
 ### Response routing
 
-A response's `Content-Type` decides how Rouse parses the body (`data`), and that decides where it goes. These routes apply to a fetch from markup, and to `app.fetch` with `triggerEl`.
+A response's `Content-Type` decides how Rouse parses the body (`data`), and that decides where it goes. These routes apply to a fetch from markup, and to `app.fetch` with `triggerEl`. Error responses, and an `app.fetch` without `triggerEl`, are routed only if the server sends `Rouse-Place` or `Rouse-Deposit` (see [request errors](#request-errors)).
 
 | `Content-Type` | `data` | Goes to |
 | --- | --- | --- |
 | `text/*` or XML, including `text/plain` | A string, handled as HTML | The `rz-place` targets. Nowhere without `rz-place` |
-| JSON | An object | The `rz-deposit` store, merged as JSON Merge Patch. Nowhere without `rz-deposit` |
+| JSON | An object | The `rz-deposit` store, merged as JSON Merge Patch. Nowhere without `rz-deposit` (see [updating from the server](#updating-from-the-server)) |
 | JSON | An array | Nowhere. Warns if `rz-deposit` names a store |
 | JSON | A string, number, or boolean | Nowhere. Warns if the element or the server names a destination |
 | Anything else, or none | A `Blob` | Nowhere, without a warning |
 
-Because `text/plain` is placed as markup, escape any user input that a plain-text response echoes. Code can also take a response itself, from the `app.fetch` result or `rz:fetch:success`, and merge JSON into a store with `app.stores.deposit(name, data)`.
+A `204` or `205` has no body to route, and an empty body that isn't text or HTML reads as `null`. Because `text/plain` is placed as markup, escape any user input that a plain-text response echoes. Code can also take a response itself, from the `app.fetch` result or `rz:fetch:success`, and merge JSON into a store with `app.stores.deposit(name, data)`.
 
-- **Routing isn't an event.** Stopping an event's propagation can't block placement or deposit, which run right after `:success` or `:error`. To block one, cancel `rz:dom:place:before` or `rz:store:patch:before`.
-- **Not routed:** error responses, and an `app.fetch` without `triggerEl`, unless the server sends `Rouse-Place` or `Rouse-Deposit` (see [request errors](#request-errors) for routing error responses).
-- **Empty bodies.** An empty HTML response is still HTML, so it's placed like any other: `innerHTML` clears the target, and `outerHTML` removes it. A search with no results can empty its list that way. To leave the page alone, answer with a `204` or `205`, which have nothing to route. `Rouse-Place` still applies to them, so a `204` with `Rouse-Place: delete` removes the trigger. Outside text and HTML, an empty body reads as `null`.
+Routing isn't an event. Placement and deposit run right after `:success` or `:error`, and stopping an event's propagation can't block them. To block one, cancel `rz:dom:place:before` or `rz:store:patch:before` (see [lifecycle events](#all-lifecycle-events)). A `rz:dom:place:before` listener can also rewrite the HTML.
 
 ### Placing HTML
 
-`rz-place` says where returned HTML goes. Write a position, then a selector for the target. Leave off the selector to place the HTML relative to the element itself:
+`rz-place` controls where the HTML from a successful response goes. Without it, that HTML is silently left unplaced unless the server sends `Rouse-Place` (see [response headers](#response-headers)). To use it, write a position and then a selector for the target, or leave off the selector to place the HTML relative to the element itself:
 
 ```html
 <!-- Replaces the content of #results -->
@@ -1864,8 +1887,13 @@ Because `text/plain` is placed as markup, escape any user input that a plain-tex
 >
 
 <!-- Replaces the button itself -->
-<button data-rz-fetch="click: POST /follow" data-rz-place="outerHTML">Follow</button>
+<button
+  data-rz-fetch="click: POST /follow"
+  data-rz-place="outerHTML"
+>Follow</button>
 ```
+
+Available position options:
 
 | Position | Effect |
 | --- | --- |
@@ -1877,21 +1905,43 @@ Because `text/plain` is placed as markup, escape any user input that a plain-tex
 | `afterend` | Inserts after the target |
 | `delete` | Removes the target and ignores the HTML |
 
-Positions aren't case-sensitive. A selector applies to every match within `app.root`, so one response can update all copies of a badge. A comma and a space start another placement, and each one receives the same HTML. To share a position across a selector list, quote the list:
+Positions aren't case-sensitive, and selectors apply to every match inside `app.root` (so one response can update every copy of a notification badge, for example). Multiple placements are separated with a comma and a space, and each one receives the same HTML. To apply one position to multiple selectors, quote the list:
 
 ```html
 <!-- Appends to #log and replaces the content of #latest -->
-<button data-rz-fetch="click: /entry" data-rz-place="beforeend: #log, innerHTML: #latest">Add</button>
+<button
+  data-rz-fetch="click: /entry"
+  data-rz-place="beforeend: #log, innerHTML: #latest"
+>Add</button>
 
 <!-- Appends to both -->
-<button data-rz-fetch="click: /notice" data-rz-place="beforeend: '#log, #history'">Notify</button>
+<button
+  data-rz-fetch="click: /notice"
+  data-rz-place="beforeend: '#log, #history'"
+>Notify</button>
 ```
 
-Without `rz-place`, returned HTML isn't placed, and nothing warns. Error responses skip it too. An empty value, an entry that doesn't start with a position, or a selector that matches nothing warns in the development build, and any other placements still run.
+Directives in placed HTML bind like any others. An empty value, an entry that doesn't start with a position, or a selector that matches nothing warns in the development build, and any other placements still run.
 
-`rz-place` needs a text or HTML body, so a `204` leaves the page alone, even with `delete`. To remove an element with a `204`, have the server send `Rouse-Place: delete`.
+#### Empty responses
 
-The `Rouse-Place` response header uses the same grammar and replaces `rz-place` for one response (see [response headers](#response-headers)). Unnamed stream messages follow `rz-place` too, and `app.place()` takes the target and position as arguments (see [app members](#app-members)). Directives in placed HTML bind like any others. To rewrite the HTML or stop a placement, listen for `rz:dom:place:before` (see [lifecycle events](#all-lifecycle-events)).
+An empty HTML body is placed like any other, which lets a search with no results empty its list with `innerHTML`. A delete often has nothing to send back either, and how your server answers decides what happens to the page:
+
+```html
+<li id="item-7">
+  Milk
+  <button
+    data-rz-fetch="click: DELETE /items/7"
+    data-rz-place="outerHTML: #item-7"
+  >Delete</button>
+</li>
+```
+
+| The server answers with | Result |
+| --- | --- |
+| `200` and an empty HTML body | The item is removed |
+| `204` or `205` | Nothing changes, because `rz-place` doesn't run, not even for `delete` |
+| `204` and `Rouse-Place: delete: #item-7` | The item is removed, because `Rouse-Place` still runs |
 
 ### Response headers
 
@@ -1901,44 +1951,118 @@ Rouse acts on `Rouse-*` response headers only from a same-origin response, judge
 | --- | --- | --- |
 | `Rouse-Place` | Replaces `rz-place` for this HTML response, same grammar (`beforeend: #log`, `delete`). Works without `rz-place` too | fetch |
 | `Rouse-Deposit` | Replaces `rz-deposit` for this JSON response (`@results`) | fetch |
-| `Rouse-Trigger` | Dispatches one event after `:success`, once the response is placed or deposited. It fires from the trigger, or its nearest remaining ancestor if the response removed it. A comma list isn't split. `detail` is the response | fetch, push *sync*, pull *sync* |
-| `Rouse-Redirect` | Navigates the page to the URL after `:end` fires, on a success or error response alike, so every lifecycle listener runs first. The response doesn't route. `http(s)` URLs only, any origin | fetch |
+| `Rouse-Trigger` | Dispatches one event after `:success` (see [triggering events](#triggering-events)). A comma list isn't split. `detail` is the response | fetch, push, pull |
+| `Rouse-Redirect` | Navigates the page to the URL after `:end`, once every lifecycle listener has run, on success and error responses alike. The response doesn't route. `http(s)` URLs only, any origin | fetch |
 | `Rouse-Replace-Url` | `history.replaceState` to the URL; same origin only. For a history entry, send `Rouse-Redirect` | fetch |
 
-A redirect the browser follows (`3xx`) routes its final response like any other, whatever its origin. If that's a full page, it lands in the `rz-place` target, or nowhere without one. Rouse never sees the `3xx` itself, so a server using Post/Redirect/Get has to set `Rouse-*` headers on the response the redirect lands on. To refuse redirects, set `data-rz-request="redirect: error"`, which fails the request with `NETWORK_ERROR`. For a redirect to a login page, see [expired sessions](#expired-sessions).
+Every header applies to error responses too (with the exception of `Rouse-Trigger`, which fires only on success). Say a form appends each new entry to a list with `rz-place`. When the server rejects one, it can send the message somewhere else:
+
+```http
+HTTP/1.1 422 Unprocessable Content
+Content-Type: text/html
+Rouse-Place: innerHTML: #entry-error
+
+<p>That title is already taken.</p>
+```
+
+#### Triggering events
+
+A response has only one body, so it can't carry different fragments for different targets, or HTML and store data together. If another part of the page needs to react, send `Rouse-Trigger` with an event name. Here, the server answers a new entry with its `<li>` and `Rouse-Trigger: entry-added`:
+
+```html
+<!-- An ancestor of the form hears the event as it bubbles -->
+<section data-rz-scope="entries" data-rz-on="entry-added: refresh">
+  <form
+    action="/entries"
+    method="post"
+    data-rz-fetch="submit"
+    data-rz-place="beforeend: #log"
+  >
+    <input name="title">
+  </form>
+  <ul id="log"></ul>
+</section>
+
+<!-- Elsewhere on the page, listen with the root modifier -->
+<span
+  data-rz-fetch="entry-added|root: /entries/count"
+  data-rz-place="innerHTML"
+>12</span>
+```
+
+The event fires after the response is placed or deposited, just before `:end`. A listener already sees the new entry in `#log`, and elements in the placed HTML are bound and can hear the event too, with the `root` modifier. It still fires if a `:before` listener cancels the placement or patch. If the response replaced or removed the trigger, the event fires from its nearest remaining ancestor. A listener on a list still hears a row that deleted itself.
+
+#### Redirects
+
+To send the user to another page, return `Rouse-Redirect` with a non-`3xx` status code (such as `204` or `200`) so the browser doesn't follow it as a native redirect:
+
+```http
+HTTP/1.1 204 No Content
+Rouse-Redirect: /entries/42
+```
+
+A redirect the browser follows (`3xx`) routes its final response like any other, regardless of origin. If that's a full page, it lands in the `rz-place` target, or nowhere without one. Rouse never sees the `3xx` itself, so a server using Post/Redirect/Get has to set `Rouse-*` headers on the response the redirect lands on. To refuse redirects, set `data-rz-request="redirect: error"`, which fails the request with `NETWORK_ERROR`. For a redirect to a login page, see [expired sessions](#expired-sessions).
 
 ## Request errors
 
-A failed request is a result, not an exception. It never rejects: it resolves with `error` set and fires `rz:fetch:error` (`rz:push:error`, `rz:pull:error` for sync). Cancellations fire `:abort` instead, and some requests are dropped with no events (see [error codes](#error-codes)). Error responses skip `rz-place` and `rz-deposit`. A 4xx/5xx body reaches the page only if the server routes it with a header or your code renders it.
+By default, a failed request shows the user nothing. Error responses skip `rz-place` and `rz-deposit`, so a `4xx` or `5xx` body reaches the page only if the server routes it with a header or your code renders it.
 
-### Error codes
+A failure is also a result rather than an exception. `app.fetch` resolves with `error` set instead of rejecting:
 
-`error` is `null` on success, else `{ code, message, body?, parseError?, original? }`. `code` identifies the failure.
+```js
+// No try/catch needed: a failed request still resolves
+const { data, error } = await app.fetch('/entries/42');
 
-| `code` | Means |
-| --- | --- |
-| HTTP status (number) | Non-2xx response. `body` is the parsed error body; `parseError` is set if it didn't parse |
-| `TIMEOUT` | The `timeout` elapsed |
-| `CANCELED` | Aborted by a newer request, a signal, or `app.destroy()` (fires `:abort`, not `:error`), or prevented in `:config`. Dropped with no events when the trigger is [disabled](#order-and-guarantees) or removed, or a write in flight holds its abort key |
-| `NETWORK_ERROR` | No response, the body failed to download, or a `request` interceptor threw; `original` is the thrown error |
-| `PARSE_ERROR` | A 2xx body that couldn't be parsed: malformed JSON, or an event stream (open it with `rz-sse`) |
-| `INVALID_REQUEST` | Can't be sent as written: a body on GET or HEAD, a URL that's missing or doesn't resolve, or a body or header that can't be serialized. A bad URL in markup or the `app.fetch` call fires no events |
-| `INTERNAL_ERROR` | A `response` or `error` interceptor threw, or Rouse threw unexpectedly |
+if (error) {
+  console.log(error.code); // 404, or a string such as 'NETWORK_ERROR'
+} else {
+  console.log(data);
+}
+```
+
+A failed request also fires `rz:fetch:error` (`rz:push:error` or `rz:pull:error` for sync). Cancellations fire `:abort` instead, and some requests are dropped with no events (see [error codes](#error-codes)). `rz-sse` streams report failures differently (see [reconnecting](#reconnecting)).
 
 ### Handling strategies
 
-Pick by who owns the error UI. Strategies can be combined: a server-routed form error and an app-wide toast can handle the same response.
+Choose based on where you want to handle the failure. Strategies can be combined: a server-routed form error and an app-wide toast can handle the same response.
 
 | Strategy | Mechanism | Fits |
 | --- | --- | --- |
 | Server-routed | `Rouse-Place` or `Rouse-Deposit` on a fetch's error response | Server-rendered error HTML, field validation; no client code |
-| Trigger-local | `data-rz-on="rz:fetch:error: showError"` on the trigger or an ancestor | One form or widget |
-| App-wide | `app.on('rz:fetch:error', fn)` | Toasts and logging for every fetch |
-| Interceptor | `app.interceptor('error', fn)` | Normalize, rewrite, or [retry](#retries) every failed fetch, push, and pull. Runs before any error event, and for cancellations too |
-| Inline | `const { error } = await app.fetch(…)` | Code that calls `app.fetch` |
-| Store sync *sync* | `@name::status.error` (`code` and `message` only), `rz:push:error`, `rz:pull:error` | Failed push or pull |
+| Store status *sync* | `@name::status.error` in markup | A failed push or pull, with no client code. Holds `code` and `message` only, and an HTTP error's `message` is the status text |
+| Trigger-local | `data-rz-on="rz:fetch:error: showError"` on the trigger or an ancestor. For sync, `rz:push:error` or `rz:pull:error` | One form or widget. An ancestor hears every failure inside it |
+| App-wide | `app.on('rz:fetch:error', fn)`, or the push and pull events | Toasts and logging |
+| Interceptor | `app.interceptor('error', fn)` | Normalize, rewrite, or [retry](#retries) every failed fetch, push, and pull. Runs before any error event |
+| Inline | `const { error } = await app.fetch(…)`. For sync, check `app.stores.status(name).error` after awaiting | Code that makes the request |
 
-### Field errors from the server
+A server-routed strategy needs a response to work with. A `TIMEOUT` or `NETWORK_ERROR` has none, so handle those in code. Requests also have no timeout until you set one, for the whole app (see [config options](#config-options)) or per request (see [request options](#request-options)).
+
+### Errors from the server
+
+The server can show its own errors with no client code by sending `Rouse-Place` or `Rouse-Deposit` on the error response. For a form, the simplest approach is to render it again with the messages inside:
+
+```html
+<form action="/signup" method="post" data-rz-fetch="submit" data-rz-place="outerHTML">
+  <input name="email">
+  <button>Sign up</button>
+</form>
+```
+
+```http
+HTTP/1.1 422 Unprocessable Content
+Content-Type: text/html
+Rouse-Place: outerHTML
+
+<form action="/signup" method="post" data-rz-fetch="submit" data-rz-place="outerHTML">
+  <input name="email" value="ada@">
+  <p role="alert">Enter a valid email address.</p>
+  <button>Sign up</button>
+</form>
+```
+
+`Rouse-Place: outerHTML` replaces the form with the one in the body, so fill the submitted values back in. On success, `rz-place` replaces the form with whatever the server sends, and any old message goes with it. To send the user to another page on success, respond with `Rouse-Redirect` rather than a `303`, which would put that whole page where the form was (see [redirects](#redirects)).
+
+When the form should stay in place, send the messages as JSON into a store instead:
 
 ```html
 <!-- Field validation: a 422 JSON body deposits per-field messages -->
@@ -1961,11 +2085,43 @@ Rouse-Deposit: @form-errors
 { "email": "Enter a valid email address." }
 ```
 
-The body merges into the store: a field it leaves out keeps its old message. Send every field on each response, with `""` for the valid ones. Send `Rouse-Deposit` on the success response too, which has to be JSON for the header to apply.
+The body merges into the store: a field it leaves out keeps its old message. Send every field on each response, with `""` for the valid ones. Send `Rouse-Deposit` on the success response too. That response has to be JSON as well, or Rouse ignores the header.
 
 ### Handling errors in code
 
-Code can handle the same failures for the whole app: listen for the error event, or rewrite `error` before anything sees it. A fetch's event carries the response itself, while a push or pull's carries `{ storeName, result }`.
+Use code when the request gets no response, or when you want to do more than show what the server sent. For one part of the page, handle the error event with `rz-on` on the trigger or an ancestor, and clear the message when the next request starts:
+
+```html
+<div data-rz-scope="importer">
+  <button
+    data-rz-fetch="click: POST /import"
+    data-rz-on="rz:fetch:start: clear, rz:fetch:error: showError"
+  >Import</button>
+  <p role="alert" data-rz-text="state.error"></p>
+</div>
+```
+
+```js
+app.scope('importer', () => {
+  const state = reactive({ error: '' });
+
+  return {
+    state,
+    clear() {
+      state.error = '';
+    },
+    showError({ e }) {
+      const { code } = e.detail.error;
+      state.error =
+        code === 'TIMEOUT' || code === 'NETWORK_ERROR'
+          ? "Couldn't reach the server. Try again."
+          : 'The import failed.';
+    },
+  };
+});
+```
+
+To handle failures for the whole app, listen with `app.on`. A fetch's event carries the response itself, while a push or pull's carries `{ storeName, result }`.
 
 ```js
 // Fetches: data is the parsed error body
@@ -1979,23 +2135,25 @@ app.on('rz:push:error', (e) => {
   const { storeName, result } = e.detail;
   toast(`Couldn't save ${storeName}: ${result.error.message}`);
 });
-
-// Interceptor: listeners and app.fetch callers see the returned error
-app.interceptor('error', (error) => {
-  if (error.code === 'TIMEOUT') {
-    error.message = 'The server took too long to respond.';
-  }
-  return error;
-});
 ```
 
-Error interceptors run for cancellations as well. Check for `CANCELED` before showing a toast or logging from one, or every search that a newer one replaces will report a failure.
+Code that awaits `push()` or `pull()` gets nothing back, so read the store's status:
+
+```js
+await app.stores.push('cart');
+const pushError = app.stores.status('cart').error;
+```
+
+A `CANCELED` result isn't really a failure, and error events and `error` interceptors never see it. `app.fetch` still resolves with it because there's no data to use. Check for it before reporting an error from the result, or every search that a newer one replaces will report a failure.
 
 ### Expired sessions
 
-Answer Rouse requests (`Rouse-Request: true`) with a `401` and `Rouse-Redirect: /login`. The browser follows a `302` to the login page on its own, so the user never gets there: the login page lands in the fetch's `rz-place` target, or without one, nothing on the page changes.
+When a session expires, answer Rouse requests (`Rouse-Request: true`) with a `401` instead of your usual redirect to the login page. The browser follows a redirect on its own, so Rouse only sees the page that comes back:
 
-A push or pull ignores `Rouse-Redirect`, so send the user to the login page from code. One error interceptor covers fetches and sync alike:
+- A fetch places it in the `rz-place` target, or does nothing without one.
+- A push or pull can treat it as success. A pushed store then reads clean even though the server saved nothing.
+
+Add `Rouse-Redirect: /login` to the `401` to send a fetch's user to the login page. A push or pull ignores that header, so send the user there from code. One error interceptor covers fetches and sync alike:
 
 ```js
 app.interceptor('error', (error) => {
@@ -2005,6 +2163,20 @@ app.interceptor('error', (error) => {
   return error;
 });
 ```
+
+### Error codes
+
+`error` is `null` on success, else `{ code, message, body?, parseError?, original? }`. `code` identifies the failure.
+
+| `code` | What it means |
+| --- | --- |
+| HTTP status (number) | Non-2xx response. `body` is the parsed error body; `parseError` is set if it didn't parse |
+| `TIMEOUT` | The `timeout` elapsed |
+| `CANCELED` | Aborted by a newer request, a signal, or `app.destroy()`, which fires `:abort` instead of `:error`. A request fires no events when `:config` prevents it, its trigger is [disabled](#order-and-guarantees) or removed, or a write in flight holds its abort key |
+| `NETWORK_ERROR` | No response, the body failed to download, or a `request` interceptor threw; `original` is the thrown error |
+| `PARSE_ERROR` | A 2xx body that couldn't be parsed: malformed JSON, or an event stream (open it with `rz-sse`) |
+| `INVALID_REQUEST` | Can't be sent as written: a body on GET or HEAD, a URL that's missing or doesn't resolve, or a body or header that can't be serialized. A bad URL in markup, a store's endpoint, or the call itself fires no events |
+| `INTERNAL_ERROR` | A `response` or `error` interceptor threw, or Rouse threw unexpectedly |
 
 ## Interceptors
 
@@ -2023,9 +2195,7 @@ app.interceptor('response', (data) => data?.result ?? data);
 
 // Error: log every failure; returning nothing keeps the error
 app.interceptor('error', (error, config) => {
-  if (error.code !== 'CANCELED') {
-    logError(config.url, error);
-  }
+  logError(config.url, error);
 });
 ```
 
@@ -2037,11 +2207,13 @@ What each phase receives, when it runs, and what its return does.
 | --- | --- | --- | --- |
 | `request` | `(config) => config \| void` | After `:start`, before sending | Optional. An object is merged into the config one level deep, so returned `headers` replace them all |
 | `response` | `(data, response, config) => data` | On a 2xx response, before routing | Required. Replaces `data`; returning nothing sets it to `undefined` |
-| `error` | `(error, config, { resend, signal }) => error \| void` | On any failure, including HTTP errors, timeouts, and cancellations | Optional. An object replaces `error`, and anything else keeps it. The response from `resend()` ends the request with that response (see [retries](#retries)) |
+| `error` | `(error, config, { resend, signal }) => error \| void` | On any failure, including HTTP errors and timeouts, but not on cancellation | Optional. An object replaces `error`, and anything else keeps it. The response from `resend()` ends the request with that response (see [retries](#retries)) |
 
 A `response` interceptor sees whatever the response parsed to, which includes HTML strings and `null`; pass through what you don't recognize. Don't sanitize HTML there: stream messages and `app.place()` content never reach it. Use `rz:dom:place:before` instead, one of the [lifecycle events](#all-lifecycle-events).
 
 A throw in a `request` interceptor fails the request as `NETWORK_ERROR`, with the thrown error as `original`, and runs the `error` phase, which can [retry](#retries) it. A throw in a `response` or `error` interceptor fails the request as `INTERNAL_ERROR` without running the `error` phase.
+
+A canceled request skips the `response` and `error` phases. To close what a `request` interceptor opened, such as a timer or trace span, listen for `rz:fetch:end` (`rz:push:end` and `rz:pull:end` for sync).
 
 ### Editing the request
 
@@ -2094,7 +2266,7 @@ function sleep(ms, signal) {
 The example skips only `POST`, so it retries a push, which is safe because a push sends the whole store as a merge patch. Add `PATCH` to the check if your own `PATCH` endpoints aren't safe to repeat.
 
 - **The interceptor ends the loop.** A failed resend runs every `error` interceptor again. Cap the attempts, here with a count keyed by `config`.
-- **Registration order decides what other interceptors see.** One registered before the retry sees every attempt's failure. One registered after sees only the final failure. It sees nothing if the request is canceled during a backoff, which ends the request without running the `error` phase again.
+- **Registration order decides what other interceptors see.** One registered before the retry sees every attempt's failure. One registered after sees only the final failure. It sees nothing if the request is canceled, even during a backoff.
 - **`signal` aborts on cancellation:** the `signal` option, `app.destroy()`, or, for a read, a newer request with the same `abortKey`. A write instead keeps its key through its retries, and the newer request is dropped. On cancellation, `resend()` sends nothing and returns `CANCELED`, which makes the request fire `:abort`. `timeout` doesn't abort `signal`; it applies to each attempt.
 - **A `ReadableStream` body can't be resent.** The first attempt consumes it: a resend fails as `NETWORK_ERROR`, which replaces the original error. Send a `Blob` to allow retries.
 - **Request interceptors run again on the same config.** Setting a field is safe. Appending to one, such as adding to `config.url`, applies once per attempt.
@@ -2466,6 +2638,7 @@ The development build catches most authoring mistakes. The ones below are easy t
 ### Requests and responses
 
 - **HTML needs a destination.** Without `rz-place`, an HTML response or unnamed stream message isn't placed, and nothing warns (see [placing HTML](#placing-html)).
+- **A shared URL needs `Vary`.** Set `Vary: Rouse-Request` on both responses whenever a URL can return either a full page or a fragment, and give each its own `ETag` if you send one (see [full pages and fragments](#full-pages-and-fragments)).
 - **A removed trigger's response still lands.** Removing a trigger doesn't cancel its request. A slow response can overwrite newer content in a shared target. Give competing triggers a shared `rz-request="abort-key: …"`.
 - **A `response` interceptor must return a value.** Its return replaces `data`, so returning nothing sets `data` to `undefined`.
 - **CORS must allow the request.** A cross-origin server must list every header the app adds in `Access-Control-Allow-Headers`, or the request fails as `NETWORK_ERROR`. A push also needs `Content-Type` there and `PATCH` in `Access-Control-Allow-Methods`.
@@ -2479,6 +2652,7 @@ The development build catches most authoring mistakes. The ones below are easy t
 - **Null in a payload deletes.** A store can hold `null`, but a pushed `null` removes the field on the server, and a `null` in a response or deposit removes the key from the store. A server serializer that omits empty values (Go `omitempty`) can never clear a field (see [updating from the server](#updating-from-the-server)).
 - **A local `delete` never reaches the server.** A push leaves the missing key out, so the server keeps it, the store reads clean, and the key comes back with the next response that includes it. Set the key to `null` instead (see [pushing](#pushing)).
 - **Push isn't plain JSON.** Push bodies are sent as `application/merge-patch+json` by default. A server parsing only `application/json` (Express `express.json()`) sees an empty body. Accept that type on the server, or set `Content-Type` in the store's `rz-headers` (see [pushing](#pushing)).
+- **A login page can count as a save.** A redirect to a login page that answers `200` marks the pushed store clean. Answer an expired session with `401` (see [expired sessions](#expired-sessions)).
 - **Edit triggers watch data fields.** `edit-[@store.key]` filters on data fields. Watching an accessor's key never fires, because a setter writes its underlying field (see [trigger sources](#trigger-sources)).
 
 ### Streams

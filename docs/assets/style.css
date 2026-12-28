@@ -513,6 +513,35 @@ table td br + strong {
   width: 19%;
 }
 
+/* Response routing table */
+#response-routing + p + table th:nth-child(1) {
+  width: 23%;
+}
+#response-routing + p + table th:nth-child(2) {
+  width: 19%;
+}
+
+/* Response headers table */
+#response-headers + p + table th:nth-child(1) {
+  width: 24%;
+}
+#response-headers + p + table th:nth-child(3) {
+  width: 16%;
+}
+
+/* Handling strategies table */
+#handling-strategies + p + table th:nth-child(1) {
+  width: 20%;
+}
+#handling-strategies + p + table th:nth-child(3) {
+  width: 33%;
+}
+
+/* Error codes table */
+#error-codes + p + table th:nth-child(1) {
+  width: 25%;
+}
+
 /* Prism tokens from @11ty/eleventy-plugin-syntaxhighlight */
 .token.comment,
 .token.prolog,
@@ -548,8 +577,8 @@ table td br + strong {
   color: var(--muted);
 }
 
-:is(h2, h3)[id] {
-  scroll-margin-top: 32px;
+:is(h2, h3, h4)[id] {
+  scroll-margin-top: 1.2em;
 }
 
 /* Focus moves to the heading only so Tab continues from it, so no ring */
