@@ -234,8 +234,8 @@ export class StoreSync {
     } catch (error: any) {
       err(`Store '${name}' ${operation} failed.`, error);
       entry.status.error = storeError({
-        code: 'INTERNAL_ERROR',
-        message: error.message || 'Internal error',
+        code: 'INVALID_REQUEST',
+        message: error.message,
       });
       return;
     }

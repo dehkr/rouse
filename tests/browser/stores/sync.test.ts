@@ -118,6 +118,15 @@ describe('store push', () => {
     expect(cart.count).toBe(0);
   });
 
+  it('records an unparseable URL as INVALID_REQUEST', async () => {
+    const { app } = await mount('', {
+      setup: (a) => a.store('cart', { count: 0 }, { url: '/api/cart' }),
+    });
+    await app.stores.push('cart', { url: 'http://' });
+
+    expect(app.stores.status('cart')!.error?.code).toBe('INVALID_REQUEST');
+  });
+
   it('stays dirty after a failure when an error interceptor returns nothing', async () => {
     worker.use(http.patch('/api/cart', () => new HttpResponse(null, { status: 500 })));
     const events: string[] = [];

@@ -52,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cancel a submit button's form submission when `rz-fetch`, `rz-push`, `rz-pull`, or `rz-sse` handles its `click`, preventing a race between the request and the native submission.
 - Remove an `rz-style` property bound to `false`, matching `rz-attr`, instead of leaving the old value in place.
 - Read properties of `''`, `0`, and `false` render items as JavaScript does, so `~item.length` on an empty string returns `0` instead of `undefined`.
+- Report a push or pull URL that can't be parsed as `INVALID_REQUEST` on `status.error`, matching fetch, instead of `INTERNAL_ERROR`.
 
 ## [0.19.0] - 2026-12-19
 
