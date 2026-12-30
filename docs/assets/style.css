@@ -478,6 +478,11 @@ table td br + strong {
   min-width: 120px;
 }
 
+/* Store status table */
+#store-status + p + table th:nth-child(1) {
+  width: 18%;
+}
+
 /* Render modes table */
 #render-modes + p + table th:nth-child(1) {
   width: 18%;
@@ -540,6 +545,17 @@ table td br + strong {
 /* Error codes table */
 #error-codes + p + table th:nth-child(1) {
   width: 25%;
+}
+
+/* Interceptor phases table */
+#interceptor-phases + p + table th:nth-child(1) {
+  width: 14%;
+}
+#interceptor-phases + p + table th:nth-child(2) {
+  width: 30%;
+}
+#interceptor-phases + p + table th:nth-child(3) {
+  width: 22%;
 }
 
 /* Prism tokens from @11ty/eleventy-plugin-syntaxhighlight */

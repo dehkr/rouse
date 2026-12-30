@@ -434,8 +434,7 @@ Rouse doesn't guess when something should happen. Every event-driven directive s
 <input data-rz-on="input|debounce-[400ms]: search">
 
 <!-- Two pairs: Escape anywhere clears; Ctrl+Enter submits -->
-<input
-  data-rz-on="keydown|window.key-[escape]: clear, keydown|ctrl.key-[enter]: submit">
+<input data-rz-on="keydown|window.key-[escape]: clear, keydown|ctrl.key-[enter]: submit">
 
 <!-- Two triggers sharing one subject: either fires it -->
 <a href="/panel" data-rz-on="pointerover focusin: preload">Panel</a>
@@ -501,7 +500,7 @@ Modifiers refine a trigger without any code in your method. They filter which ev
 | `capture` | Listens in the capture phase, so the element hears an event before its descendants do. An ancestor also needs it to hear events that don't bubble, such as `focus`.<br>**Example:**<br>`data-rz-on="focus\|capture: highlight"` |
 | `passive` | Tells the browser the method won't call `preventDefault()`, so scrolling doesn't wait for it. Don't combine it with `prevent`.<br>**Example:**<br>`data-rz-on="touchstart\|passive: startSwipe"` |
 
-Built-in [trigger sources](#trigger-sources) such as `ready` take only some of these.
+Some modifiers don't apply to built-in sources such as `ready` (see [trigger sources](#trigger-sources)).
 
 A `wait`, like a source's `delay`, is milliseconds (`400`) or a number with a unit: `ms`, `s`, or `m`. If a `debounce` or `throttle` wait can't be read (`debounce-[4oo]`), Rouse warns and uses the default.
 
@@ -552,7 +551,7 @@ Two cases are left to the browser:
 
 ### Trigger sources
 
-Trigger sources cover the moments that DOM events don't: app startup, timers, changes in what's on screen, store edits, and server messages. Write one wherever you'd write an event name. Removing the element stops it.
+Trigger sources cover the moments that DOM events don't: app startup, timers, changes in what's on screen, store edits, and server messages. Write one wherever you'd write an event name. In markup, removing the element shuts the source down, so it doesn't fire again, though a request it already started still finishes. With `app.on`, removing the element isn't enough: pass a `signal` or call the function it returns.
 
 ```html
 <!-- Brackets hold the source's argument, and once still applies -->
@@ -622,11 +621,16 @@ app.scope('cart', () => {
 </div>
 ```
 
-Getters on a reactive object, like `count`, are cached: they recompute only when something they read changes, just as they do in stores. Keep them pure.
+Getters on a reactive object, like `count`, are cached: they recompute only when something they read changes, just as they do in stores. For that to work, keep them pure, meaning a getter works out a value from reactive state and does nothing else:
+
+- **Only read and return.** Don't change state, send a request, or touch the DOM in a getter. A cached getter doesn't run on every read, which leaves that work happening at unpredictable times or not at all. Put it in a method or an `effect()`.
+- **Only read reactive values.** Rouse can't see a change to a plain variable, `Date.now()`, or an element's property, so a getter that reads one can keep returning its old result.
+
+When a value has to be worked out on every read, such as one that depends on the current time, write a method instead. Methods are never cached, though a binding that calls one still updates only when reactive state it read changes.
 
 Reactivity lives in the proxy, not in the values you read out of it. `const { items } = cart` still works, since `items` is a proxy itself, but copying a primitive out, as in `const total = cart.count`, takes a snapshot that never updates.
 
-Only plain objects and arrays are proxied. `Map`, `Set`, `Date`, and class instances come back as they are, and changes inside them update nothing. Proxying is lazy, with nested objects becoming reactive on first read, and stable: `reactive(x)` always returns the same proxy, and passing in a proxy returns it unchanged. Arrays behave as you'd expect. Each mutator call (`push`, `splice`, `sort`, …) notifies once, and iteration callbacks (`map`, `find`, `forEach`) receive reactive items.
+Only plain objects and arrays are proxied. `Map`, `Set`, `Date`, and class instances come back as they are, and changes inside them won't update anything. Proxying is lazy, with nested objects becoming reactive on first read, and stable: `reactive(x)` always returns the same proxy, and passing in a proxy returns it unchanged. Arrays behave as you'd expect. Each mutator call (`push`, `splice`, `sort`, …) notifies once, and iteration callbacks (`map`, `find`, `forEach`) receive reactive items.
 
 ### Signals
 
@@ -1020,7 +1024,7 @@ app.scope('product', ({ app, host }) => {
 });
 ```
 
-Under the hood, a store is a single reactive object containing plain data, getters, and methods. Getters like `total` act as cached computeds, so keep them pure. Inside a method like `clear`, `this` is the store (see [handler context](#handler-context)). A change the scope makes to the cart shows up wherever markup reads `@cart`:
+Under the hood, a store is a single reactive object containing plain data, getters, and methods. Getters like `total` act as cached computeds, so keep them pure (see [reactive proxies](#reactive-proxies)). Inside a method like `clear`, `this` is the store (see [handler context](#handler-context)). A change the scope makes to the cart shows up wherever markup reads `@cart`:
 
 ```html
 <header>
@@ -1204,7 +1208,7 @@ app.on('rz:push:error', (e) => app.stores.revert(e.detail.storeName));
 
 #### Store status
 
-When using the sync plugin, every store exposes a reactive, read-only status object via `@name::status` in markup or `app.stores.status(name)` in JavaScript. The status object has these fields:
+When using the sync plugin, every store exposes a reactive, read-only status object via `@name::status` in markup or `app.stores.status(name)` in JavaScript. The status object has the following fields:
 
 | Field | Value |
 | --- | --- |
@@ -2020,7 +2024,7 @@ if (error) {
 }
 ```
 
-A failed request also fires `rz:fetch:error` (`rz:push:error` or `rz:pull:error` for sync). Cancellations fire `:abort` instead, and some requests are dropped with no events (see [error codes](#error-codes)). `rz-sse` streams report failures differently (see [reconnecting](#reconnecting)).
+A failed request also fires `rz:fetch:error` (`rz:push:error` or `rz:pull:error` for sync). Cancellations fire `:abort` instead, and some requests are dropped with no events (see [error codes](#error-codes)). `rz-sse` streams report failures differently (see [reconnecting and failures](#reconnecting-and-failures)).
 
 ### Handling strategies
 
@@ -2180,59 +2184,88 @@ app.interceptor('error', (error) => {
 
 ## Interceptors
 
-Interceptors are the one place to apply a policy to every request: auth, tracing, unwrapping an API envelope. They edit every fetch, push, and pull the app makes. They run in registration order, may be async, and each receives the previous one's result. `rz-sse` doesn't use them.
-
-```js
-// Request: add auth for your own server; editing config in place needs no return
-app.interceptor('request', async (config) => {
-  if (new URL(config.url).origin === location.origin) {
-    config.headers.Authorization = `Bearer ${await getToken()}`;
-  }
-});
-
-// Response: unwrap an envelope before routing; the return replaces data
-app.interceptor('response', (data) => data?.result ?? data);
-
-// Error: log every failure; returning nothing keeps the error
-app.interceptor('error', (error, config) => {
-  logError(config.url, error);
-});
-```
+Interceptors let you apply cross-cutting policies—like auth, tracing, or unwrapping API envelopes—in one place. They run on every fetch, push, and pull the app makes (though not on `rz-sse` streams). Within each phase, interceptors can be async and run in registration order, passing each result to the next. Register them before `app.start()` so no request goes out without them (see [create and start an app](#create-and-start-an-app)).
 
 ### Interceptor phases
 
-What each phase receives, when it runs, and what its return does.
+Register an interceptor with `app.interceptor(phase, fn)`. Each phase receives different values and treats what you return differently:
 
 | Phase | Function | Runs | Return |
 | --- | --- | --- | --- |
 | `request` | `(config) => config \| void` | After `:start`, before sending | Optional. An object is merged into the config one level deep, so returned `headers` replace them all |
 | `response` | `(data, response, config) => data` | On a 2xx response, before routing | Required. Replaces `data`; returning nothing sets it to `undefined` |
-| `error` | `(error, config, { resend, signal }) => error \| void` | On any failure, including HTTP errors and timeouts, but not on cancellation | Optional. An object replaces `error`, and anything else keeps it. The response from `resend()` ends the request with that response (see [retries](#retries)) |
+| `error` | `(error, config, { resend, signal }) => error \| void` | On any failure, including HTTP errors and timeouts | Optional. An object replaces `error`, and anything else keeps it. The response from `resend()` ends the request with that response (see [retries](#retries)) |
 
-A `response` interceptor sees whatever the response parsed to, which includes HTML strings and `null`; pass through what you don't recognize. Don't sanitize HTML there: stream messages and `app.place()` content never reach it. Use `rz:dom:place:before` instead, one of the [lifecycle events](#all-lifecycle-events).
+### Editing the request
+
+A `request` interceptor runs just before each request is sent, which makes it the place for headers and tokens. Edit `config` in place:
+
+```js
+app.interceptor('request', async (config) => {
+  // Only your own server gets the token
+  if (new URL(config.url).origin === location.origin) {
+    config.headers.Authorization = `Bearer ${await getToken()}`;
+  }
+});
+```
+
+Interceptors also run for requests to other origins. Check `config.url` before adding a credential, as this example does, or your token gets sent to every server the app calls.
+
+`config` is the object that's sent: the same one a `:config` [event listener](#all-lifecycle-events) edits and `response.config` carries, with an absolute `url`. A query string written into the URL stays in `config.url`, but the values Rouse adds, including an element's data on a `GET`, are in `config.params`. A logger or request signer needs both.
+
+Some of the request is settled before a `request` interceptor runs:
+
+- **The body** is already built: a plain object for JSON, `URLSearchParams`, or `FormData`. Changing `Content-Type` doesn't convert it. A push's body is a JSON string, and editing it sends data that Rouse never records as saved.
+- **Indicators and `rz-disable`** are resolved first, so changing `indicator` has no effect. Change it in `:config`. Changing `triggerEl` won't move them either, but it does change where the response goes, since Rouse reads `rz-place` and `rz-deposit` from that element once the response arrives.
+
+Unlike an interceptor, a `:config` listener runs synchronously. It can be limited to a subtree, cancel the request with `preventDefault()`, read `storeName` on a push or pull, and edit fields before indicators apply. Reach for `:config` when you need those capabilities, and use an interceptor for app-wide or async policies.
+
+### Response data
+
+A `response` interceptor reshapes `data` before anything uses it. It must return a value, including for bodies it leaves alone:
+
+```js
+// The API wraps JSON bodies as { result, meta }
+app.interceptor('response', (data) => {
+  if (data && typeof data === 'object' && 'result' in data) {
+    return data.result;
+  }
+  return data; // HTML, null, and other bodies pass through
+});
+```
+
+The `data` it receives is whatever the response parsed to, which includes HTML strings and `null`. Because the body has already been read, work from `data`—calling `response.json()` or `response.text()` throws. Use `response` for its status and headers.
+
+Don't sanitize HTML there: stream messages and `app.place()` content never reach it. Use `rz:dom:place:before` instead, one of the [lifecycle events](#all-lifecycle-events).
+
+### Errors and cancellation
+
+An `error` interceptor sees a failure before your code does. Edit the error in place, or return a new one:
+
+```js
+// Failures with no response get a message you can show
+app.interceptor('error', (error) => {
+  if (error.code === 'TIMEOUT' || error.code === 'NETWORK_ERROR') {
+    error.message = "Couldn't reach the server. Try again.";
+  }
+});
+```
+
+Error events, `app.fetch` callers, and `@name::status.error` all get the new message.
 
 A throw in a `request` interceptor fails the request as `NETWORK_ERROR`, with the thrown error as `original`, and runs the `error` phase, which can [retry](#retries) it. A throw in a `response` or `error` interceptor fails the request as `INTERNAL_ERROR` without running the `error` phase.
 
 A canceled request skips the `response` and `error` phases. To close what a `request` interceptor opened, such as a timer or trace span, listen for `rz:fetch:end` (`rz:push:end` and `rz:pull:end` for sync).
 
-### Editing the request
-
-`config` is the object that's sent: the same one a `:config` [event listener](#all-lifecycle-events) edits and `response.config` carries, with an absolute `url`. Some of it is settled before a `request` interceptor runs:
-
-- **The body** is already built: a plain object for JSON, `URLSearchParams`, or `FormData`. Changing `Content-Type` doesn't convert it. A push's body is a JSON string, and editing it sends data that Rouse never records as saved.
-- **Indicators and `rz-disable`** resolved first, so changing `indicator` or `triggerEl` has no effect. Change these in `:config`.
-
-A `:config` listener runs synchronously, but it can be limited to a subtree, cancel with `preventDefault()`, read `storeName` on a push or pull, and change fields before indicators apply. Use one when you need any of those. Use an interceptor for a policy that covers every request or has to await.
-
 ### Lifetime and opting out
 
 `app.interceptor` returns a teardown and takes `{ signal }`. In a scope, pass `signal: term` to remove it with the scope. It still applies to every request in the app, not just the scope's, and each instance of the scope adds its own, so two instances run it twice.
 
-`skipInterceptors: true` in `app.fetch`, `push()`, or `pull()` skips every phase for that call. Markup can't opt out.
+`skipInterceptors: true` skips every phase. Pass it to `app.fetch`, `push()`, or `pull()` for one call, or set it in a store's options to cover all of that store's pushes and pulls. Markup can't opt out.
 
 ### Retries
 
-Rouse never retries a failed request, since only the app knows which requests are safe to send twice. An `error` interceptor retries with the app's policy: `resend()` sends the request again with the same config, and returning its response ends the request with that response. Later `error` interceptors are skipped, since the resent request ran the whole chain. Don't drop a successful response: the request stays failed, with a dev warning.
+Rouse never retries a failed request, since only the app knows which requests are safe to send twice. An `error` interceptor retries with the app's policy: `resend()` sends the request again with the same config, and returning its response ends the request with that response. Later `error` interceptors are skipped, since the resent request ran the whole chain. If `resend()` succeeds and the interceptor returns something else, the request stays failed and Rouse logs a dev warning.
 
 ```js
 const attempts = new WeakMap();
@@ -2265,18 +2298,46 @@ function sleep(ms, signal) {
 
 The example skips only `POST`, so it retries a push, which is safe because a push sends the whole store as a merge patch. Add `PATCH` to the check if your own `PATCH` endpoints aren't safe to repeat.
 
-- **The interceptor ends the loop.** A failed resend runs every `error` interceptor again. Cap the attempts, here with a count keyed by `config`.
-- **Registration order decides what other interceptors see.** One registered before the retry sees every attempt's failure. One registered after sees only the final failure. It sees nothing if the request is canceled, even during a backoff.
-- **`signal` aborts on cancellation:** the `signal` option, `app.destroy()`, or, for a read, a newer request with the same `abortKey`. A write instead keeps its key through its retries, and the newer request is dropped. On cancellation, `resend()` sends nothing and returns `CANCELED`, which makes the request fire `:abort`. `timeout` doesn't abort `signal`; it applies to each attempt.
-- **A `ReadableStream` body can't be resent.** The first attempt consumes it: a resend fails as `NETWORK_ERROR`, which replaces the original error. Send a `Blob` to allow retries.
-- **Request interceptors run again on the same config.** Setting a field is safe. Appending to one, such as adding to `config.url`, applies once per attempt.
-- **Store sync sees one request.** Edits made during a push's retries go out in one follow-up push, and `rz:push:error` fires only if the last attempt fails. A newer pull cancels an older pull's retries.
+A failed resend runs every `error` interceptor again, including this one, which is why the example caps its attempts with a count for each `config`. Request interceptors run again too, on the same `config`. Setting a field there is safe, but appending to one, such as adding to `config.url`, happens once per attempt.
 
-However many attempts there are, `:config`, `:start`, the terminal event, `:end`, indicators, `rz-disable`, and a push or pull's `@name::status.syncing` happen once. Request interceptors, the network request, and `response` or `error` interceptors run on every attempt.
+#### What the rest of the app sees
+
+A retried request is still one request to most of the app:
+
+- **Once per request:** `:config`, `:start`, one outcome event (`:success`, `:error`, or `:abort`), `:end`, indicators, `rz-disable`, and a push or pull's `@name::status.syncing`
+- **On every attempt:** request interceptors, the network request, and `response` or `error` interceptors
+
+What another `error` interceptor sees depends on where you register it. One registered before the retry sees every attempt's failure, and one registered after sees only the final failure. For sync, `rz:push:error` fires only if the last attempt fails, and edits made during a push's retries go out in one follow-up push.
+
+#### Canceling a retry
+
+The `signal` your interceptor receives aborts when the request is canceled: by the `signal` option, by `app.destroy()`, or, for a read, by a newer request with the same `abortKey`, such as a newer pull. `timeout` never aborts it, since it applies to each attempt on its own. Pass it to anything that waits, as `sleep` does. Once it aborts, `resend()` sends nothing and returns `CANCELED`. Returning that fires `:abort` and skips any interceptors registered after the retry.
+
+A write is different. It keeps its `abortKey` through its retries, and the newer request is dropped instead.
+
+#### Refreshing a token
+
+An expired access token is another common reason to resend. A `401` means the server turned the request away, which makes it safe to send again even for a `POST`. Refresh the token, then call `resend()`. The request interceptors run again and pick up the new one:
+
+```js
+const refreshed = new WeakSet();
+
+app.interceptor('error', async (error, config, { resend }) => {
+  if (error.code !== 401 || refreshed.has(config)) {
+    return error;
+  }
+  refreshed.add(config);
+  return (await refreshToken()) ? resend() : error;
+});
+```
+
+Here `refreshToken` returns `true` on success. Have it use plain `fetch` or `skipInterceptors: true`, or a `401` from the refresh itself would start another refresh. Requests that fail together each call it, so share one promise while a refresh is running.
+
+If you also redirect to a login page (see [expired sessions](#expired-sessions)), register this interceptor first. A resend that succeeds never reaches the redirect, while a failed refresh or resend still does.
 
 ## Server-sent events
 
-Requires the [sse plugin](#the-sse-plugin). Server-sent events let the server send updates without being asked, and a live feed uses the same `rz-place`, `rz-deposit`, and triggers as everything else. `rz-sse` opens an `EventSource`.
+Server-sent events let the server send updates without being asked, and a live feed uses the same `rz-place`, `rz-deposit`, and triggers as everything else. `rz-sse` opens an `EventSource`. Requires the [sse plugin](#the-sse-plugin).
 
 ```html
 <!-- Unnamed messages append to #log; "stale" pulls @feed; "done" closes the stream -->
@@ -2302,13 +2363,60 @@ event: done
 data: {}
 ```
 
-A blank line ends each message, and `event:` names it. Each line of a multi-line HTML fragment needs its own `data:` prefix. A named message needs a `data:` line even when it carries nothing, or the browser drops it.
+A blank line ends each message, and `event:` names it. Each line of a multi-line HTML fragment needs its own `data:` prefix. A named message needs a `data:` line even when it carries nothing, or the browser drops it. The response needs `Content-Type: text/event-stream`, and the server keeps it open to send more.
 
 ### Messages
 
-An unnamed message is a payload, routed like a fetch response. A JSON object goes to the element's `rz-deposit` store, and a JSON array goes nowhere. Anything else is HTML, which goes where `rz-place` says and nowhere without it. That includes text that starts with `{` but doesn't parse, so on an element with `rz-place`, a truncated JSON message lands in the page as text.
+#### Unnamed messages
 
-A named message is never placed or deposited. It fires `sse-[name]` triggers, which work on any directive that takes a trigger, such as `rz-on`, `rz-fetch`, `rz-pull`, or `rz-close`. A trigger hears the stream on its own element or a descendant; add `|root` to hear every stream in the app. An `rz-on` method reads the message from `e.detail.data`, as in `update({ e })`. It's parsed if it's a JSON object or array, and the raw string otherwise.
+An unnamed message is a payload, routed like a fetch response. A JSON object goes to the element's `rz-deposit` store (JSON arrays won't go anywhere since stores only merge objects). Anything else is HTML, which goes where `rz-place` says and nowhere without it. JSON that doesn't parse is treated as HTML, which means it lands on the page if the element has `rz-place`.
+
+```html
+<!-- HTML is appended to the list, and JSON updates the @stats store -->
+<ul
+  data-rz-sse="ready: /builds"
+  data-rz-place="beforeend"
+  data-rz-deposit="@stats"
+></ul>
+```
+
+```event-stream
+data: <li>Build 41 passed</li>
+
+data: {"passed": 41, "failed": 2}
+```
+
+An empty `data:` line is still a message. It's placed like any other, which clears an `innerHTML` target. To keep a connection alive, send a comment line with a colon prefix (e.g., `: ping`) instead, which the browser ignores.
+
+#### Named messages
+
+A named message is never placed or deposited. It fires `sse-[name]` triggers, which work on any directive that takes a trigger, such as `rz-on`, `rz-fetch`, `rz-pull`, or `rz-close`. A trigger hears a stream opened on its own element or on one of its descendants. That leaves out a trigger on a child of the stream's element, which needs `|root` to hear it (same as any trigger that should hear every stream in the app). An `rz-on` method reads the message from `e.detail.data`. It's parsed if it's a JSON object or array, and the raw string otherwise.
+
+```html
+<!-- A "cart-updated" message with data {"count": 3} calls update -->
+<section
+  data-rz-scope="cart"
+  data-rz-sse="ready: /events"
+  data-rz-on="sse-[cart-updated]: update"
+>
+  <p data-rz-text="state.count"></p>
+</section>
+```
+
+```js
+app.scope('cart', () => {
+  const state = reactive({ count: 0 });
+
+  return {
+    state,
+    update({ e }) {
+      state.count = e.detail.data.count;
+    },
+  };
+});
+```
+
+#### Listening from JavaScript
 
 From JavaScript, `rz:sse:message` carries `event` (`'message'` when unnamed) and `data`. The browser only delivers a name that something has subscribed to, though, so a listener on its own gets unnamed messages alone. An `sse-[name]` trigger subscribes the name, and so does `app.on`:
 
@@ -2320,19 +2428,120 @@ app.on({ sse: 'cart-updated' }, (e) => refreshCart(e.detail.data));
 
 ### Opening and closing
 
-Any trigger opens the stream: `ready`, `click`, …. An element carries one stream, and a trigger on a live one does nothing. To close it, give `rz-close` one or more triggers separated by spaces, any of which closes it. A comma there rejects the whole value with a warning, and no trigger closes the stream. `app.sse(url, options?)` opens one from JavaScript and returns a close function. Without `triggerEl`, it places and deposits nothing.
+Any trigger opens the stream, such as `ready` or `click`. An element carries one stream, and a trigger on a live one does nothing. To close it, give `rz-close` one or more triggers separated by spaces, any of which closes it (multiple triggers separated by commas are rejected with a warning).
 
-Elements and `app.sse` calls on the same URL, with the same `withCredentials` setting, share one connection. Each holds it separately, and the connection ends with the last hold. An element releases its own when `rz-close` fires or the element is removed. An `app.sse` call releases when you call its close function or its `signal` aborts, but not when its `triggerEl` is removed. `app.destroy()` releases them all. A named message arrives once per holder. A `|root` listener runs twice when two elements share a stream.
+```html
+<!-- Opens on click, and closes on a "done" message or the Escape key -->
+<button
+  data-rz-sse="click: /builds/42/log"
+  data-rz-close="sse-[done] keydown|window.key-[escape]"
+  data-rz-place="beforeend: #build-log"
+>
+  Watch build
+</button>
+<ul id="build-log"></ul>
+```
 
 After a stream is closed by `rz-close`, a prevented `rz:sse:error`, or a rejected connection, the element's next open trigger opens a new one. So does another `rz-sse` element or an `app.sse` call for that URL.
 
-### Reconnecting
+You can also open a stream from JavaScript with `app.sse(url, options?)`. `rz-close` doesn't apply to it, so close it with the function the call returns, or by aborting a `signal` you pass in. For its messages, either listen in code (see [listening from JavaScript](#listening-from-javascript)) or pass an element as `triggerEl`, which routes unnamed ones by that element's `rz-place` and `rz-deposit`:
 
-The browser reconnects after a dropped connection, and resends `Last-Event-ID` if your messages carried `id:` lines. It also reconnects when the server ends the response on purpose, so a finite stream needs a final message for `rz-close` to hear, like `done` in the example. Each loss fires `rz:sse:error`, and `preventDefault()` closes the stream for every holder instead. A non-200 response, including a `204`, or a wrong `Content-Type` closes it for good.
+```js
+// <ul id="feed" data-rz-place="beforeend"></ul>
+const close = app.sse('/builds', {
+  triggerEl: document.querySelector('#feed'),
+});
+```
+
+#### Shared connections
+
+Elements and `app.sse` calls on the same URL, with the same `withCredentials` setting, share one connection. Each holds it separately, and the connection ends with the last hold. An element releases its own when `rz-close` fires or the element is removed. An `app.sse` call releases when you call its close function or its `signal` aborts, but not when its `triggerEl` is removed. `app.destroy()` releases them all. Every message arrives once per holder. Two elements on one URL with the same `rz-place` target place an unnamed message twice, and a `|root` trigger runs twice for a named one.
+
+### Reconnecting and failures
+
+The browser reconnects after a dropped connection, and resends `Last-Event-ID` if your messages carried `id:` lines. A `retry:` line in the stream sets how long it waits, in milliseconds, and Rouse has no option of its own for that.
+
+```event-stream
+: Wait 10 seconds before reconnecting
+retry: 10000
+
+id: 41
+data: <li>Build 41 passed</li>
+
+id: 42
+data: <li>Build 42 failed</li>
+```
+
+If the connection drops after the second message, the browser's next request carries `Last-Event-ID: 42`, which tells your server where to pick up.
+
+The browser also reconnects when the server ends the response on purpose, which is why a finite stream needs a final message for `rz-close` to hear, like `done` in the first example.
+
+Each lost or rejected connection fires `rz:sse:error`. Calling `preventDefault()` on it closes the stream for every holder, and `rz:sse:close` reports `'canceled'`. A non-200 response or a wrong `Content-Type` is never retried, and reports `'failed'`. To end a stream for good from the server, answer the next attempt with a `204`.
+
+To show users the state of the connection, handle `rz:sse:open`, `rz:sse:error`, and `rz:sse:close`. Put `rz-on` on the element with `rz-sse`, since a child doesn't hear these events:
+
+```html
+<section
+  data-rz-scope="feed"
+  data-rz-sse="ready: /events"
+  data-rz-on="rz:sse:open: connected, rz:sse:error: dropped, rz:sse:close: closed"
+  data-rz-place="beforeend: #log"
+>
+  <p data-rz-text="state.status"></p>
+  <ul id="log"></ul>
+</section>
+```
+
+```js
+app.scope('feed', () => {
+  const state = reactive({ status: 'Connecting…' });
+
+  return {
+    state,
+    connected() {
+      state.status = 'Live';
+    },
+    dropped({ e }) {
+      state.status = 'Reconnecting…';
+      // Give up after five failed attempts
+      if (e.detail.attempt >= 5) {
+        e.preventDefault();
+      }
+    },
+    closed({ e }) {
+      const { reason } = e.detail;
+      if (reason === 'failed' || reason === 'canceled') {
+        state.status = 'Disconnected';
+      }
+    },
+  };
+});
+```
+
+`EventSource` doesn't report a status code, which means the stream itself can't tell you that a session expired. If your streams require sign-in, send an ordinary request when one fails, and your usual handling for [expired sessions](#expired-sessions) takes over:
+
+```js
+app.on('rz:sse:close', (e) => {
+  if (e.detail.reason === 'failed') {
+    app.fetch('/session'); // any route that returns 401 when signed out
+  }
+});
+```
 
 ### Headers and cookies
 
-`EventSource` can't send headers, so `rz-headers`, `rz-request`, interceptors, `rz-indicator`, and the `Rouse-*` response headers don't apply. Same-origin streams send cookies as usual. To send them cross-origin, pass `withCredentials: true` to `app.sse`, or for an `rz-sse` element set `e.detail.config.withCredentials` in an `rz:sse:config` listener.
+A stream isn't a Rouse request, and `EventSource` can't send custom headers, so `rz-headers`, `rz-request`, interceptors, `rz-indicator`, and the `Rouse-*` response headers don't apply. Same-origin streams send cookies as usual. To send them cross-origin, pass `withCredentials: true` to `app.sse`. For an `rz-sse` element, set it in an `rz:sse:config` listener, registered before `app.start()`:
+
+```js
+app.on('rz:sse:config', (e) => {
+  const { config } = e.detail;
+  if (config.url.startsWith('https://feeds.example.com/')) {
+    config.withCredentials = true;
+  }
+});
+```
+
+The other server also has to allow credentials: `Access-Control-Allow-Credentials: true`, with your origin named in `Access-Control-Allow-Origin`.
 
 ## Multiple apps
 
@@ -2657,6 +2866,7 @@ The development build catches most authoring mistakes. The ones below are easy t
 
 ### Streams
 
-- **Stream events stay local.** `sse-[name]` hears only its own element's stream and descendants. A listener beside the stream needs `sse-[name]|root`.
+- **Stream events stay local.** `sse-[name]` hears only its own element's stream and descendants. A listener beside the stream's element, or inside it, needs `sse-[name]|root`.
+- **An empty message is still placed.** A heartbeat sent as an empty `data:` line clears an `innerHTML` target. Send a comment line such as `: ping` instead (see [messages](#messages)).
 - **Closing needs a stream on the same element.** `rz-close` does nothing without `rz-sse` beside it.
 - **Streams send no headers.** `rz-headers`, `rz-request`, and interceptors don't apply to `rz-sse` (see [server-sent events](#server-sent-events)).
