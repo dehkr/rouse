@@ -14,6 +14,9 @@
       if (saved) {
         document.documentElement.dataset.theme = saved;
       }
+      if (localStorage.getItem('nav') === 'collapsed' && matchMedia('(min-width: 1100px)').matches) {
+        document.documentElement.dataset.nav = 'collapsed';
+      }
     } catch {}
   </script>
   <script type="importmap">
@@ -21,96 +24,87 @@
   </script>
   <script type="module">
     import { reactive, rouse } from 'rousejs';
-    import { headingJump } from '/scopes/heading-jump.js';
+    import { sectionNav } from '/scopes/section-nav.js';
 
     const app = rouse();
 
-    // Inline scope definition
-    // Manages the theme picker buttons. Saves the selection to localStorage and
-    // respects the system setting until a theme is picked.
+    // Toggles the color theme. Saves the selection to localStorage and respects
+    // the system setting until a theme is picked.
     app.scope('theme-toggle', ({ app, term }) => {
       const systemDark = matchMedia('(prefers-color-scheme: dark)');
       const state = reactive({
         system: systemDark.matches ? 'dark' : 'light',
         picked: app.root.dataset.theme,
       });
+      const other = () => ((state.picked ?? state.system) === 'dark' ? 'light' : 'dark');
 
       app.on(systemDark, 'change', () => {
         state.system = systemDark.matches ? 'dark' : 'light';
       }, { signal: term });
 
       return {
-        setTheme({ el }) {
-          const theme = el.dataset.themeValue;
+        label: () => `Switch to ${other()} mode`,
+        toggle() {
+          const theme = other();
           state.picked = theme;
           app.root.dataset.theme = theme;
           try {
             localStorage.setItem('theme', theme);
           } catch {}
         },
-        pressed({ el }) {
-          return el.dataset.themeValue === (state.picked ?? state.system);
+      };
+    });
+
+    // Copies a link to the Markdown docs, for pasting into an AI coding agent.
+    app.scope('copy-docs', () => {
+      const labels = {
+        ready: 'Copy link to Markdown docs',
+        copied: 'Copied',
+        failed: 'Copy failed',
+      };
+      const state = reactive({ status: 'ready' });
+      let timer;
+
+      return {
+        state,
+        label: () => labels[state.status],
+        async copy() {
+          try {
+            await navigator.clipboard.writeText('https://rousejs.com/index.md');
+            state.status = 'copied';
+          } catch {
+            state.status = 'failed';
+          }
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            state.status = 'ready';
+          }, 2000);
         },
       };
     });
 
     // Imported scope definition, compiled from TypeScript
-    // Source: https://github.com/dehkr/rouse/blob/main/docs/scopes/heading-jump.ts
-    app.scope('heading-jump', headingJump);
+    // Source: https://github.com/dehkr/rouse/blob/main/docs/scopes/section-nav.ts
+    app.scope('section-nav', sectionNav);
 
     app.start();
   </script>
 </head>
 <body>
-  <div class="controls">
-    <div class="toc" data-rz-scope="heading-jump" data-rz-on="focusout: close">
-      <input
-        id="toc-input"
-        class="toc-input"
-        type="text"
-        role="combobox"
-        data-rz-model="list.query"
-        data-rz-on="
-          focus: open,
-          input: filter,
-          keydown|key-[/].window: shortcut,
-          keydown|shift.key-[/].window: shortcut,
-          keydown|key-[arrowdown].prevent: next,
-          keydown|key-[arrowup].prevent: prev,
-          keydown|key-[escape].prevent: dismiss,
-          keydown|key-[enter].prevent: pickActive
-        "
-        data-rz-attr="
-          placeholder: list.placeholder,
-          aria-expanded: list.expanded,
-          aria-activedescendant: list.activeId
-        "
-        placeholder="Type /"
-        aria-label="Jump to section"
-        aria-controls="toc-list"
-        aria-autocomplete="list"
-        autocomplete="off"
-        spellcheck="false"
-      >
-      <div class="toc-popup" data-rz-on="mousedown|prevent: keepFocus">
-        <ul id="toc-list" class="toc-list" role="listbox" aria-label="Sections">
-          <template data-rz-render="list.shown" data-rz-key="id">
-            <li
-              role="option"
-              data-rz-attr="id: ~item.id, aria-selected: selected"
-              data-rz-class="toc-sub: ~item.sub"
-              data-rz-text="~item.text"
-              data-rz-on="click: pick"
-            ></li>
-          </template>
-        </ul>
-        <p class="toc-empty" data-rz-attr="hidden: hasResults">No matching items</p>
+  <div data-rz-scope="section-nav" data-rz-on="scroll|window.throttle-[100ms]: track, click: follow, click|outside: closeDrawer, keydown|window.key-[escape]: escape">
+    <header class="site-header">
+      <button type="button" class="icon-button nav-toggle" aria-label="Sections" aria-controls="section-nav" data-rz-on="click: toggle" data-rz-attr="aria-expanded: state.open"></button>
+      <a class="site-name" href="#">Rouse</a>
+      <span class="site-version">v0.20.0</span>
+      <div class="site-actions">
+        <button type="button" class="icon-button copy-docs" aria-label="Copy link to Markdown docs" title="Copy link to Markdown docs" data-rz-scope="copy-docs" data-rz-on="click: copy" data-rz-attr="aria-label: label, title: label, data-status: state.status"></button>
+        <a class="icon-button github-link" href="https://github.com/dehkr/rouse" aria-label="Rouse on GitHub" title="Rouse on GitHub"></a>
+        <button type="button" class="icon-button theme-toggle" aria-label="Switch theme" data-rz-scope="theme-toggle" data-rz-on="click: toggle" data-rz-attr="aria-label: label, title: label"></button>
       </div>
-    </div>
-    <div class="theme-toggle" role="group" aria-label="Color theme" data-rz-scope="theme-toggle">
-      <button type="button" data-rz-on="click: setTheme" data-rz-attr="aria-pressed: pressed" data-theme-value="light" aria-label="Light mode" title="Light mode"></button>
-      <button type="button" data-rz-on="click: setTheme" data-rz-attr="aria-pressed: pressed" data-theme-value="dark" aria-label="Dark mode" title="Dark mode"></button>
-    </div>
+    </header>
+    <nav id="section-nav" class="section-nav" aria-label="Sections">
+      <!-- section-nav -->
+    </nav>
   </div>
   <main>{{ content | safe }}</main>
 </body>
