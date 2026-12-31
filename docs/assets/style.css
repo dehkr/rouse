@@ -31,10 +31,8 @@
   --bg: light-dark(#ffffff, #1F242B);
   --subtle: light-dark(#f8f8f8, #262D35);
   --code: light-dark(#eeeeee, #313B46);
-  --highlight: light-dark(#ffffff, #465464);
   --border: light-dark(#f0f0f0, #30343E);
   --link: light-dark(#0969da, #4493f8);
-  --flash: light-dark(#F8EFE2, #4B443B);
   --tok-comment: light-dark(#637080, #8296aa);
   --tok-keyword: light-dark(#cf222e, #ff7b72);
   --tok-string: light-dark(#0a3069, #a5d6ff);
@@ -50,29 +48,47 @@
   color-scheme: dark;
 }
 
-.controls {
+/* Overlays the page without a bar when the sidebar can dock, so clicks pass through it */
+.site-header {
   position: fixed;
-  top: 14px;
-  right: 12px;
-  z-index: 1;
+  inset: 0 0 auto;
+  z-index: 3;
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
+  gap: 10px;
+  align-items: center;
+  height: 56px;
+  padding: 0 12px;
+  pointer-events: none;
+
+  & > * {
+    pointer-events: auto;
+  }
 }
 
-.theme-toggle {
-  display: flex;
-  gap: 2px;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--code);
+.site-name {
+  color: var(--fg);
+  font-weight: 600;
 }
 
-.theme-toggle button {
+.site-name:hover {
+  text-decoration: none;
+}
+
+.site-version {
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--muted) 25%, transparent);
+  border-radius: 6px;
+  font-size: 0.8em;
+  /* font-weight: 500; */
+  line-height: 1.2;
+}
+
+.icon-button {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
-  width: 32px;
-  height: 26px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -81,12 +97,12 @@
   cursor: pointer;
 }
 
-.theme-toggle button[aria-pressed='true'] {
-  background: var(--highlight);
+.icon-button:hover {
+  background: var(--code);
   color: var(--fg);
 }
 
-.theme-toggle button::before {
+.icon-button::before {
   content: '';
   width: 16px;
   height: 16px;
@@ -94,24 +110,58 @@
   mask: var(--icon) center / contain no-repeat;
 }
 
-.theme-toggle [data-theme-value='light'] {
+.nav-toggle {
+  --icon: url('/assets/icons/list.svg');
+}
+
+.copy-docs {
+  --icon: url('/assets/icons/link.svg');
+}
+
+.copy-docs[data-status='copied'] {
+  --icon: url('/assets/icons/check.svg');
+}
+
+.github-link {
+  --icon: url('/assets/icons/github.svg');
+}
+
+/* Shows the theme a click switches to. In CSS, so it's right before the script runs. */
+.theme-toggle {
+  --icon: url('/assets/icons/moon.svg');
+}
+
+:root[data-theme='dark'] .theme-toggle {
   --icon: url('/assets/icons/sun.svg');
 }
 
-.theme-toggle [data-theme-value='dark'] {
-  --icon: url('/assets/icons/moon.svg');
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .theme-toggle {
+    --icon: url('/assets/icons/sun.svg');
+  }
+}
+
+/* Opaque, since page text can scroll behind it on desktop */
+.site-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+/* The margin beside the text is too narrow for the badge until 1200px */
+@media (min-width: 1100px) and (max-width: 1199px) {
+  [data-nav='collapsed'] .site-version {
+    display: none;
+  }
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
 }
 
 body {
@@ -122,7 +172,7 @@ body {
 }
 
 strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 em {
@@ -132,7 +182,9 @@ em {
 main {
   max-width: 800px;
   margin: 0 auto;
-  padding: 48px 24px 64px;
+  padding: 48px 24px;
+  /* Room for the short last section to scroll to the top, so the sidebar can highlight it */
+  padding-bottom: max(64px, calc(100vh - 250px));
 }
 
 h1,
@@ -164,9 +216,9 @@ h3 {
   font-size: 1.3em;
 }
 
-h4 {
+/* h4 {
   font-size: 1.06667em;
-}
+} */
 
 p,
 ul,
@@ -271,7 +323,7 @@ pre > code {
 }
 
 :not(pre) > code {
-  white-space: break-spaces;
+  white-space: nowrap;
   border: 1px solid var(--border);
   color: var(--muted);
 }
@@ -286,9 +338,9 @@ strong code {
 
 pre {
   position: relative;
-  padding: 1.75rem;
-  padding-top: 2rem;
-  margin-inline: -1.75rem;
+  padding: 0.25rem;
+  /* padding-top: 2rem; */
+  /* margin-inline: -1.75rem; */
   margin-block: 2.5rem;
   border-radius: 5px;
 }
@@ -296,6 +348,7 @@ pre {
 /* Scroll the code, not the pre, so the language badge can overhang the pre's edge */
 pre > code {
   display: block;
+  padding: 1.5rem 1.25rem 1.25rem;
   overflow-x: auto;
   scrollbar-color: var(--border) transparent;
 }
@@ -303,11 +356,11 @@ pre > code {
 pre[class*='language-']::before {
   position: absolute;
   top: 0;
-  left: calc(1.75rem - 0.8em);
+  left: 0;
   transform: translateY(-48%);
   padding: 0.4em 0.8em;
-  border: 2px solid var(--bg);
-  border-radius: 16px;
+  /* border: 2px solid var(--bg); */
+  /* border-radius: 16px; */
   background: var(--badge-bg);
   color: var(--fg);
   font-size: 0.7rem;
@@ -411,6 +464,14 @@ td:first-child code {
   color: var(--fg);
 }
 
+/* Scroll wide tables in place, so they don't widen the page */
+@media (max-width: 640px) {
+  table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
 /* Examples header under each description in those tables */
 table td br + strong {
   font-weight: 500;
@@ -458,14 +519,12 @@ table td br + strong {
   min-width: 120px;
 }
 
-/* Reactivity API table */
+/* Reactivity table */
 #reactivity + p + table th:nth-child(1) {
-  width: 30%;
-  min-width: 150px;
+  width: 39%;
 }
 #reactivity + p + table th:nth-child(2) {
   width: 26%;
-  min-width: 120px;
 }
 
 /* Store manager methods table */
@@ -597,142 +656,166 @@ table td br + strong {
   scroll-margin-top: 1.2em;
 }
 
-/* Focus moves to the heading only so Tab continues from it, so no ring */
-:is(h2, h3)[tabindex='-1']:focus {
-  outline: none;
+:is(h2, h3, h4) > a {
+  color: inherit;
 }
 
-/* A spread shadow, so the flash reaches past the text without shifting layout */
-.heading-jump-target {
-  animation: heading-jump-flash 1.2s ease-out;
+:is(h2, h3, h4) > a:hover {
+  text-decoration: none;
 }
 
-@keyframes heading-jump-flash {
-  from {
-    background: var(--flash);
-    box-shadow: 0 0 0 6px var(--flash);
+/* Out of flow, so the hidden mark can't wrap onto a line of its own */
+:is(h2, h3, h4) > a::after {
+  position: absolute;
+  margin-left: 0.25em;
+  color: var(--muted);
+  font-weight: 400;
+  opacity: 0;
+  content: '#';
+  /* Empty alt text, so screen readers skip the mark */
+  content: '#' / '';
+}
+
+:is(h2, h3, h4) > a:is(:hover, :focus-visible)::after {
+  opacity: 1;
+}
+
+/* A solid bar, since the header overlaps the text column at these widths */
+@media (max-width: 1099px) {
+  .site-header {
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    pointer-events: auto;
+  }
+
+  main {
+    padding-top: 88px;
+  }
+
+  :is(h2, h3, h4)[id] {
+    scroll-margin-top: 64px;
   }
 }
 
-.toc {
-  --toc-open-width: min(280px, calc(100vw - 118px));
-  position: relative;
-}
-
-/* Inputs can't hold pseudo-elements, so the icon sits on the wrapper, over the input */
-.toc::before {
-  content: '';
-  position: absolute;
-  top: 9px;
-  left: 12px;
-  width: 16px;
-  height: 16px;
-  background: var(--muted);
-  mask: url('/assets/icons/list.svg') center / contain no-repeat;
-  pointer-events: none;
-}
-
-.toc-input {
-  width: 92px;
-  height: 34px;
-  padding: 0 14px 0 36px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--code);
-  color: var(--fg);
-  font: inherit;
-  font-size: 0.9em;
-  cursor: pointer;
-  transition: width 0.2s ease;
-}
-
-.toc-input::placeholder {
-  color: var(--muted);
-}
-
-.toc-input:focus {
-  width: var(--toc-open-width);
-  outline: 2px solid var(--link);
-  outline-offset: -2px;
-  cursor: text;
-}
-
-.toc-popup {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  width: var(--toc-open-width);
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.06);
-  transform-origin: top;
-  opacity: 0;
-  scale: 0.96;
-  visibility: hidden;
-  transition: opacity 0.1s, scale 0.1s, visibility 0s 0.1s;
-}
-
-/* Waits out the input's 0.2s widening, then fades and scales in */
-.toc-input[aria-expanded='true'] + .toc-popup {
-  opacity: 1;
-  scale: 1;
-  visibility: visible;
-  transition: opacity 0.15s ease-out 0.2s, scale 0.15s ease-out 0.2s, visibility 0s 0.2s;
-}
-
-/*
-The list scrolls, not the popup, so the scrollbar sits inside the popup's padding,
-clear of its rounded corners.
-*/
-.toc-list {
-  max-height: min(70vh, 520px);
-  margin: 0;
-  padding: 0;
+.section-nav {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  width: min(284px, 85vw);
+  padding: 8px 12px 24px;
+  scroll-padding-block: 8px 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  list-style: none;
+  /* A border, not padding, so links don't scroll under the header */
+  border-top: 56px solid var(--bg);
+  /* A shadow, so the divider also runs beside the top border */
+  box-shadow: 1px 0 var(--border);
+  background: var(--bg);
+  font-size: 0.9em;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
+  /* Hidden, not just off-screen, so collapsed links leave the tab order */
+  visibility: hidden;
+  translate: -100%;
+  transition: translate 0.2s ease, visibility 0.2s;
 }
 
-.toc-list li {
+[data-nav='open'] .section-nav {
+  visibility: visible;
+  translate: none;
+}
+
+.section-nav p {
+  margin: 20px 0 4px;
+  padding: 0 10px;
+  color: var(--tok-keyword);
+  font-size: 0.75em;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.section-nav p:first-child {
+  margin-top: 0;
+}
+
+.section-nav ul {
   margin: 0;
-  padding: 4px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.9em;
+  padding: 0;
+  list-style: none;
 }
 
-.toc-list li:not(.toc-sub) {
+.section-nav li {
+  margin: 0;
+  padding: 0;
+}
+
+.section-nav a {
+  display: block;
+  padding: 3px 10px;
+  border-radius: 4px;
+  color: var(--fg);
+}
+
+.section-nav a:hover {
+  background: var(--subtle);
+  text-decoration: none;
+}
+
+.section-nav a[aria-current] {
+  background: var(--code);
   font-weight: 500;
 }
 
-.toc-list .toc-sub {
-  padding-left: 22px;
+/* Subsections show only for the section being read */
+.section-nav ul ul {
+  display: none;
+  margin: 2px 0 8px 10px;
+  /* border-left: 1px solid var(--border); */
+  border-left: 1px solid color-mix(in srgb, var(--muted) 25%, transparent);
+  padding-left: 6px;
+}
+
+.section-nav ul ul a {
   color: var(--muted);
 }
 
-.toc-list li:hover {
-  background: var(--subtle);
-}
-
-.toc-list li[aria-selected='true'] {
-  background: var(--code);
+.section-nav ul ul a[aria-current] {
   color: var(--fg);
 }
 
-.toc-empty {
-  margin: 0;
-  padding: 4px 8px;
-  color: var(--muted);
+.section-nav li:has([aria-current]) > ul {
+  display: block;
+}
+
+/* Docked: open unless collapsed, and the page makes room for it */
+@media (min-width: 1100px) {
+  :root:not([data-nav='collapsed']) {
+    & .section-nav {
+      visibility: visible;
+      translate: none;
+    }
+
+    & body {
+      padding-left: 264px;
+    }
+  }
+}
+
+@media (scripting: none) {
+  .nav-toggle,
+  .copy-docs,
+  .theme-toggle {
+    display: none;
+  }
+
+  .section-nav ul ul {
+    display: block;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toc-input,
-  .toc-popup,
-  .toc-input[aria-expanded='true'] + .toc-popup {
+  .section-nav {
     transition: none;
   }
 }
