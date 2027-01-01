@@ -55,11 +55,6 @@ export function detachApp(root: HTMLElement): void {
   appInstances.delete(root);
 }
 
-/** Returns the app attached to `root` itself, without searching ancestors. */
-export function appAt(root: Element): RouseApp | undefined {
-  return appInstances.get(root);
-}
-
 /**
  * Returns the app owning `el`, found through its nearest app root. With `expected`,
  * returns `undefined` when the owner is a different app, which keeps scan sites out
@@ -253,19 +248,9 @@ export function mountGlobalBinding(el: Element, app: RouseApp): void {
   globalBindings.set(el, bindDirectives(el, EMPTY_SCOPE, app));
 }
 
-/**
- * Tears down global bindings in `root`'s subtree. `owns`, if given, limits this to the
- * elements it accepts.
- */
-export function teardownGlobalBindings(
-  root: Element,
-  owns?: (el: Element) => boolean,
-): void {
+/** Tears down global bindings in `root`'s subtree. */
+export function teardownGlobalBindings(root: Element): void {
   for (const el of boundElements(root)) {
-    if (owns && !owns(el)) {
-      continue;
-    }
-
     runRegistered(globalBindings, el);
   }
 }

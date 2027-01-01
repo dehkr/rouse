@@ -163,29 +163,6 @@ describe('an element moved to another app', () => {
   });
 });
 
-describe('a nested app whose root moves inside the outer app', () => {
-  it('keeps the nested app mounted', async () => {
-    const { $ } = await mount(
-      `<div id="inner"><div data-rz-scope="s"><span data-rz-text="state.n"></span></div></div>
-       <section></section>`,
-    );
-    const state = reactive({ n: 1 });
-    const setup = vi.fn(() => ({ state }));
-    const inner = rouse({ root: $<HTMLElement>('#inner') });
-    created.push(inner);
-    inner.scope('s', setup);
-    inner.start();
-    await nextFrame();
-
-    $('section').append($('#inner'));
-    await nextFrame();
-    state.n = 2;
-
-    expect($('#inner span').textContent).toBe('2');
-    expect(setup).toHaveBeenCalledOnce();
-  });
-});
-
 type Move = (host: Element, list: Element, other: Element) => void;
 
 const moves: [string, Move][] = [

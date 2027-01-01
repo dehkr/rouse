@@ -22,8 +22,7 @@
  * them: a node moved between apps is torn down before it's mounted again. Don't go back
  * to an observer per app. Observers run in creation order, so a destination app started
  * first would find the source app's records on the node and skip it. Code that reads
- * the registries synchronously (`start()`, `destroy()`, a nested app's release) flushes
- * queued mutations first.
+ * the registries synchronously (`start()` and `destroy()`) flushes queued mutations first.
  *
  * A removed node that's back under the same app root when the observer runs only moved,
  * and stays mounted. Every mount on the addition path must skip an element it has a
@@ -140,16 +139,16 @@ function warnUnknownDirectives(root: Element, app: RouseApp) {
 
 /**
  * Runs `fn` on each match of `selector` in `root`'s subtree, root included, that
- * belongs to `app`. Without `app`, runs it on every match.
+ * belongs to `app`.
  */
 function forEachOwned<T extends Element>(
   root: Element,
   selector: string,
-  app: RouseApp | undefined,
+  app: RouseApp,
   fn: (el: T) => void,
 ) {
   for (const el of queryTargets<T>(root, selector)) {
-    if (!app || getApp(el, app)) {
+    if (getApp(el, app)) {
       fn(el);
     }
   }
@@ -226,36 +225,18 @@ export function mountApp(app: RouseApp) {
 
 /**
  * Tears down the stores, scopes, and mounted directives in `root`'s subtree, root
- * included. With `app`, only those it owns. The removal path omits `app`, since a removed
- * node no longer resolves to one. Bound directives are left to the caller, which knows who
- * owns them.
+ * included. Bound directives are left to the caller, which knows who owns them.
+ *
+ * Don't filter by `getApp`. A removed node no longer resolves to an app, and neither does
+ * a scope in an `rz-render` row once the scope around it tears down and removes the row.
  */
-export function unmountSubtree(root: Element, app?: RouseApp) {
+export function unmountSubtree(root: Element) {
   // Removing a script leaves its store registered. Only `stores.remove()` removes a store.
-  forEachOwned(root, STORE_SELECTOR, app, (el) => declaredScripts.delete(el));
+  queryTargets(root, STORE_SELECTOR).forEach((el) => declaredScripts.delete(el));
 
-  forEachOwned<HTMLElement>(root, SCOPE_SELECTOR, app, destroyInstance);
+  queryTargets<HTMLElement>(root, SCOPE_SELECTOR).forEach(destroyInstance);
 
-  forEachOwned(root, mountedSelector, app, (el) => runRegistered(mounted, el));
-}
-
-/**
- * Tears down what `app` set up in `root`'s subtree, root included, so a nested app can
- * mount there. Runs before the nested root is marked, while its elements still
- * resolve to `app`. Mirrors `mountSubtree`, which bound them.
- */
-export function releaseSubtree(root: Element, app: RouseApp) {
-  unmountSubtree(root, app);
-
-  const ownerScope = closestScope(root, app);
-
-  if (ownerScope && !hasDirective(root, 'scope') && getApp(ownerScope, app)) {
-    teardownScopeNode(ownerScope, root);
-  }
-
-  if (!ownerScope) {
-    teardownGlobalBindings(root, (el) => !!getApp(el, app));
-  }
+  queryTargets(root, mountedSelector).forEach((el) => runRegistered(mounted, el));
 }
 
 /** Apps whose roots the shared observer watches. */

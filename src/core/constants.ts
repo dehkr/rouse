@@ -38,7 +38,7 @@ export function isDirectiveSlug(key: string): key is DirectiveSlug {
   return DIRECTIVE_SLUGS.includes(key as DirectiveSlug);
 }
 
-/** Marks an app's root element. Bounds every ownership lookup, since apps can nest. */
+/** Marks an app's root element. Bounds every ownership lookup. */
 export const APP_ROOT_SELECTOR = '[data-rouse-app]';
 
 export const STORE_PREFIX = '@';

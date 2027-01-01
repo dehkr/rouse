@@ -14,7 +14,6 @@
 
 import { BOUND_DIRECTIVES, MOUNTED_DIRECTIVES } from './directives';
 import {
-  appAt,
   attachApp,
   detachApp,
   registerBoundDirectives,
@@ -26,7 +25,6 @@ import {
   flushMutations,
   mountApp,
   observeApp,
-  releaseSubtree,
   unmountSubtree,
   unobserveApp,
 } from './dom/observer';
@@ -59,7 +57,10 @@ import { StoreManager, type StoreOptions } from './store';
 
 /** Options for `rouse()`. */
 export interface RouseConfig {
-  /** Element or selector where the app mounts. Defaults to `document.documentElement`. */
+  /**
+   * Element or selector where the app mounts. Defaults to `document.documentElement`. It
+   * can't be inside another app's root, or contain one.
+   */
   root?: string | HTMLElement;
   /**
    * Base for relative URLs in `rz-fetch`, `app.fetch()`, and the `sync` and `sse`
@@ -105,12 +106,28 @@ function logBuildBanner() {
 registerBoundDirectives(BOUND_DIRECTIVES);
 
 /**
+ * Throws if `root` is inside another app's root, or contains one. Reads the attribute, not
+ * the registry, so it also finds the apps of a second copy of Rouse.
+ */
+function assertNoOverlap(root: Element) {
+  if (
+    root.parentElement?.closest(APP_ROOT_SELECTOR) ||
+    root.querySelector(APP_ROOT_SELECTOR)
+  ) {
+    fail(
+      `Nested apps aren't supported. Make sure each app's root element is independent of the others.`,
+    );
+  }
+}
+
+/**
  * A Rouse application instance. It holds the root element, stores, registered scopes,
  * network interceptors, and the `fetch` and `on` helpers.
  *
  * Creating an app touches the DOM only to claim the root. No directives are read
- * until `start()`, so stores and scopes can be registered in any order first. A root
- * hosts one app at a time, and the constructor throws rather than attach a second.
+ * until `start()`, so stores and scopes can be registered in any order first. An app
+ * holds its root until `destroy()`. Until then, no other app can use that root, a root
+ * inside it, or a root that contains it.
  */
 export class RouseApp {
   /** The element the app owns. `app.on` listens on it by default. */
@@ -181,7 +198,8 @@ export class RouseApp {
    * Resolves the root, marks it with `data-rouse-app`, and wires the stores, scopes,
    * interceptors, and app-lifetime `AbortController`.
    *
-   * @throws If the root cannot be found, or already has an app attached.
+   * @throws If the root cannot be found, already has an app attached, is inside another
+   * app's root, or contains one.
    */
   constructor(config: RouseConfig = {}) {
     if (__DEV__) {
@@ -200,9 +218,10 @@ export class RouseApp {
       fail('Root element not found.');
     }
 
-    if (appAt(rootEl)) {
+    if (rootEl.matches(APP_ROOT_SELECTOR)) {
       fail('Root already has an app.');
     }
+    assertNoOverlap(rootEl);
 
     this.root = rootEl;
 
@@ -224,15 +243,6 @@ export class RouseApp {
     this.stores = new StoreManager(this);
     this._registry = new ScopeRegistry();
     MOUNTED_DIRECTIVES.forEach((directive) => this._addMountedDirective(directive));
-
-    // Release any enclosing app's bindings before marking root, while `getApp` still
-    // resolves these elements to the parent.
-    const parentRoot = rootEl.parentElement?.closest<HTMLElement>(APP_ROOT_SELECTOR);
-    const parent = parentRoot ? appAt(parentRoot) : undefined;
-    if (parent && parent.#hasStarted) {
-      flushMutations();
-      releaseSubtree(rootEl, parent);
-    }
 
     attachApp(this.root, this);
 
@@ -401,6 +411,9 @@ export class RouseApp {
    * once `isReady` is true. Subsequent calls or calls after `destroy()` warn and do
    * nothing.
    *
+   * @throws If the root was moved inside another app's root since the app was created, or
+   * now contains one. The app can start once they no longer overlap.
+   *
    * @example
    * document.addEventListener('DOMContentLoaded', () => app.start());
    */
@@ -419,6 +432,9 @@ export class RouseApp {
       }
       return;
     }
+
+    // The constructor checked too, but either root can have moved since
+    assertNoOverlap(this.root);
 
     this.#hasStarted = true;
 
