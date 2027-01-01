@@ -16,6 +16,7 @@
  * - the URL catch in `StoreSync#request`, for the same reason, though it fires no events
  * - the `preparePayload` catch in `request`, since runtime data can cause it
  * - the restore and save reports in `reactivity/persist.ts`, which depend on storage state
+ * - the nested app report in `dom/observer.ts`, since a move can depend on user actions
  *
  * Messages: never write `[Rouse]`. Lead with an `rz-<slug>:` label and a lowercase word
  * only when one directive is clearly the entry point. Shared internals, such as parsers,

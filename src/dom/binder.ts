@@ -6,8 +6,7 @@
  * correctly. Making `elementCleanups` weak wouldn't help.
  *
  * `resolveOwnerState` restates the ownership rule for `rz-send`, so a new ownership
- * boundary must be added to it, `boundElements`, and `closestScope`. A nested app's root
- * is such a boundary: a scope above it belongs to another app.
+ * boundary must be added to it, `boundElements`, and `closestScope`.
  *
  * A scope on an `rz-render` instance root owns that element, not the instance. Any scope
  * inside an instance binds against its own state with the instance's `~item` layered on.
@@ -56,32 +55,17 @@ export function detachApp(root: HTMLElement): void {
 }
 
 /**
- * Returns the app owning `el`, found through its nearest app root. With `expected`,
- * returns `undefined` when the owner is a different app, which keeps scan sites out
- * of nested apps.
+ * Returns the app whose root contains `el`, or `undefined` if `el` has left its app or the
+ * app was destroyed.
  */
-export function getApp(el: Element, expected?: RouseApp): RouseApp | undefined {
+export function getApp(el: Element): RouseApp | undefined {
   const root = el.closest(APP_ROOT_SELECTOR);
-  if (!root) {
-    if (__DEV__) {
-      warn('Element is not inside an app instance.', el);
-    }
-    return undefined;
-  }
-
-  const found = appInstances.get(root);
-
-  // Nested app elements are skipped silently when an outer app scans its subtree
-  if (expected && found !== expected) {
-    return undefined;
-  }
-
-  return found;
+  return root ? appInstances.get(root) : undefined;
 }
 
 /**
- * Resolves the nearest enclosing scope element for `el` within `app`, ignoring scopes
- * belonging to outer apps.
+ * Resolves the nearest enclosing scope element for `el` within `app`, ignoring a scope
+ * above the app root, which no app owns.
  */
 export function closestScope(el: Element, app: RouseApp): HTMLElement | null {
   const scopeEl = el.closest<HTMLElement>(SCOPE_SELECTOR);
@@ -189,11 +173,10 @@ export function bindDirectives(el: Element, scope: Scope, app: RouseApp): VoidFn
 
 /**
  * Yields `root` and each element in its subtree carrying a bound directive, in document
- * order. Lazy, so a caller can stop early. Skips three boundaries so ownership stays
+ * order. Lazy, so a caller can stop early. Skips two boundaries so ownership stays
  * correct:
  *
  * - nested `rz-scope` subtrees, owned by their own scope
- * - nested app roots, owned by their own app
  * - `rz-render` instance subtrees, bound by the render engine with item context
  *
  * A scope `root` yields nothing by default. Pass `acceptScopeRoot` to include it, while
@@ -220,11 +203,7 @@ export function* boundElements(
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
     acceptNode(node) {
       const el = node as Element;
-      if (
-        el.matches(SCOPE_SELECTOR) ||
-        el.matches(APP_ROOT_SELECTOR) ||
-        renderOwned.has(el)
-      ) {
+      if (el.matches(SCOPE_SELECTOR) || renderOwned.has(el)) {
         return NodeFilter.FILTER_REJECT;
       }
 
@@ -365,10 +344,6 @@ export function bindScope(root: HTMLElement, instance: Scope, app: RouseApp) {
   function scan(startEl: Element) {
     const owner = startEl.closest(SCOPE_SELECTOR);
     if (!owner || owner !== root) {
-      return;
-    }
-    // Markup added inside a nested app's root belongs to that app
-    if (startEl.closest(APP_ROOT_SELECTOR) !== app.root) {
       return;
     }
 

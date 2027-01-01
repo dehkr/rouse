@@ -1,11 +1,9 @@
 /*
- * Every scan or bind site must resolve its element through `getApp(el, this)`. It's
- * the only thing keeping a parent app from binding a nested app's elements.
- *
- * A listener on `app.root` hears a nested app's events too, since they bubble. A new
- * root-level listener that acts on Rouse events must skip any event whose target
- * `getApp` doesn't resolve to its app, as the payload routers do, or it handles a
- * nested app's payload twice.
+ * App roots never overlap, so everything under a root belongs to its app, and code that
+ * scans or listens there doesn't check ownership. `rouse()` and `start()` throw on an
+ * overlap. If a move nests a root later, the observer reports it and skips the added
+ * subtree. Don't guard further than that. Filtering `destroy()` by owner leaks the scopes
+ * in `rz-render` rows, and a nested root is unsupported either way.
  *
  * Don't make `start()` automatic. There's no moment when registration is known to be
  * finished, and an interceptor registered after the first scan would miss requests

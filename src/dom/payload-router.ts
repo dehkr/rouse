@@ -1,8 +1,6 @@
 /*
  * Routing is a direct call from the code that received the payload, never a DOM event.
- * An event would let `stopPropagation()` on an ancestor block placement and deposit,
- * and would cross nested app roots, so each router would have to filter out payloads
- * that bubbled up from another app.
+ * An event would let `stopPropagation()` on an ancestor block placement and deposit.
  */
 
 import type { RouseApp } from '../app';

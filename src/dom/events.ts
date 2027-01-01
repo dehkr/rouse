@@ -349,16 +349,8 @@ export const triggerSources: Record<string, TriggerSource> = {
         return afterScan(action);
       }
 
-      // Only act on `rz:app:ready` from this app, not one that bubbles from a nested app
-      const onReady = (e: Event) => {
-        if (e.target === app.root) {
-          app.root.removeEventListener('rz:app:ready', onReady);
-          action(e);
-        }
-      };
-
-      app.root.addEventListener('rz:app:ready', onReady);
-      return () => app.root.removeEventListener('rz:app:ready', onReady);
+      app.root.addEventListener('rz:app:ready', action, { once: true });
+      return () => app.root.removeEventListener('rz:app:ready', action);
     },
   },
 

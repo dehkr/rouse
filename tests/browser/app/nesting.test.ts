@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { RouseApp, RouseConfig } from '../../../src/app';
 import { rouse } from '../../../src/index';
 import { mount, nextFrame } from '../helpers/mount';
 
-const OVERLAP = /Apps can't nest/;
+const OVERLAP = /Nested apps aren't supported/;
 
 /** Apps and elements created outside `mount()`, cleaned up after each test. */
 const apps: RouseApp[] = [];
@@ -12,6 +12,7 @@ const elements: Element[] = [];
 afterEach(() => {
   apps.splice(0).forEach((app) => app.destroy());
   elements.splice(0).forEach((el) => el.remove());
+  vi.restoreAllMocks();
 });
 
 /** Creates an app without starting it. */
@@ -122,6 +123,11 @@ describe('rouse() after the other app is destroyed', () => {
 });
 
 describe('start() on a root that overlaps another app by then', () => {
+  // Appending a root into a started app is reported too
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
   it('throws before rz:app:start, then works once the root moves out', async () => {
     const { root: outer } = await mount('');
     const root = detached('<b data-rz-text="@label.text"></b>');
@@ -161,6 +167,46 @@ describe('start() on a root that overlaps another app by then', () => {
     app.destroy();
 
     expect(root.hasAttribute('data-rouse-app')).toBe(false);
+  });
+});
+
+describe('an app root added inside a started app', () => {
+  const LABEL = '<b data-rz-text="@label.text"></b>';
+
+  /** Mounts an outer app with a `label` store, and captures error reports. */
+  async function mountOuter() {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { root } = await mount('', { stores: { label: { text: 'outer' } } });
+    return { outer: root, report };
+  }
+
+  it('is reported and left unbound by the outer app', async () => {
+    const { outer, report } = await mountOuter();
+    const root = detached(LABEL);
+    create({ root });
+
+    outer.append(root);
+    await nextFrame();
+
+    expect(report).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(OVERLAP), root);
+    expect(root.textContent).toBe('');
+  });
+
+  it('is reported along with the wrapper it arrives in, which stays unbound', async () => {
+    const { outer, report } = await mountOuter();
+    const wrapper = detached(`${LABEL}<div></div>`);
+    create({ root: wrapper.querySelector('div')! });
+    const other = detached(LABEL);
+
+    outer.append(wrapper, other);
+    await nextFrame();
+
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(OVERLAP),
+      wrapper,
+    );
+    expect(wrapper.textContent).toBe('');
+    expect(other.textContent).toBe('outer');
   });
 });
 

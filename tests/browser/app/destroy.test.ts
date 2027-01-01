@@ -235,6 +235,28 @@ describe('destroy() during start()', () => {
     expect(observe).not.toHaveBeenCalledWith(root, expect.anything());
   });
 
+  it('from a scope setup stops the scan before later scopes and requests', () => {
+    const { app, root } = create(
+      `<p data-rz-scope="ender"></p>
+       <p data-rz-scope="later"></p>
+       <button data-rz-fetch="click: /api/after"></button>`,
+    );
+    const later = vi.fn(() => ({}));
+    const requested = vi.fn();
+    app.scope('ender', () => {
+      app.destroy();
+      return {};
+    });
+    app.scope('later', later);
+    root.addEventListener('rz:fetch:config', requested);
+
+    app.start();
+    root.querySelector('button')!.click();
+
+    expect(later).not.toHaveBeenCalled();
+    expect(requested).not.toHaveBeenCalled();
+  });
+
   it("from another app's disconnect() stops the scan", async () => {
     const { app, root } = create(BUTTON);
     const hit = vi.fn();

@@ -41,7 +41,7 @@ import {
   STORE_SELECTOR,
   unknownDirectiveNames,
 } from '../core/elements';
-import { warn } from '../core/diagnostics';
+import { err, warn } from '../core/diagnostics';
 import { parseTriggerSubjectPairs } from '../core/parser';
 import { hasPlugin, needsPlugin, PLUGIN_DIRECTIVES } from '../core/plugins';
 import { APP_ROOT_SELECTOR } from '../core/constants';
@@ -115,10 +115,6 @@ function mountDirectives(el: Element, app: RouseApp) {
  */
 function warnUnknownDirectives(root: Element, app: RouseApp) {
   for (const el of queryTargets(root, '*')) {
-    if (!getApp(el, app)) {
-      continue;
-    }
-
     unknownDirectiveNames(el).forEach((name) =>
       warn(
         `'${name}' isn't a Rouse directive. The data-rz- prefix is reserved for directives.`,
@@ -131,40 +127,21 @@ function warnUnknownDirectives(root: Element, app: RouseApp) {
     if (hasPlugin(app, plugin)) {
       return;
     }
-    forEachOwned(root, directiveSelector(slug), app, (el) =>
+    queryTargets(root, directiveSelector(slug)).forEach((el) =>
       warn(`rz-${slug}: ${needsPlugin(plugin)}`, el),
     );
   });
 }
 
-/**
- * Runs `fn` on each match of `selector` in `root`'s subtree, root included, that
- * belongs to `app`.
- */
-function forEachOwned<T extends Element>(
-  root: Element,
-  selector: string,
-  app: RouseApp,
-  fn: (el: T) => void,
-) {
-  for (const el of queryTargets<T>(root, selector)) {
-    if (getApp(el, app)) {
-      fn(el);
-    }
-  }
-}
-
-/**
- * Sets up every scope in `root`'s subtree that belongs to `app`, and adds its connect
- * function to `connects`.
- */
+/** Sets up every scope in `root`'s subtree, and adds its connect function to `connects`. */
 function mountScopes(root: Element, app: RouseApp, connects: VoidFn[]) {
   // A `NodeIterator` is live. It reaches scopes in the rows `rz-render` adds as a scope
   // binds, and skips a host that an earlier setup removed.
   const nodes = document.createNodeIterator(root, NodeFilter.SHOW_ELEMENT);
   for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
     const el = node as HTMLElement;
-    if (!el.matches(SCOPE_SELECTOR) || !getApp(el, app)) {
+    // An earlier setup can destroy the app
+    if (!el.matches(SCOPE_SELECTOR) || getApp(el) !== app) {
       continue;
     }
     const connect = initScopeElement(el, app);
@@ -175,9 +152,9 @@ function mountScopes(root: Element, app: RouseApp, connects: VoidFn[]) {
 }
 
 /**
- * Sets up everything in `root`'s subtree, root included, that belongs to `app`. Shared by
- * `app.start()` and the observer, so a directive registered here is scanned on both paths.
- * The caller runs `connects` once its whole scan is done.
+ * Sets up everything in `root`'s subtree, root included. Shared by `app.start()` and the
+ * observer, so a directive registered here is scanned on both paths. The caller runs
+ * `connects` once its whole scan is done.
  */
 function mountSubtree(root: Element, app: RouseApp, connects: VoidFn[]) {
   // Before every scan, so none of them binds or checks a `<defs>` prototype
@@ -187,33 +164,34 @@ function mountSubtree(root: Element, app: RouseApp, connects: VoidFn[]) {
     warnUnknownDirectives(root, app);
   }
 
-  forEachOwned(root, STORE_SELECTOR, app, (el) => {
+  for (const el of queryTargets(root, STORE_SELECTOR)) {
     if (!declaredScripts.has(el)) {
       declaredScripts.add(el);
       app.stores._declare(el);
     }
-  });
+  }
 
   const ownerScope = closestScope(root, app);
 
   // Outside any scope, bound directives mount globally
   if (!ownerScope) {
     for (const el of boundElements(root)) {
-      if (getApp(el, app)) {
-        mountGlobalBinding(el, app);
-      }
+      mountGlobalBinding(el, app);
     }
   }
 
   // `closest` matches self, so a scope element would scan itself and double-bind.
   // `mountScopes` handles it.
-  if (ownerScope && !hasDirective(root, 'scope') && getApp(ownerScope, app)) {
+  if (ownerScope && !hasDirective(root, 'scope')) {
     scanScopeNode(ownerScope, root);
   }
 
   mountScopes(root, app, connects);
 
-  forEachOwned(root, mountedSelector, app, (el) => mountDirectives(el, app));
+  // A scope's setup can destroy the app
+  if (getApp(root) === app) {
+    queryTargets(root, mountedSelector).forEach((el) => mountDirectives(el, app));
+  }
 }
 
 /** Mounts everything in `app.root`, then connects its scopes. */
@@ -280,8 +258,7 @@ function applyMutations(mutations: MutationRecord[]) {
 
   for (const mutation of mutations) {
     for (const node of mutation.addedNodes) {
-      // A subtree added and removed in the same task is reported but detached, and
-      // mounting it would raise false ownership warnings.
+      // A subtree added and removed in the same task is reported but detached
       if (node.nodeType === Node.ELEMENT_NODE && node.isConnected) {
         mountAdded(node as Element, connects);
       }
@@ -318,17 +295,23 @@ function movedWithinApp(el: Element, oldParent: Node): boolean {
   return !!appRoot && appRoot === (oldParent as Element).closest(APP_ROOT_SELECTOR);
 }
 
-/**
- * Mounts an added subtree for each app it touches: the apps whose root contains it,
- * and the apps whose root it contains, which moved with it.
- */
+/** Mounts an added subtree in the app it's in. Reports and skips one that nests an app. */
 function mountAdded(node: Element, connects: VoidFn[]) {
-  for (const app of observedApps) {
-    if (app.root.contains(node)) {
-      isolate(() => mountSubtree(node, app, connects));
-    } else if (node.contains(app.root)) {
-      isolate(() => mountSubtree(app.root, app, connects));
-    }
+  // `rouse()` and `start()` throw on a nested root, but a move can still nest one later
+  if (
+    node.parentElement?.closest(APP_ROOT_SELECTOR) &&
+    (node.matches(APP_ROOT_SELECTOR) || node.querySelector(APP_ROOT_SELECTOR))
+  ) {
+    err(
+      `Nested apps aren't supported. The added element contains another app's root, so the outer app didn't bind it:`,
+      node,
+    );
+    return;
+  }
+
+  const app = getApp(node);
+  if (app && observedApps.has(app)) {
+    isolate(() => mountSubtree(node, app, connects));
   }
 }
 
@@ -339,8 +322,8 @@ function unmountRemoved(removedEl: Element) {
 
 /**
  * Keeps a moved subtree mounted, and releases its bound directives if the move changed
- * their owner, so its addition binds them to the new one. A scope host or app root
- * owns its own subtree, so it always resolves to the owner it had.
+ * their owner, so its addition binds them to the new one. A scope host owns its own
+ * subtree, so it always resolves to the owner it had.
  */
 function rebindMoved(movedEl: Element) {
   const owner = resolveRemovedOwner(movedEl);

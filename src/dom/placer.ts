@@ -14,7 +14,7 @@ import { parseDirectiveValue } from '../core/parser';
  * one target received it. An unknown position warns and places nothing.
  *
  * Resolves selectors within `app.root`, as `rz-place` does. Resolving against `document`
- * could reach into a nested app and match elements `rz-place` wouldn't.
+ * could match elements outside the app.
  */
 export function placeContent(
   app: RouseApp,

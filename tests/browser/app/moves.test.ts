@@ -118,6 +118,25 @@ describe('an element moved to another app', () => {
   it('creates the scope from the destination registry, destination started first', () =>
     moveScopeHost('destination'));
 
+  it('binds markup added to a scope host just before the host moved', async () => {
+    const source = reactive({ name: 'source' });
+    const destination = reactive({ name: 'destination' });
+    const { $ } = await mount(`<div data-rz-scope="s"></div>`, {
+      scopes: { s: () => ({ state: source }) },
+    });
+    const { root } = await mount('', { scopes: { s: () => ({ state: destination }) } });
+    const host = $('div');
+
+    host.innerHTML = '<span data-rz-text="state.name"></span>';
+    root.append(host);
+    await nextFrame();
+
+    source.name = 'source, edited';
+    expect(host.textContent).toBe('destination');
+    destination.name = 'destination, edited';
+    expect(host.textContent).toBe('destination, edited');
+  });
+
   it('binds an element moved into an app that starts in the same task', async () => {
     const { app: source, $ } = await mount(`<span data-rz-text="@label.text"></span>`, {
       stores: { label: { text: 'source' } },
