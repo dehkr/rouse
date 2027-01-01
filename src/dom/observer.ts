@@ -264,11 +264,10 @@ const OBSERVE_OPTIONS: MutationObserverInit = { childList: true, subtree: true }
 let observer: MutationObserver | undefined;
 
 /**
- * Starts watching `app.root`. Applies the mutations already queued first, so the
- * app's first scan sees what they tore down.
+ * Starts watching `app.root`. Call `flushMutations` first, so the app's first scan sees
+ * what the queued mutations tore down.
  */
 export function observeApp(app: RouseApp) {
-  flushMutations();
   observedApps.add(app);
   observer ??= new MutationObserver(applyMutations);
   observer.observe(app.root, OBSERVE_OPTIONS);

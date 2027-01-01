@@ -424,6 +424,13 @@ export class RouseApp {
 
     dispatchFrom(this.root, this.root, 'rz:app:start', { app: this });
 
+    // Check after the flush. A listener for the event can destroy the app, and so can
+    // another app's teardown hook that the flush runs.
+    flushMutations();
+    if (this.#destroyed) {
+      return;
+    }
+
     // Observe before mounting so DOM added by scope setups is still scanned
     observeApp(this);
 
@@ -459,25 +466,30 @@ export class RouseApp {
   }
 
   /**
-   * Stops DOM observation, unmounts scopes, unbinds directives, fires `rz:app:destroy`,
-   * and aborts the app's signal.
+   * Stops DOM observation, unmounts scopes, unbinds directives, and fires
+   * `rz:app:destroy`. Then releases the root, removes `app.on` listeners, cancels
+   * in-flight requests, and closes streams.
    *
-   * Final and irreversible: aborts `app.on` listeners and in-flight requests, and
-   * `start()` cannot run again. No-ops if never started or already destroyed.
+   * Final and irreversible: `start()` cannot run again. An app that never started is
+   * released the same way, but doesn't fire `rz:app:destroy`. Subsequent calls do nothing.
    */
   destroy() {
-    if (!this.#hasStarted || this.#destroyed) {
+    if (this.#destroyed) {
       return;
     }
     this.#destroyed = true;
 
-    unobserveApp(this);
+    if (this.#hasStarted) {
+      unobserveApp(this);
+      unmountSubtree(this.root);
+      teardownGlobalBindings(this.root);
+    }
 
-    unmountSubtree(this.root);
-    teardownGlobalBindings(this.root);
     this.stores._stopSaving();
 
-    dispatchFrom(this.root, this.root, 'rz:app:destroy', { app: this });
+    if (this.#hasStarted) {
+      dispatchFrom(this.root, this.root, 'rz:app:destroy', { app: this });
+    }
 
     // Release after the destroy event so app.on('rz:app:destroy') fires and
     // getApp(e.target) still resolves.

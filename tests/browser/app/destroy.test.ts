@@ -1,7 +1,26 @@
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import type { RouseConfig } from '../../../src/app';
+import { rouse } from '../../../src/index';
+import { sse as ssePlugin } from '../../../src/plugins/sse';
 import { sync } from '../../../src/plugins/sync';
-import { delay, HttpResponse, http, worker } from '../helpers/network';
+import { delay, HttpResponse, http, sse, worker } from '../helpers/network';
 import { mount } from '../helpers/mount';
+
+const roots: HTMLElement[] = [];
+
+afterEach(() => {
+  roots.splice(0).forEach((root) => root.remove());
+  vi.restoreAllMocks();
+});
+
+/** Creates an app on a fresh root without starting it. */
+function create(html = '', config: Omit<RouseConfig, 'root'> = {}) {
+  const root = document.createElement('div');
+  root.innerHTML = html;
+  document.body.append(root);
+  roots.push(root);
+  return { app: rouse({ ...config, root }), root };
+}
 
 /**
  * Serves every method on `path` after `ms`, long enough for `destroy()` to run first.
@@ -132,5 +151,105 @@ describe('destroy() and closed listeners', () => {
     app.destroy();
     target.dispatchEvent(new Event('ping'));
     expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe('destroy() before start()', () => {
+  it('releases the root for another app', () => {
+    const { app, root } = create();
+
+    app.destroy();
+    const next = rouse({ root });
+
+    expect(next.root).toBe(root);
+    next.destroy();
+  });
+
+  it('removes app.on listeners without firing rz:app:destroy', () => {
+    const { app, root } = create();
+    const click = vi.fn();
+    const destroyed = vi.fn();
+    app.on('click', click);
+    root.addEventListener('rz:app:destroy', destroyed);
+
+    app.destroy();
+    root.click();
+
+    expect(click).not.toHaveBeenCalled();
+    expect(destroyed).not.toHaveBeenCalled();
+  });
+
+  it('cancels an app.fetch in flight', async () => {
+    const received = serveSlowly('/api/slow');
+    const { app } = create();
+    const pending = app.fetch('/api/slow');
+
+    await received;
+    app.destroy();
+    const { error } = await pending;
+
+    expect(error?.code).toBe('CANCELED');
+  });
+
+  it('closes an app.sse stream', () => {
+    worker.use(sse('/api/events', () => {}));
+    const { app, root } = create('', { plugins: [ssePlugin] });
+    const reasons: string[] = [];
+    root.addEventListener('rz:sse:close', (e) =>
+      reasons.push((e as CustomEvent).detail.reason),
+    );
+    app.sse('/api/events');
+
+    app.destroy();
+
+    expect(reasons).toEqual(['teardown']);
+  });
+
+  it('leaves start() doing nothing', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { app, root } = create();
+    const started = vi.fn();
+    root.addEventListener('rz:app:start', started);
+
+    app.destroy();
+    app.start();
+
+    expect(started).not.toHaveBeenCalled();
+  });
+});
+
+describe('destroy() during start()', () => {
+  const BUTTON = '<button data-rz-on="click: @label.hit"></button>';
+
+  it('from an rz:app:start listener stops the scan and leaves the root unobserved', () => {
+    const { app, root } = create(BUTTON);
+    const hit = vi.fn();
+    app.store('label', { hit });
+    app.on('rz:app:start', () => app.destroy());
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+
+    app.start();
+    root.querySelector('button')!.click();
+
+    expect(hit).not.toHaveBeenCalled();
+    expect(observe).not.toHaveBeenCalledWith(root, expect.anything());
+  });
+
+  it("from another app's disconnect() stops the scan", async () => {
+    const { app, root } = create(BUTTON);
+    const hit = vi.fn();
+    app.store('label', { hit });
+    const disconnect = vi.fn(() => app.destroy());
+    const { $ } = await mount('<p data-rz-scope="other"></p>', {
+      scopes: { other: () => ({ disconnect }) },
+    });
+
+    // Queued until `start()` flushes it
+    $('p').remove();
+    app.start();
+    root.querySelector('button')!.click();
+
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(hit).not.toHaveBeenCalled();
   });
 });
