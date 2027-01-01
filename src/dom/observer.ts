@@ -303,7 +303,7 @@ function mountAdded(node: Element, connects: VoidFn[]) {
     (node.matches(APP_ROOT_SELECTOR) || node.querySelector(APP_ROOT_SELECTOR))
   ) {
     err(
-      `Nested apps aren't supported. The added element contains another app's root, so the outer app didn't bind it:`,
+      `Nested apps aren't supported. Added element contains another app's root. Ignoring:`,
       node,
     );
     return;

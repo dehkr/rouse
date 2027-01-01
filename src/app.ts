@@ -112,9 +112,7 @@ function assertNoOverlap(root: Element) {
     root.parentElement?.closest(APP_ROOT_SELECTOR) ||
     root.querySelector(APP_ROOT_SELECTOR)
   ) {
-    fail(
-      `Nested apps aren't supported. Make sure each app's root element is independent of the others.`,
-    );
+    fail(`Nested apps aren't supported. App roots must be self-contained.`);
   }
 }
 

@@ -157,6 +157,26 @@ describe('an element moved to another app', () => {
     expect(span.textContent).toBe('late, edited');
   });
 
+  it('waits for start() to bind an element passed on to an unstarted app', async () => {
+    const { root: source } = await mount('', { stores: { label: { text: 'source' } } });
+    const root = document.createElement('div');
+    document.body.append(root);
+    const late = rouse({ root });
+    created.push(late);
+    late.store('label', { text: 'late' });
+    const span = document.createElement('span');
+    span.setAttribute('data-rz-text', '@label.text');
+
+    // Both appends precede the observer, so the source app still reports the first
+    source.append(span);
+    root.append(span);
+    await nextFrame();
+    expect(span.textContent).toBe('');
+
+    late.start();
+    expect(span.textContent).toBe('late');
+  });
+
   it('fires the events of a request in flight from the app that sent it', async () => {
     worker.use(
       http.get('/api/slow', async () => {

@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Require a position in `app.place()`, as the second argument. Replace `app.place(target, html)` with `app.place(target, 'innerHTML', html)`, and `app.place(target, html, { position })` with `app.place(target, position, html)`.
 - **Breaking:** Limit `rz-deposit` and `Rouse-Deposit` to one store. To update several from one response, call `app.stores.deposit()` for each one.
 - **Breaking:** Stop running `error` interceptors for canceled requests, matching the `:error` events. To clean up after a cancellation, listen for `rz:fetch:end`, or `rz:push:end` and `rz:pull:end` for sync.
+- **Breaking:** Disallow nested apps: `rouse()` and `start()` throw when an app root is inside another app's root or contains one, including the default `document.documentElement` root. Give each app its own self-contained root or merge the regions into one app.
+- Release the root, remove `app.on` listeners, cancel in-flight requests, and close streams when `app.destroy()` is called before `start()`, instead of doing nothing.
 - Make `app.stores`, `app.fetch`, `app.on`, and `app.isReady` read-only.
 - Fire a `timeout` trigger with a delay of `0` on the next task, matching `setTimeout`, instead of never firing.
 - Ignore the `outside` modifier on `sse-[name]` triggers.

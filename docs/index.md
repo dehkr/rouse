@@ -30,7 +30,7 @@ A setup function turns any element into a scope, exposing state and methods that
 
 #### Isolated apps
 
-Run multiple apps on a single page, side by side or nested. Each app keeps its own stores, scopes, interceptors, and listeners.
+Run multiple apps side by side on a single page. Each app keeps its own stores, scopes, interceptors, and listeners.
 
 #### Wiring in HTML, logic in JavaScript
 
@@ -122,7 +122,7 @@ const app = rouse({
 
 | Config key | Default | Meaning |
 | --- | --- | --- |
-| `root` | `document.documentElement` | Element or CSS selector the app owns (see [multiple apps](#multiple-apps)) |
+| `root` | `document.documentElement` | Element or CSS selector the app owns. It can't be inside another app's root or contain one (see [multiple apps](#multiple-apps)) |
 | `baseUrl` | `''` | Base path or URL for relative URLs in `rz-fetch`, `app.fetch`, and plugin sync/stream endpoints |
 | `headers` | `{}` | Sent with every fetch, push, and pull (pushes ignore an app-wide `Content-Type`; set a header to `null` to remove it) |
 | `credentials` | browser default (`same-origin`) | `fetch` `credentials` mode for every fetch, push, and pull |
@@ -2699,30 +2699,91 @@ The other server also has to allow credentials: `Access-Control-Allow-Credential
 
 ## Multiple apps
 
-Most pages need only one app. Add another when part of the page has to stay separate, such as a micro-frontend or an embedded widget. Each `rouse({ root })` has its own stores, scopes, interceptors, listeners, plugins, and config. `@cart` in one app never reaches another app's `cart`. A root hosts one app at a time, and after `destroy()` a new app can mount on it.
+Most pages need only one app. Creating a second app gives part of the page its own stores, scopes, interceptors, listeners, plugins, and config, letting you update or tear down that region without disturbing the rest. This pays off in cases like these:
 
-Apps can nest, as when a widget sits inside a page app on the default `document.documentElement`. The outer app skips the inner app's markup, as long as the inner app exists first:
+- **Independently owned code:** A widget or section maintained by another team can name its stores and scopes freely without colliding with the rest of the page.
+- **Dynamic regions:** A region that mounts and unmounts can be cleaned up with a single `destroy()` call, ending its listeners, streams, and in-flight requests while the rest of the page keeps running.
+- **Separate backends:** A region talking to a different API can configure its own `baseUrl`, headers, and interceptors so its auth tokens never leak onto another app's requests.
+- **Isolated tests:** Each test can spin up a fresh app and `destroy()` it afterward, leaving no stores or listeners behind for the next run.
+
+### Creating a second app
+
+Apps sit side by side. Since the default `root` is the entire document, give every app its own `root`:
 
 ```js
-// The page app owns the whole document
-const page = rouse();
-page.start();
+const main = rouse({ root: '#main' });
+const sidebar = rouse({ root: '#sidebar', baseUrl: '/sidebar-api' });
 
-// Construct first to mark the root, so the page app skips what's inserted
-const root = document.createElement('div');
-const widget = rouse({ root, baseUrl: '/widget-api' });
-widget.store('cart', { items: [] }); // not the page's @cart
-document.querySelector('#sidebar').append(root);
-widget.start();
+main.store('cart', { items: [] });
+sidebar.store('cart', { items: [] }); // Separate from the main app's @cart
+
+main.start();
+sidebar.start();
 ```
 
-If the widget's root is already in the server's HTML, construct the widget before you start the page app. Otherwise the outer app binds that markup first, and any request made from it uses the outer app's config. A nested app constructed later takes the markup over, tearing down the outer app's bindings and scopes there along with their state.
+Registration is also per app. When multiple apps need the same scopes or interceptors, you can extract a shared factory function:
 
-Because separate apps still share the page, a few things cross between them:
+```js
+function createApp(root) {
+  const app = rouse({ root });
+  app.scope('counter', counter);
+  app.interceptor('request', addAuth);
+  return app;
+}
 
-- **Events bubble across roots.** An outer `app.on('rz:fetch:success', …)` or `sse-[name]|root` also hears the inner app's. To handle only your own app's events, check `e.target.closest('[data-rouse-app]') === app.root`.
-- **Selectors reach into nested apps.** `rz-place`, `rz-indicator`, `rz-disable`, `rz-send`, and `app.place()` match anything under `app.root`; keep an outer app's selectors specific.
-- **Storage and streams are page-wide.** Stores with the same `persistKey` overwrite each other's saved data, and only a dev warning says so. Streams to the same URL share one connection.
+createApp('#main').start();
+createApp('#sidebar').start();
+```
+
+### Overlapping roots
+
+An app root cannot be nested inside another app's root or contain one:
+
+```js
+const main = rouse({ root: '#main' });
+
+rouse({ root: '#main .widget' }); // Throws: inside the main app
+rouse(); // Throws: the document contains the main app
+```
+
+An app claims its root from creation until `destroy()`—even before `start()` is called—and `start()` re-checks the boundary in case the element moved in the DOM. Rouse only sees a move after it happens, so moving or inserting another app's root into a running app can't throw. Rouse logs an error instead. The running app leaves the added element unbound, and nothing about the moved app is guaranteed.
+
+Rouse marks claimed roots with a `data-rouse-app` attribute (and removes it on `destroy()`). If you save HTML that includes a live root, such as from `outerHTML`, strip `data-rouse-app` before you reuse it.
+
+### What apps still share
+
+Separate apps still share the page, so a few things cross between them:
+
+- **Document and window events:** Triggers with the `document` or `window` modifiers hear events from every app, including Rouse's own [lifecycle events](#lifecycle-events). To listen only to your own app's events, use the `root` modifier—or `app.on`, which listens on the app root by default.
+- **Web Storage:** Two persisted stores with the same `persistKey` in the same storage overwrite each other's saved data, even across apps. The development build logs a warning when this happens.
+- **SSE streams:** Streams pointing to the same URL with the same `withCredentials` setting share a single underlying connection.
+
+### Communicating between apps
+
+#### Via DOM events
+
+Because app roots do not overlap, an event dispatched inside one app never bubbles through another app's root—but any bubbling event still reaches `document`. To notify another app, dispatch an event as usual and listen for it on `document`:
+
+```js
+// In a scope of the main app
+dispatch(host, 'item-added', { quantity: 1 });
+
+// In the sidebar app
+sidebar.on(document, 'item-added', (e) => addItems(e.detail.quantity));
+```
+
+In markup, use the `document` modifier: `data-rz-on="item-added|document: add"`.
+
+#### Via shared reactive state
+
+To share live state across apps instead, pass the same `reactive()` object to `app.store()` in each app. Writing to the state in either app updates bindings in both:
+
+```js
+const cart = reactive({ items: [] });
+
+main.store('cart', cart);
+sidebar.store('cart', cart);
+```
 
 ## Programmatic API
 
@@ -2750,8 +2811,8 @@ Methods and properties on the app that `rouse()` returns.
 | --- | --- | --- |
 | `app.scope(name, setup)` | The app | Registers a scope, so calls chain. Register before the markup that names it is scanned. Reusing a name replaces the setup, with a dev warning (see [scopes](#scopes)) |
 | `app.store(name, data, config?)` | The store | Creates an app-wide store. Throws if the name is taken, `data` isn't a plain object, or `config` is invalid (see [stores](#stores)) |
-| `app.start()` | | Scans the root, sets up its scopes, and binds its directives before returning. Calling it again, or after `destroy()`, warns and does nothing |
-| `app.destroy()` | | Unbinds everything, fires `rz:app:destroy`, and ends every listener, stream, and request. It's final, and does nothing before `start()` |
+| `app.start()` | | Scans the root, sets up its scopes, and binds its directives before returning. Throws if the root now overlaps another app's (see [multiple apps](#multiple-apps)). Calling it again, or after `destroy()`, warns and does nothing |
+| `app.destroy()` | | Unbinds everything, ends every listener, stream, and request, and releases the root. It's final, and also works on an app that never started. `rz:app:destroy` fires only if the app started |
 | `app.fetch(url, options?)` | A promise of `{ data, error, status, headers, response, config }` | Sends a request through the app's config and interceptors, and never rejects (see [options for app.fetch](#options-for-app-fetch)) |
 | `app.on([target,] event, callback, options?)` | A teardown function | Listens until the app is destroyed or `options.signal` aborts (see [listening from JavaScript](#listening-from-javascript)) |
 | `app.place(target, position, html)` | `true` if anything was placed | Inserts HTML the way `rz-place` does, without sanitizing it. `target` is an element, or a selector that matches every element within the app root. `position` is `innerHTML`, `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`, `afterend`, or `delete`. Case doesn't matter, here or in `rz-place` and `Rouse-Place`. An unknown position warns and places nothing |
@@ -2790,7 +2851,7 @@ Named exports from `rousejs`. The plugins ship separately, as `sync` from `rouse
 
 | Export | Returns | Notes |
 | --- | --- | --- |
-| `rouse(config?)` | An app (`RouseApp`) | Also the default export. A second app on the same root throws. `new RouseApp(config)` does the same |
+| `rouse(config?)` | An app (`RouseApp`) | Also the default export. Throws if the root already has an app, is inside another app's root, or contains one (see [multiple apps](#multiple-apps)). `new RouseApp(config)` does the same |
 | `reactive(obj, options?)` | A deep proxy of a plain object or array | See [reactive proxies](#reactive-proxies) |
 | `signal(val)` | A signal: `s()` reads, `s(v)` writes | See [signals](#signals) |
 | `computed(fn)` | A cached derived value, read as `c()` | See [computeds](#computeds) |
@@ -2829,7 +2890,7 @@ Every `rz:*` event, when it fires, and its `detail`. The `rz:push:*` and `rz:pul
 | --- | --- | --- |
 | `rz:app:start` | `start()` begins, before the scan | `{ app }` |
 | `rz:app:ready` | The frame after the first scan | `{ app }` |
-| `rz:app:destroy` | `destroy()` | `{ app }` |
+| `rz:app:destroy` | `destroy()`, if the app started | `{ app }` |
 | `rz:scope:connect` | After `connect()`, once everything in the scan is attached. Not fired when setup throws | `{ instance, host }` |
 | `rz:scope:disconnect` | Bindings detached; fires once for each `connect`. `instance` is for recognizing the scope, not calling it | `{ instance, host }` |
 | `rz:fetch:config`<br>`rz:push:config`<br>`rz:pull:config` | Before sending. **Cancelable**: prevented, nothing else fires. Edit `config` in place (absolute `url`, `method`, `headers`); it's the object sent | `{ config }`; push/pull add `storeName` |
@@ -2995,6 +3056,7 @@ The development build catches most authoring mistakes. The ones below are easy t
 - **Scope listeners and requests are app-wide:**<br>`app.on` in a scope listens on the whole app unless you pass `host` first, and lasts as long as the app without `signal: term`. `app.fetch` likewise keeps running after teardown without `signal: term`.
 - **A removed element doesn't hear its own teardown:**<br>Removing an element fires its remaining events (`rz:scope:disconnect`, the teardown `rz:sse:close`, an in-flight request's terminal events) from `app.root`. A listener on the element or a removed ancestor misses them. Use `app.on` and match `e.detail.host` or `e.detail.config.triggerEl`. Inside a scope, clean up with `term` instead.
 - **Plugin markup needs its plugin:**<br>Without `sync` or `sse` installed in that app, `rz-push`, `rz-pull`, `@store::status`, a store endpoint, `rz-sse`, and `sse-[name]` do nothing. The production build doesn't warn.
+- **Removing a root doesn't end its app:**<br>Its scopes, listeners, and streams keep running. Call `app.destroy()` first.
 - **Register before scanning:**<br>Register scopes and stores before the markup that names them is scanned. A store that a scope's setup creates is too late for bindings that attach first: those outside any scope, and those in enclosing or earlier scopes. Registering a scope later doesn't attach it to elements already skipped, and a store registered later stays `undefined` in those bindings for good.
 - **Setup is too early for events and store writes:**<br>An event dispatched during setup misses every directive that attaches after it, including the scope's own. A store write there can miss `edit` triggers that attach later too, depending on whether anything already watches the store. Do both in `connect()` (see [lifecycle hooks](#lifecycle-hooks)).
 
